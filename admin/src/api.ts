@@ -1,0 +1,58 @@
+const API_BASE =
+  (import.meta as ImportMeta & { env?: Record<string, string> }).env
+    ?.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
+
+export { API_BASE };
+
+function getToken() {
+  const token = localStorage.getItem('suguba-admin-token');
+  if (!token) throw new Error('Session expirée. Reconnectez-vous.');
+  return token;
+}
+
+export async function apiRequest<T>(
+  path: string,
+  options: RequestInit = {},
+): Promise<T> {
+  const isLogin = path === '/auth/login';
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: {
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(!isLogin ? { Authorization: `Bearer ${getToken()}` } : {}),
+      ...options.headers,
+    },
+  });
+  const text = await response.text();
+  const data = text ? JSON.parse(text) : null;
+  if (!response.ok) {
+    const message = Array.isArray(data?.message)
+      ? data.message.join(', ')
+      : data?.message ?? data?.error ?? 'La requête a échoué.';
+    throw new Error(message);
+  }
+  return data as T;
+}
+
+export function jsonOptions(method: string, body?: unknown): RequestInit {
+  return {
+    method,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+  };
+}
+
+export async function uploadImages(files: File[]): Promise<Array<{ url: string }>> {
+  if (!files.length) return [];
+  const formData = new FormData();
+  files.forEach((file) => formData.append('files', file));
+  const response = await fetch(`${API_BASE}/uploads/images`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${getToken()}` },
+    body: formData,
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    throw new Error(data?.message ?? 'Téléversement impossible.');
+  }
+  return data;
+}

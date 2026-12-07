@@ -1,0 +1,259 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String       @id @default(uuid())
+  phone           String       @unique
+  username        String?      @unique
+  passwordHash    String?
+  name            String
+  photoUrl        String?
+  role            Role
+  status          UserStatus
+  acceptedTermsAt DateTime?
+  isMock          Boolean      @default(false)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+  customerOrders  Order[]      @relation("CustomerOrders")
+  processedOrders Order[]      @relation("ProcessedOrders")
+  shopMemberships ShopMember[]
+  shops           Shop[]
+
+  @@index([role, status])
+  @@map("users")
+}
+
+model Shop {
+  id              String                @id @default(uuid())
+  userId          String
+  name            String
+  slug            String                @unique
+  description     String?
+  logoUrl         String?
+  isPublished     Boolean               @default(false)
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+  addressLandmark String?
+  bannerUrl       String?
+  commune         String?
+  email           String?
+  isVerified      Boolean               @default(false)
+  latitude        Float?
+  longitude       Float?
+  neighborhood    String
+  openingHours    String?
+  payoutPhone     String?
+  payoutProvider  String?
+  region          String
+  returnPolicy    String?
+  sellerType      SellerType            @default(RETAIL_SHOP)
+  shopPhone       String
+  whatsappPhone   String?
+  subscription    MerchantSubscription?
+  orders          Order[]
+  products        Product[]
+  members         ShopMember[]
+  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([region, neighborhood, isPublished])
+  @@map("shops")
+}
+
+model MerchantSubscription {
+  id          String             @id @default(uuid())
+  shopId      String             @unique
+  plan        MerchantPlan       @default(STANDARD)
+  status      SubscriptionStatus @default(TRIAL)
+  startedAt   DateTime           @default(now())
+  endsAt      DateTime?
+  maxProducts Int                @default(50)
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  maxAgents   Int                @default(1)
+  shop        Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([status, endsAt])
+  @@map("merchant_subscriptions")
+}
+
+model ShopMember {
+  id                String         @id @default(uuid())
+  shopId            String
+  userId            String
+  role              ShopMemberRole @default(SALES_AGENT)
+  customPermissions String[]       @default([])
+  isActive          Boolean        @default(true)
+  invitedById       String?
+  createdAt         DateTime       @default(now())
+  updatedAt         DateTime       @updatedAt
+  shop              Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user              User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, userId])
+  @@index([userId, isActive])
+  @@map("shop_members")
+}
+
+model Category {
+  id       String     @id @default(uuid())
+  name     String
+  slug     String     @unique
+  parentId String?
+  parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children Category[] @relation("CategoryTree")
+  products Product[]
+
+  @@index([parentId])
+  @@map("categories")
+}
+
+model Product {
+  id          String           @id @default(uuid())
+  shopId      String
+  categoryId  String?
+  name        String
+  slug        String
+  description String?
+  minOrderQty Int              @default(1)
+  isPublished Boolean          @default(false)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+  orderItems  OrderItem[]
+  images      ProductImage[]
+  variants    ProductVariant[]
+  category    Category?        @relation(fields: [categoryId], references: [id])
+  shop        Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@unique([shopId, slug])
+  @@index([shopId, isPublished])
+  @@index([categoryId, isPublished])
+  @@map("products")
+}
+
+model ProductImage {
+  id        String   @id @default(uuid())
+  productId String
+  url       String
+  position  Int      @default(0)
+  createdAt DateTime @default(now())
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, position])
+  @@map("product_images")
+}
+
+model ProductVariant {
+  id         String      @id @default(uuid())
+  productId  String
+  size       String?
+  color      String?
+  sku        String?     @unique
+  price      Decimal     @db.Decimal(10, 2)
+  stockQty   Int         @default(0)
+  createdAt  DateTime    @default(now())
+  updatedAt  DateTime    @updatedAt
+  orderItems OrderItem[]
+  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId])
+  @@map("product_variants")
+}
+
+model Order {
+  id               String        @id @default(uuid())
+  customerId       String
+  shopId           String
+  status           OrderStatus   @default(PENDING)
+  paymentMethod    PaymentMethod
+  paymentReference String?
+  totalAmount      Decimal       @db.Decimal(10, 2)
+  notes            String?
+  createdAt        DateTime      @default(now())
+  updatedAt        DateTime      @updatedAt
+  processedById    String?
+  items            OrderItem[]
+  customer         User          @relation("CustomerOrders", fields: [customerId], references: [id])
+  processedBy      User?         @relation("ProcessedOrders", fields: [processedById], references: [id])
+  shop             Shop          @relation(fields: [shopId], references: [id])
+
+  @@index([customerId, status])
+  @@index([shopId, status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String         @id @default(uuid())
+  orderId    String
+  productId  String
+  variantId  String
+  quantity   Int
+  unitPrice  Decimal        @db.Decimal(10, 2)
+  totalPrice Decimal        @db.Decimal(10, 2)
+  order      Order          @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product    Product        @relation(fields: [productId], references: [id])
+  variant    ProductVariant @relation(fields: [variantId], references: [id])
+
+  @@index([orderId])
+  @@index([productId])
+  @@index([variantId])
+  @@map("order_items")
+}
+
+enum Role {
+  CLIENT
+  DRIVER
+  ADMIN
+  MERCHANT
+}
+
+enum ShopMemberRole {
+  MANAGER
+  SALES_AGENT
+  CATALOG_AGENT
+}
+
+enum SellerType {
+  INDIVIDUAL
+  RETAIL_SHOP
+  WHOLESALER
+  MANUFACTURER
+}
+
+enum UserStatus {
+  ACTIVE
+  PENDING
+  SUSPENDED
+  REFUSED
+  DELETED
+}
+
+enum MerchantPlan {
+  STANDARD
+  PRO
+}
+
+enum SubscriptionStatus {
+  TRIAL
+  ACTIVE
+  EXPIRED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  DELIVERING
+  DELIVERED
+  CANCELLED
+}
+
+enum PaymentMethod {
+  CASH_ON_DELIVERY
+  MOBILE_MONEY
+}

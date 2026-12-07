@@ -1,0 +1,278 @@
+import { z } from 'zod';
+import { OrderStatus, PaymentMethod, Role, SellerType, ShopMemberRole } from '@prisma/client';
+
+export const objectIdSchema = z
+  .string()
+  .trim()
+  .min(1, 'Le champ ne peut pas être vide.')
+  .max(100, 'Le champ est trop long.');
+
+export const loginSchema = z.object({
+  id: objectIdSchema.optional(),
+  username: z.string().trim().min(2).max(100).optional(),
+  phone: z.string().trim().min(6).max(20).optional(),
+  password: z.string().min(8).max(128),
+}).refine(
+  (value) => Boolean(value.id || value.username || value.phone),
+  { message: 'Un identifiant, téléphone ou nom utilisateur est requis.' },
+);
+
+export const sellerTypeSchema = z.nativeEnum(SellerType);
+
+export const createShopSchema = z.object({
+  ownerId: objectIdSchema.optional(),
+  name: z.string().trim().min(2).max(100),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(80)
+    .regex(/^[a-z0-9-]+$/i, 'Le slug ne peut contenir que des lettres, chiffres et tirets.')
+    .optional()
+    .or(z.literal('')),
+  description: z.string().trim().max(500).optional().or(z.literal('')),
+  logoUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+  bannerUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+  sellerType: sellerTypeSchema.optional().default(SellerType.RETAIL_SHOP),
+  region: z.string().trim().min(2).max(100),
+  commune: z.string().trim().max(100).optional().or(z.literal('')),
+  neighborhood: z.string().trim().min(2).max(100),
+  addressLandmark: z.string().trim().max(255).optional().or(z.literal('')),
+  latitude: z.coerce.number().finite().optional().nullable(),
+  longitude: z.coerce.number().finite().optional().nullable(),
+  shopPhone: z
+    .string()
+    .trim()
+    .min(8)
+    .max(30)
+    .regex(/^[0-9+()\-\s]+$/, 'Le téléphone de la boutique est invalide.'),
+  whatsappPhone: z
+    .string()
+    .trim()
+    .min(8)
+    .max(30)
+    .regex(/^[0-9+()\-\s]+$/, 'Le WhatsApp est invalide.')
+    .optional()
+    .or(z.literal('')),
+  email: z.string().trim().email().max(128).optional().or(z.literal('')),
+  openingHours: z.string().trim().max(200).optional().or(z.literal('')),
+  returnPolicy: z.string().trim().max(500).optional().or(z.literal('')),
+  payoutProvider: z.string().trim().max(50).optional().or(z.literal('')),
+  payoutPhone: z.string().trim().max(30).optional().or(z.literal('')),
+  isPublished: z.boolean().optional().default(false),
+});
+
+export const updateShopSchema = createShopSchema.partial().extend({
+  isPublished: z.boolean().optional(),
+  isVerified: z.boolean().optional(),
+});
+
+export const shopQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  q: z.string().trim().max(100).optional().or(z.literal('')),
+  region: z.string().trim().max(100).optional().or(z.literal('')),
+  neighborhood: z.string().trim().max(100).optional().or(z.literal('')),
+  sellerType: sellerTypeSchema.optional(),
+  isVerified: z
+    .preprocess((value) => value === 'true' || value === true, z.boolean())
+    .optional(),
+  onlyPublished: z
+    .preprocess((value) => value === 'true' || value === true, z.boolean())
+    .optional()
+    .default(true),
+});
+
+export const shopListQuerySchema = shopQuerySchema;
+
+export const productListQuerySchema = z.object({
+  shopId: objectIdSchema.optional(),
+  q: z.string().trim().max(100).optional().or(z.literal('')),
+  categoryId: objectIdSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  onlyPublished: z
+    .preprocess((value) => value === 'true' || value === true, z.boolean())
+    .optional()
+    .default(false),
+});
+
+export const productQuerySchema = z.object({
+  q: z.string().trim().max(120).optional().or(z.literal('')),
+  categoryId: objectIdSchema.optional().or(z.literal('')),
+  region: z.string().trim().max(100).optional().or(z.literal('')),
+  neighborhood: z.string().trim().max(100).optional().or(z.literal('')),
+  minPrice: z.coerce.number().nonnegative().optional(),
+  maxPrice: z.coerce.number().nonnegative().optional(),
+  inStockOnly: z
+    .preprocess((value) => value === 'true' || value === true, z.boolean())
+    .optional()
+    .default(false),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const variantSchema = z.object({
+  size: z.string().trim().max(30).optional().or(z.literal('')),
+  color: z.string().trim().max(30).optional().or(z.literal('')),
+  sku: z.string().trim().max(50).optional().or(z.literal('')),
+  price: z.coerce.number().positive('Le prix doit être strictement positif.'),
+  stockQty: z.coerce.number().int().min(0, 'Le stock ne peut pas être négatif.'),
+});
+
+export const createVariantSchema = variantSchema;
+
+export const createProductSchema = z.object({
+  shopId: objectIdSchema.optional(),
+  categoryId: objectIdSchema.optional().or(z.literal('')),
+  name: z.string().trim().min(2).max(120),
+  description: z.string().trim().max(500).optional().or(z.literal('')),
+  minOrderQty: z.coerce.number().int().min(1).default(1),
+  isPublished: z.boolean().default(false),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(120)
+    .regex(/^[a-z0-9-]+$/i, 'Le slug ne peut contenir que des lettres, chiffres et tirets.'),
+  variants: z.array(variantSchema).min(1, 'Au moins une variante est requise.'),
+  images: z.array(z.object({ url: z.string().trim().url().max(500), position: z.coerce.number().int().min(0).default(0) })).optional(),
+});
+
+export const updateProductSchema = z.object({
+  categoryId: objectIdSchema.optional().nullable().or(z.literal('')),
+  name: z.string().trim().min(2).max(120).optional(),
+  description: z.string().trim().max(500).optional().or(z.literal('')),
+  minOrderQty: z.coerce.number().int().min(1).optional(),
+  isPublished: z.boolean().optional(),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(120)
+    .regex(/^[a-z0-9-]+$/i, 'Le slug ne peut contenir que des lettres, chiffres et tirets.')
+    .optional(),
+});
+
+export const createOrderItemSchema = z.object({
+  variantId: objectIdSchema,
+  quantity: z.coerce.number().int().min(1, 'La quantité doit être d’au moins 1.'),
+});
+
+export const createOrderSchema = z.object({
+  customerId: objectIdSchema.optional(),
+  shopId: objectIdSchema,
+  paymentMethod: z.nativeEnum(PaymentMethod),
+  paymentReference: z.string().trim().max(120).optional().or(z.literal('')),
+  notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  items: z.array(createOrderItemSchema).min(1, 'La commande doit contenir au moins un article.'),
+});
+
+export const updateOrderStatusSchema = z.object({
+  status: z.nativeEnum(OrderStatus),
+});
+
+export const orderListQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+  status: z.nativeEnum(OrderStatus).optional(),
+});
+
+export const createShopMemberSchema = z.object({
+  phone: z.string().trim().min(6).max(20).optional(),
+  userId: objectIdSchema.optional(),
+  name: z.string().trim().min(2).max(100).optional(),
+  role: z.nativeEnum(ShopMemberRole).default(ShopMemberRole.SALES_AGENT),
+  customPermissions: z.array(z.string().trim().min(1).max(100)).max(100).default([]),
+}).refine((value) => Boolean(value.phone || value.userId), {
+  message: 'Le téléphone ou l’identifiant utilisateur est requis.',
+});
+
+export const updateShopMemberSchema = z.object({
+  role: z.nativeEnum(ShopMemberRole).optional(),
+  customPermissions: z.array(z.string().trim().min(1).max(100)).max(100).optional(),
+  isActive: z.boolean().optional(),
+}).refine((value) => Object.keys(value).length > 0, {
+  message: 'Au moins un champ doit être modifié.',
+});
+
+export const createUserSchema = z.object({
+  phone: z.string().trim().min(6).max(20),
+  username: z.string().trim().min(2).max(100).optional().or(z.literal('')),
+  password: z.string().min(8).max(128),
+  name: z.string().trim().min(2).max(100),
+  role: z.nativeEnum(Role),
+  status: z.enum(['ACTIVE', 'PENDING', 'SUSPENDED', 'REFUSED', 'DELETED']).default('PENDING'),
+  photoUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+});
+
+export const updateUserSchema = z.object({
+  phone: z.string().trim().min(6).max(20).optional(),
+  username: z.string().trim().min(2).max(100).nullable().optional().or(z.literal('')),
+  password: z.string().min(8).max(128).optional(),
+  name: z.string().trim().min(2).max(100).optional(),
+  role: z.nativeEnum(Role).optional(),
+  status: z.enum(['ACTIVE', 'PENDING', 'SUSPENDED', 'REFUSED', 'DELETED']).optional(),
+  photoUrl: z.string().trim().url().max(500).nullable().optional().or(z.literal('')),
+}).refine((value) => Object.keys(value).length > 0, {
+  message: 'Au moins un champ doit être modifié.',
+});
+
+export const userListQuerySchema = z.object({
+  q: z.string().trim().max(100).optional().or(z.literal('')),
+  role: z.nativeEnum(Role).optional(),
+  status: z.enum(['ACTIVE', 'PENDING', 'SUSPENDED', 'REFUSED', 'DELETED']).optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const createCategorySchema = z.object({
+  name: z.string().trim().min(2).max(120),
+  slug: z
+    .string()
+    .trim()
+    .min(2)
+    .max(120)
+    .regex(/^[a-z0-9-]+$/i, 'Le slug est invalide.')
+    .optional()
+    .or(z.literal('')),
+  parentId: objectIdSchema.optional().nullable().or(z.literal('')),
+});
+
+export const updateCategorySchema = createCategorySchema.partial().refine(
+  (value) => Object.keys(value).length > 0,
+  { message: 'Au moins un champ doit être modifié.' },
+);
+
+export const catalogQuerySchema = z.object({
+  q: z.string().trim().max(100).optional().or(z.literal('')),
+  categoryId: objectIdSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+  inStockOnly: z
+    .preprocess((value) => value === 'true' || value === true, z.boolean())
+    .optional()
+    .default(false),
+});
+
+export type LoginInput = z.infer<typeof loginSchema>;
+export type CreateShopInput = z.infer<typeof createShopSchema>;
+export type UpdateShopInput = z.infer<typeof updateShopSchema>;
+export type ShopQueryInput = z.infer<typeof shopQuerySchema>;
+export type CreateProductInput = z.infer<typeof createProductSchema>;
+export type UpdateProductInput = z.infer<typeof updateProductSchema>;
+export type ProductQueryInput = z.infer<typeof productQuerySchema>;
+export type CreateOrderInput = z.infer<typeof createOrderSchema>;
+export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
+export type OrderListQueryInput = z.infer<typeof orderListQuerySchema>;
+export type CatalogQueryInput = z.infer<typeof catalogQuerySchema>;
+export type ShopListQueryInput = z.infer<typeof shopListQuerySchema>;
+export type ProductListQueryInput = z.infer<typeof productListQuerySchema>;
+export type VariantInput = z.infer<typeof variantSchema>;
+export type CreateShopMemberInput = z.infer<typeof createShopMemberSchema>;
+export type UpdateShopMemberInput = z.infer<typeof updateShopMemberSchema>;
+export type CreateUserInput = z.infer<typeof createUserSchema>;
+export type UpdateUserInput = z.infer<typeof updateUserSchema>;
+export type UserListQueryInput = z.infer<typeof userListQuerySchema>;
+export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
+export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;

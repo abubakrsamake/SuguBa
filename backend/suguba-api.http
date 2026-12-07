@@ -1,0 +1,187 @@
+### Auth
+# @name loginMerchant
+POST http://localhost:3000/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "+221771234567",
+  "password": "SuguBa@2026"
+}
+
+### Team / profil enrichi
+# Remplacer ces identifiants par ceux affichés par `npm run prisma:seed`.
+@merchantUserId = 00000000-0000-4000-8000-000000000010
+@standardOwnerUserId = 00000000-0000-4000-8000-000000000011
+@salesAgentUserId = 00000000-0000-4000-8000-000000000020
+@catalogAgentUserId = 00000000-0000-4000-8000-000000000030
+@proShopId = 00000000-0000-4000-8000-000000000040
+@standardShopId = 00000000-0000-4000-8000-000000000050
+@productId = 00000000-0000-4000-8000-000000000060
+
+# @name loginOwner
+POST http://localhost:3000/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "+22360000002",
+  "password": "SuguBa@2026"
+}
+
+# @name loginStandardOwner
+POST http://localhost:3000/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "+22360000003",
+  "password": "SuguBa@2026"
+}
+
+### Lister les agents d'une boutique
+GET http://localhost:3000/api/v1/shops/{{proShopId}}/members
+Authorization: Bearer {{loginOwner.response.body.access_token}}
+
+### Ajouter le premier agent sur le STANDARD (maxAgents = 1)
+# @name addStandardAgent
+POST http://localhost:3000/api/v1/shops/{{standardShopId}}/members
+Authorization: Bearer {{loginStandardOwner.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "phone": "+22370000001",
+  "name": "Agent Standard",
+  "role": "SALES_AGENT"
+}
+
+### Tenter d'ajouter un second agent sur le STANDARD
+# Attendu: 403 avec {"code":"AGENT_LIMIT_REACHED", ...}
+POST http://localhost:3000/api/v1/shops/{{standardShopId}}/members
+Authorization: Bearer {{loginStandardOwner.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "phone": "+22370000002",
+  "name": "Agent supplémentaire",
+  "role": "CATALOG_AGENT"
+}
+
+### Connexion de l'agent commercial seedé
+# @name loginSalesAgent
+POST http://localhost:3000/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "+22360000005",
+  "password": "SuguBa@2026"
+}
+
+### GET /auth/me expose les boutiques accessibles et les permissions effectives
+GET http://localhost:3000/api/v1/auth/me
+Authorization: Bearer {{loginSalesAgent.response.body.access_token}}
+
+### Le SALES_AGENT peut modifier le statut d'une commande
+PATCH http://localhost:3000/api/v1/orders/00000000-0000-4000-8000-000000000001/status
+Authorization: Bearer {{loginSalesAgent.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "status": "CONFIRMED"
+}
+
+### Le SALES_AGENT ne peut pas modifier le catalogue
+# Attendu: 403
+PATCH http://localhost:3000/api/v1/products/{{productId}}
+Authorization: Bearer {{loginSalesAgent.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "description": "Modification interdite"
+}
+
+### Connexion de l'agent catalogue seedé
+# @name loginCatalogAgent
+POST http://localhost:3000/api/v1/auth/login
+Content-Type: application/json
+
+{
+  "phone": "+22360000006",
+  "password": "SuguBa@2026"
+}
+
+### Le CATALOG_AGENT peut modifier le catalogue
+PATCH http://localhost:3000/api/v1/products/{{productId}}
+Authorization: Bearer {{loginCatalogAgent.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "description": "Description mise à jour par l'agent catalogue"
+}
+
+### Le CATALOG_AGENT ne peut pas gérer les commandes
+# Attendu: 403
+PATCH http://localhost:3000/api/v1/orders/00000000-0000-4000-8000-000000000001/status
+Authorization: Bearer {{loginCatalogAgent.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "status": "CANCELLED"
+}
+
+### Merchant onboarding
+# @name onboardMerchant
+POST http://localhost:3000/api/v1/merchants/onboarding
+Authorization: Bearer {{loginMerchant.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "name": "Boutique SuguBa",
+  "slug": "suguba-boutique",
+  "description": "Boutique test",
+  "logoUrl": "https://example.com/logo.png"
+}
+
+### Shops
+GET http://localhost:3000/api/v1/shops/me
+Authorization: Bearer {{loginMerchant.response.body.access_token}}
+
+### Products
+POST http://localhost:3000/api/v1/products
+Authorization: Bearer {{loginMerchant.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "name": "T-shirt Premium",
+  "slug": "t-shirt-premium",
+  "description": "T-shirt coton premium",
+  "minOrderQty": 1,
+  "isPublished": true,
+  "variants": [
+    {
+      "size": "M",
+      "color": "Noir",
+      "sku": "TSHIRT-M-NOIR",
+      "price": 2500,
+      "stockQty": 15
+    }
+  ]
+}
+
+### Catalog
+GET http://localhost:3000/api/v1/catalog/products?page=1&limit=20&inStockOnly=true
+
+### Orders
+# @name createOrder
+POST http://localhost:3000/api/v1/orders
+Authorization: Bearer {{loginMerchant.response.body.access_token}}
+Content-Type: application/json
+
+{
+  "shopId": "{{shopId}}",
+  "paymentMethod": "CASH_ON_DELIVERY",
+  "notes": "Commande test",
+  "items": [
+    {
+      "variantId": "variant-id",
+      "quantity": 1
+    }
+  ]
+}

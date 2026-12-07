@@ -1,0 +1,99 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import 'screens/cart_screen.dart';
+import 'screens/catalog_screen.dart';
+import 'screens/orders_screen.dart';
+import 'screens/product_screen.dart';
+
+final routerProvider = Provider<GoRouter>(
+  (ref) => GoRouter(
+    initialLocation: '/',
+    routes: [
+      StatefulShellRoute.indexedStack(
+        builder: (_, __, child) => Scaffold(
+          body: child,
+          bottomNavigationBar: const _ClientNavigation(),
+        ),
+        branches: [
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/',
+                builder: (_, __) => const CatalogScreen(),
+                routes: [
+                  GoRoute(
+                    path: 'products/:id',
+                    builder: (_, state) =>
+                        ProductScreen(productId: state.pathParameters['id']!),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(path: '/cart', builder: (_, __) => const CartScreen()),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/orders',
+                builder: (_, __) => const OrdersScreen(),
+              ),
+            ],
+          ),
+        ],
+      ),
+    ],
+  ),
+);
+
+class SugubaClientApp extends ConsumerWidget {
+  const SugubaClientApp({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    return MaterialApp.router(
+      title: 'SuguBa',
+      debugShowCheckedModeBanner: false,
+      theme: ThemeData(
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF167A52)),
+        useMaterial3: true,
+      ),
+      routerConfig: ref.watch(routerProvider),
+    );
+  }
+}
+
+class _ClientNavigation extends StatelessWidget {
+  const _ClientNavigation();
+
+  @override
+  Widget build(BuildContext context) {
+    final location = GoRouterState.of(context).uri.path;
+    final selected = location.startsWith('/cart')
+        ? 1
+        : location.startsWith('/orders')
+        ? 2
+        : 0;
+    return NavigationBar(
+      selectedIndex: selected,
+      onDestinationSelected: (index) =>
+          context.go(['/', '/cart', '/orders'][index]),
+      destinations: const [
+        NavigationDestination(icon: Icon(Icons.storefront), label: 'Catalogue'),
+        NavigationDestination(
+          icon: Icon(Icons.shopping_bag_outlined),
+          label: 'Panier',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.receipt_long),
+          label: 'Commandes',
+        ),
+      ],
+    );
+  }
+}

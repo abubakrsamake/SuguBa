@@ -1,0 +1,1265 @@
+import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { API_BASE, apiRequest, jsonOptions, uploadImages } from './api';
+import {
+  AuthProfileResponse,
+  AuthUser,
+  Category,
+  Member,
+  Order,
+  Paginated,
+  Product,
+  Role,
+  Shop,
+  User,
+  UserStatus,
+} from './types';
+
+type Section = 'dashboard' | 'shops' | 'categories' | 'products' | 'members' | 'orders' | 'users';
+type ModalState =
+  | { kind: 'detail'; title: string; content: ReactNode }
+  | { kind: 'form'; title: string; content: ReactNode }
+  | null;
+
+const PERMISSIONS = [
+  'shops.view_shop',
+  'shops.change_shop',
+  'products.view_product',
+  'products.add_product',
+  'products.change_product',
+  'products.delete_product',
+  'orders.view_order',
+  'orders.change_order_status',
+  'orders.cancel_order',
+  'subscriptions.view_subscription',
+];
+const ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'DELIVERING', 'DELIVERED', 'CANCELLED'];
+const ROLES: Role[] = ['ADMIN', 'MERCHANT', 'CLIENT', 'DRIVER'];
+const USER_STATUSES: UserStatus[] = ['ACTIVE', 'PENDING', 'SUSPENDED', 'REFUSED', 'DELETED'];
+const MEMBER_ROLES = ['MANAGER', 'SALES_AGENT', 'CATALOG_AGENT'] as const;
+
+const money = new Intl.NumberFormat('fr-FR', {
+  style: 'currency',
+  currency: 'XOF',
+  maximumFractionDigits: 0,
+});
+
+function hasActiveShopSubscription(shop?: Shop) {
+  if (!shop?.subscription) return false;
+  const { status, endsAt } = shop.subscription;
+  return (
+    (status === 'TRIAL' || status === 'ACTIVE') &&
+    (!endsAt || new Date(endsAt).getTime() > Date.now())
+  );
+}
+
+function isShopAvailable(shop?: Shop) {
+  return Boolean(
+    shop?.isPublished &&
+      hasActiveShopSubscription(shop) &&
+      (shop.subscription?.status === 'TRIAL' ||
+        (shop.subscription?.status === 'ACTIVE' && shop.isVerified)),
+  );
+}
+
+function getShopUnavailableReason(shop?: Shop) {
+  if (!shop) return 'boutique introuvable';
+  if (!shop.isPublished) return 'boutique non publiée';
+  if (!hasActiveShopSubscription(shop)) return 'abonnement inactif ou expiré';
+  if (shop.subscription?.status === 'ACTIVE' && !shop.isVerified) {
+    return 'boutique non vérifiée';
+  }
+  return '';
+}
+
+function App() {
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [profile, setProfile] = useState<AuthProfileResponse | null>(null);
+  const [section, setSection] = useState<Section>('dashboard');
+  const [loading, setLoading] = useState(true);
+  const [working, setWorking] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [login, setLogin] = useState({ username: '', password: '' });
+  const [shops, setShops] = useState<Shop[]>([]);
+  const [products, setProducts] = useState<Product[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [orders, setOrders] = useState<Order[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [members, setMembers] = useState<Member[]>([]);
+  const [selectedShopId, setSelectedShopId] = useState('');
+  const [modal, setModal] = useState<ModalState>(null);
+
+  const showError = (reason: unknown) => {
+    setError(reason instanceof Error ? reason.message : 'Opération impossible.');
+  };
+
+  const loadProfile = useCallback(async (token: string | null) => {
+    if (!token) {
+      setLoading(false);
+      return;
+    }
+    try {
+      const data = await fetch(`${API_BASE}/auth/me`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      if (!data.ok) throw new Error('Session invalide ou expirée.');
+      const result = (await data.json()) as AuthProfileResponse;
+      setProfile(result);
+      setCurrentUser({ ...result.user, permissions: result.user.permissions ?? result.permissions });
+    } catch (reason) {
+      localStorage.removeItem('suguba-admin-token');
+      setCurrentUser(null);
+      showError(reason);
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  const loadData = useCallback(async () => {
+    setWorking(true);
+    try {
+      const [shopData, productData, orderData, categoryData] = await Promise.all([
+        apiRequest<Paginated<Shop>>('/shops?onlyPublished=false&limit=100'),
+        apiRequest<Paginated<Product>>('/products/merchant?limit=100'),
+        apiRequest<Paginated<Order>>('/orders?limit=100'),
+        apiRequest<Category[]>('/categories'),
+      ]);
+      setShops(shopData.items);
+      setProducts(productData.items);
+      setOrders(orderData.items);
+      setCategories(categoryData);
+      setSelectedShopId((current) => current || shopData.items[0]?.id || '');
+      try {
+        const userData = await apiRequest<Paginated<User>>('/users?limit=100');
+        setUsers(userData.items);
+      } catch (reason) {
+        if (currentUser?.role === 'ADMIN') throw reason;
+      }
+      setError('');
+    } catch (reason) {
+      showError(reason);
+    } finally {
+      setWorking(false);
+    }
+  }, [currentUser?.role]);
+
+  const loadMembers = useCallback(async () => {
+    if (!selectedShopId) {
+      setMembers([]);
+      return;
+    }
+    try {
+      setMembers(await apiRequest<Member[]>(`/shops/${selectedShopId}/members`));
+    } catch (reason) {
+      showError(reason);
+    }
+  }, [selectedShopId]);
+
+  useEffect(() => {
+    void loadProfile(localStorage.getItem('suguba-admin-token'));
+  }, [loadProfile]);
+
+  useEffect(() => {
+    if (currentUser) void loadData();
+  }, [currentUser, loadData]);
+
+  useEffect(() => {
+    if (section === 'members') void loadMembers();
+  }, [section, loadMembers]);
+
+  const submitLogin = async (event: FormEvent) => {
+    event.preventDefault();
+    setLoading(true);
+    setError('');
+    try {
+      const result = await apiRequest<{ access_token: string }>(
+        '/auth/login',
+        jsonOptions('POST', {
+          username: login.username.trim(),
+          password: login.password,
+        }),
+      );
+      localStorage.setItem('suguba-admin-token', result.access_token);
+      await loadProfile(result.access_token);
+    } catch (reason) {
+      showError(reason);
+      setLoading(false);
+    }
+  };
+
+  const refresh = async (message: string) => {
+    setModal(null);
+    setNotice(message);
+    await loadData();
+    if (section === 'members') await loadMembers();
+    window.setTimeout(() => setNotice(''), 3500);
+  };
+
+  const mutate = async (action: () => Promise<unknown>, message: string) => {
+    setWorking(true);
+    setError('');
+    try {
+      await action();
+      await refresh(message);
+    } catch (reason) {
+      showError(reason);
+    } finally {
+      setWorking(false);
+    }
+  };
+
+  const confirmDelete = (message: string, action: () => Promise<unknown>) => {
+    if (window.confirm(message)) {
+      void mutate(action, 'Suppression effectuée.');
+    }
+  };
+
+  const filtered = <T,>(items: T[], text: (item: T) => string) => {
+    const needle = search.trim().toLowerCase();
+    return needle ? items.filter((item) => text(item).toLowerCase().includes(needle)) : items;
+  };
+
+  const openShopForm = (shop?: Shop) => {
+    const merchants = users.filter((user) => user.role === 'MERCHANT' && user.status === 'ACTIVE');
+    setModal({
+      kind: 'form',
+      title: shop ? 'Modifier la boutique' : 'Ajouter une boutique',
+      content: (
+        <ShopForm
+          shop={shop}
+          merchants={merchants}
+          onCancel={() => setModal(null)}
+          onSubmit={(payload) =>
+            void mutate(
+              () =>
+                apiRequest(
+                  shop ? `/shops/${shop.id}` : '/shops',
+                  jsonOptions(shop ? 'PATCH' : 'POST', payload),
+                ),
+              shop ? 'Boutique mise à jour.' : 'Boutique créée.',
+            )
+          }
+        />
+      ),
+    });
+  };
+
+  const openProductForm = (product?: Product) => {
+    setModal({
+      kind: 'form',
+      title: product ? 'Modifier le produit' : 'Ajouter un produit',
+      content: (
+        <ProductForm
+          product={product}
+          shops={shops}
+          categories={categories}
+          onCancel={() => setModal(null)}
+          onSubmit={(payload) =>
+            void mutate(
+              () =>
+                apiRequest(
+                  product ? `/products/${product.id}` : '/products',
+                  jsonOptions(product ? 'PATCH' : 'POST', payload),
+                ),
+              product ? 'Produit mis à jour.' : 'Produit créé.',
+            )
+          }
+        />
+      ),
+    });
+  };
+
+  const openCategoryForm = (category?: Category) => {
+    setModal({
+      kind: 'form',
+      title: category ? 'Modifier la catégorie' : 'Ajouter une catégorie',
+      content: (
+        <CategoryForm
+          category={category}
+          categories={categories}
+          onCancel={() => setModal(null)}
+          onSubmit={(payload) =>
+            void mutate(
+              () =>
+                apiRequest(
+                  category ? `/categories/${category.id}` : '/categories',
+                  jsonOptions(category ? 'PATCH' : 'POST', payload),
+                ),
+              category ? 'Catégorie mise à jour.' : 'Catégorie créée.',
+            )
+          }
+        />
+      ),
+    });
+  };
+
+  const openUserForm = (user?: User) => {
+    setModal({
+      kind: 'form',
+      title: user ? 'Modifier l’utilisateur' : 'Ajouter un utilisateur',
+      content: (
+        <UserForm
+          user={user}
+          onCancel={() => setModal(null)}
+          onSubmit={(payload) =>
+            void mutate(
+              () =>
+                apiRequest(
+                  user ? `/users/${user.id}` : '/users',
+                  jsonOptions(user ? 'PATCH' : 'POST', payload),
+                ),
+              user ? 'Utilisateur mis à jour.' : 'Utilisateur créé.',
+            )
+          }
+        />
+      ),
+    });
+  };
+
+  const openMemberForm = (member?: Member) => {
+    setModal({
+      kind: 'form',
+      title: member ? 'Modifier l’agent et ses permissions' : 'Ajouter un agent',
+      content: (
+        <MemberForm
+          member={member}
+          onCancel={() => setModal(null)}
+          onSubmit={(payload) =>
+            void mutate(
+              () =>
+                apiRequest(
+                  member
+                    ? `/shops/${selectedShopId}/members/${member.id}`
+                    : `/shops/${selectedShopId}/members`,
+                  jsonOptions(member ? 'PATCH' : 'POST', payload),
+                ),
+              member ? 'Permissions mises à jour.' : 'Agent ajouté.',
+            )
+          }
+        />
+      ),
+    });
+  };
+
+  const openOrderForm = () => {
+    setModal({
+      kind: 'form',
+      title: 'Créer une commande',
+      content: (
+        <OrderForm
+          shops={shops}
+          products={products}
+          users={users}
+          onCancel={() => setModal(null)}
+          onSubmit={(payload) =>
+            void mutate(
+              () => apiRequest('/orders', jsonOptions('POST', payload)),
+              'Commande créée.',
+            )
+          }
+        />
+      ),
+    });
+  };
+
+  const navItems: Array<{ id: Section; label: string }> = [
+    { id: 'dashboard', label: 'Tableau de bord' },
+    { id: 'shops', label: 'Boutiques' },
+    { id: 'categories', label: 'Catégories' },
+    { id: 'products', label: 'Produits' },
+    { id: 'members', label: 'Agents & permissions' },
+    { id: 'orders', label: 'Commandes' },
+    ...(currentUser?.role === 'ADMIN' ? [{ id: 'users' as const, label: 'Utilisateurs' }] : []),
+  ];
+
+  if (loading) {
+    return <CenteredMessage title="Chargement" message="Connexion au backend…" />;
+  }
+
+  if (!currentUser) {
+    return (
+      <div className="auth-shell">
+        <form className="auth-panel auth-form" onSubmit={submitLogin}>
+          <Brand />
+          <h2>Connexion administration</h2>
+          <label>
+            Pseudo
+            <input
+              autoFocus
+              value={login.username}
+              onChange={(event) => setLogin({ ...login, username: event.target.value })}
+              required
+            />
+          </label>
+          <label>
+            Mot de passe
+            <input
+              type="password"
+              value={login.password}
+              onChange={(event) => setLogin({ ...login, password: event.target.value })}
+              required
+            />
+          </label>
+          {error && <div className="error-box">{error}</div>}
+          <button className="primary-btn">Se connecter</button>
+        </form>
+      </div>
+    );
+  }
+
+  return (
+    <div className="admin-shell">
+      <aside className="sidebar">
+        <Brand />
+        <nav className="nav-links" aria-label="Navigation administration">
+          {navItems.map((item) => (
+            <button
+              key={item.id}
+              className={section === item.id ? 'nav-item active' : 'nav-item'}
+              onClick={() => {
+                setSection(item.id);
+                setSearch('');
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+        <div className="sidebar-card">
+          <p className="small-label">Session</p>
+          <strong>{currentUser.name}</strong>
+          <span>{currentUser.role}</span>
+          <button
+            className="ghost-btn logout-btn"
+            onClick={() => {
+              localStorage.removeItem('suguba-admin-token');
+              setCurrentUser(null);
+              setProfile(null);
+              setSection('dashboard');
+            }}
+          >
+            Déconnexion
+          </button>
+        </div>
+      </aside>
+
+      <main className="main-panel">
+        <header className="topbar admin-topbar">
+          <div>
+            <p className="small-label">Administration</p>
+            <h2>{navItems.find((item) => item.id === section)?.label}</h2>
+          </div>
+          {section !== 'dashboard' && (
+            <label className="search-box">
+              <span aria-hidden="true">⌕</span>
+              <input
+                aria-label="Rechercher"
+                placeholder="Rechercher…"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </label>
+          )}
+          <button className="ghost-btn" onClick={() => void loadData()} disabled={working}>
+            {working ? 'Actualisation…' : 'Actualiser'}
+          </button>
+        </header>
+
+        {error && <div className="error-box global-message">{error}</div>}
+        {notice && <div className="success-box global-message">{notice}</div>}
+
+        {section === 'dashboard' && (
+          <Dashboard
+            shops={shops}
+            products={products}
+            orders={orders}
+            users={users}
+            profile={profile}
+          />
+        )}
+
+        {section === 'shops' && (
+          <section className="panel content-panel">
+            <PanelHeader
+              label="Catalogue boutique"
+              title={`${shops.length} boutiques`}
+              action={<button className="primary-btn" onClick={() => openShopForm()}>Ajouter</button>}
+            />
+            <DataTable
+              columns={['Boutique', 'Propriétaire', 'Zone', 'Abonnement', 'État', 'Actions']}
+              empty="Aucune boutique trouvée."
+              rows={filtered(shops, (shop) => `${shop.name} ${shop.region} ${shop.neighborhood}`).map((shop) => [
+                <EntityTitle key="name" title={shop.name} subtitle={shop.slug} />,
+                users.find((user) => user.id === shop.userId)?.name ?? shop.userId.slice(0, 8),
+                `${shop.region} / ${shop.neighborhood}`,
+                shop.subscription?.status ?? 'Aucun',
+                <Status
+                  key="status"
+                  active={isShopAvailable(shop)}
+                  label={isShopAvailable(shop) ? 'Active' : 'Inactive'}
+                />,
+                <RowActions
+                  key="actions"
+                  onView={() => setModal({ kind: 'detail', title: shop.name, content: <ShopDetail shop={shop} /> })}
+                  onEdit={() => openShopForm(shop)}
+                  onDelete={() =>
+                    confirmDelete(
+                      'Désactiver cette boutique ? Elle sera retirée du catalogue.',
+                      () => apiRequest(`/shops/${shop.id}`, jsonOptions('DELETE')),
+                    )
+                  }
+                />,
+              ])}
+            />
+          </section>
+        )}
+
+        {section === 'products' && (
+          <section className="panel content-panel">
+            <PanelHeader
+              label="Catalogue"
+              title={`${products.length} produits`}
+              action={<button className="primary-btn" onClick={() => openProductForm()}>Ajouter</button>}
+            />
+            <DataTable
+              columns={['Produit', 'Catégorie', 'Boutique', 'Prix', 'Stock', 'Publication', 'Actions']}
+              empty="Aucun produit trouvé."
+              rows={filtered(products, (product) => `${product.name} ${product.slug}`).map((product) => {
+                const productShop = shops.find((shop) => shop.id === product.shopId);
+                const shopUnavailableReason = getShopUnavailableReason(productShop);
+                const effectivelyAvailable =
+                  product.isPublished && !shopUnavailableReason;
+                const publicationBlocked = !product.isPublished && !isShopAvailable(productShop);
+                return [
+                <EntityTitle key="name" title={product.name} subtitle={product.slug} />,
+                product.category?.name ?? categories.find((category) => category.id === product.categoryId)?.name ?? 'Non classé',
+                shops.find((shop) => shop.id === product.shopId)?.name ?? product.shopId.slice(0, 8),
+                money.format(Number(product.variants[0]?.price ?? 0)),
+                product.variants.reduce((sum, variant) => sum + variant.stockQty, 0),
+                <button
+                  key="status"
+                  type="button"
+                  className={`availability-toggle ${effectivelyAvailable ? 'published' : ''} ${shopUnavailableReason || publicationBlocked ? 'blocked' : ''}`}
+                  disabled={working || publicationBlocked}
+                  aria-pressed={effectivelyAvailable}
+                  title={
+                    shopUnavailableReason
+                      ? `Produit masqué publiquement : ${shopUnavailableReason}.`
+                      : undefined
+                  }
+                  onClick={() => {
+                    const nextState = !product.isPublished;
+                    if (
+                      nextState ||
+                      window.confirm(
+                        'Retirer ce produit du catalogue ? Il restera visible dans l’administration.',
+                      )
+                    ) {
+                      void mutate(
+                        () =>
+                          apiRequest(
+                            `/products/${product.id}`,
+                            jsonOptions('PATCH', { isPublished: nextState }),
+                          ),
+                        nextState
+                          ? 'Produit rendu disponible.'
+                          : 'Produit retiré du catalogue.',
+                      );
+                    }
+                  }}
+                >
+                  <span className="availability-dot" />
+                  {effectivelyAvailable
+                    ? 'Disponible'
+                    : product.isPublished
+                      ? 'Masqué · boutique inactive'
+                      : publicationBlocked
+                        ? 'Publication bloquée'
+                        : 'Indisponible'}
+                </button>,
+                <RowActions
+                  key="actions"
+                  onView={() => setModal({
+                    kind: 'detail',
+                    title: product.name,
+                    content: (
+                      <ProductDetail
+                        product={product}
+                        onAddImages={async (files) => {
+                          const uploaded = await uploadImages(files);
+                          await Promise.all(
+                            uploaded.map((image, index) =>
+                              apiRequest(
+                                `/products/${product.id}/images`,
+                                jsonOptions('POST', {
+                                  url: image.url,
+                                  position: product.images.length + index,
+                                }),
+                              ),
+                            ),
+                          );
+                          await refresh('Images ajoutées.');
+                        }}
+                        onSaveVariant={(variantId, payload) =>
+                          mutate(
+                            () => apiRequest(
+                              `/products/${product.id}/variants/${variantId}`,
+                              jsonOptions('PATCH', payload),
+                            ),
+                            'Variante mise à jour.',
+                          )
+                        }
+                        onAddVariant={(payload) =>
+                          mutate(
+                            () => apiRequest(
+                              `/products/${product.id}/variants`,
+                              jsonOptions('POST', payload),
+                            ),
+                            'Variante ajoutée.',
+                          )
+                        }
+                        onDeleteVariant={(variantId) =>
+                          confirmDelete(
+                            'Supprimer cette variante ?',
+                            () => apiRequest(
+                              `/products/${product.id}/variants/${variantId}`,
+                              jsonOptions('DELETE'),
+                            ),
+                          )
+                        }
+                      />
+                    ),
+                  })}
+                  onEdit={() => openProductForm(product)}
+                  onDelete={() =>
+                    confirmDelete('Supprimer définitivement ce produit ?', () =>
+                      apiRequest(`/products/${product.id}`, jsonOptions('DELETE')),
+                    )
+                  }
+                />,
+                ];
+              })}
+            />
+          </section>
+        )}
+
+        {section === 'categories' && (
+          <section className="panel content-panel">
+            <PanelHeader
+              label="Organisation du catalogue"
+              title={`${categories.length} catégories`}
+              action={<button className="primary-btn" onClick={() => openCategoryForm()}>Ajouter</button>}
+            />
+            <DataTable
+              columns={['Catégorie', 'Parent', 'Produits', 'Sous-catégories', 'Actions']}
+              empty="Aucune catégorie."
+              rows={filtered(categories, (category) => `${category.name} ${category.slug}`).map((category) => [
+                <EntityTitle key="name" title={category.name} subtitle={category.slug} />,
+                category.parent?.name ?? 'Racine',
+                category._count?.products ?? 0,
+                category._count?.children ?? 0,
+                <RowActions
+                  key="actions"
+                  onEdit={() => openCategoryForm(category)}
+                  onDelete={() =>
+                    confirmDelete('Supprimer cette catégorie ?', () =>
+                      apiRequest(`/categories/${category.id}`, jsonOptions('DELETE')),
+                    )
+                  }
+                />,
+              ])}
+            />
+          </section>
+        )}
+
+        {section === 'members' && (
+          <section className="panel content-panel">
+            <PanelHeader
+              label="Equipe et droits"
+              title="Agents de boutique"
+              action={<button className="primary-btn" disabled={!selectedShopId} onClick={() => openMemberForm()}>Ajouter</button>}
+            />
+            <label className="inline-field shop-selector">
+              Boutique
+              <select value={selectedShopId} onChange={(event) => setSelectedShopId(event.target.value)}>
+                {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
+              </select>
+            </label>
+            <DataTable
+              columns={['Agent', 'Téléphone', 'Rôle', 'Permissions personnalisées', 'État', 'Actions']}
+              empty="Aucun agent dans cette boutique."
+              rows={filtered(members, (member) => `${member.user.name} ${member.user.phone}`).map((member) => [
+                <EntityTitle key="name" title={member.user.name} subtitle={member.userId} />,
+                member.user.phone,
+                member.role,
+                member.customPermissions.length,
+                <Status key="status" active={member.isActive} />,
+                <RowActions
+                  key="actions"
+                  onEdit={() => openMemberForm(member)}
+                  onDelete={() =>
+                    confirmDelete('Désactiver cet agent ?', () =>
+                      apiRequest(
+                        `/shops/${selectedShopId}/members/${member.id}`,
+                        jsonOptions('DELETE'),
+                      ),
+                    )
+                  }
+                />,
+              ])}
+            />
+          </section>
+        )}
+
+        {section === 'orders' && (
+          <section className="panel content-panel">
+            <PanelHeader
+              label="Opérations"
+              title={`${orders.length} commandes`}
+              action={<button className="primary-btn" onClick={openOrderForm}>Ajouter</button>}
+            />
+            <DataTable
+              columns={['Commande', 'Boutique', 'Montant', 'Paiement', 'Statut', 'Actions']}
+              empty="Aucune commande trouvée."
+              rows={filtered(orders, (order) => `${order.id} ${order.status}`).map((order) => [
+                <EntityTitle key="id" title={`#${order.id.slice(0, 8)}`} subtitle={new Date(order.createdAt).toLocaleString('fr-FR')} />,
+                order.shop?.name ?? shops.find((shop) => shop.id === order.shopId)?.name ?? order.shopId,
+                money.format(Number(order.totalAmount)),
+                order.paymentMethod,
+                <select
+                  key="status"
+                  value={order.status}
+                  aria-label={`Statut de la commande ${order.id}`}
+                  onChange={(event) =>
+                    void mutate(
+                      () => apiRequest(`/orders/${order.id}/status`, jsonOptions('PATCH', { status: event.target.value })),
+                      'Statut de commande mis à jour.',
+                    )
+                  }
+                >
+                  {ORDER_STATUSES.map((status) => <option key={status}>{status}</option>)}
+                </select>,
+                <button
+                  key="actions"
+                  className="table-action"
+                  onClick={() => setModal({ kind: 'detail', title: `Commande ${order.id}`, content: <OrderDetail order={order} /> })}
+                >
+                  Détails
+                </button>,
+              ])}
+            />
+          </section>
+        )}
+
+        {section === 'users' && currentUser.role === 'ADMIN' && (
+          <section className="panel content-panel">
+            <PanelHeader
+              label="Identités"
+              title={`${users.length} utilisateurs`}
+              action={<button className="primary-btn" onClick={() => openUserForm()}>Ajouter</button>}
+            />
+            <DataTable
+              columns={['Utilisateur', 'Contact', 'Rôle', 'Permissions', 'État', 'Actions']}
+              empty="Aucun utilisateur trouvé."
+              rows={filtered(users, (user) => `${user.name} ${user.phone} ${user.username ?? ''}`).map((user) => [
+                <EntityTitle key="name" title={user.name} subtitle={user.username ?? user.id} />,
+                user.phone,
+                user.role,
+                user.permissions?.length ?? 0,
+                <Status key="status" active={user.status === 'ACTIVE'} label={user.status} />,
+                <RowActions
+                  key="actions"
+                  onView={() => {
+                    void apiRequest<User>(`/users/${user.id}`).then((detail) =>
+                      setModal({ kind: 'detail', title: detail.name, content: <UserDetail user={detail} /> }),
+                    ).catch(showError);
+                  }}
+                  onEdit={() => openUserForm(user)}
+                  onDelete={() =>
+                    confirmDelete('Désactiver cet utilisateur ?', () =>
+                      apiRequest(`/users/${user.id}`, jsonOptions('DELETE')),
+                    )
+                  }
+                />,
+              ])}
+            />
+          </section>
+        )}
+      </main>
+
+      {modal && (
+        <Modal title={modal.title} onClose={() => setModal(null)}>
+          {modal.content}
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function Brand() {
+  return (
+    <div className="brand-box">
+      <div className="brand-mark">S</div>
+      <div>
+        <p className="eyebrow">Administration</p>
+        <h1>SuguBa Pro</h1>
+      </div>
+    </div>
+  );
+}
+
+function CenteredMessage({ title, message }: { title: string; message: string }) {
+  return <div className="auth-shell"><div className="auth-panel"><h2>{title}</h2><p>{message}</p></div></div>;
+}
+
+function Dashboard({
+  shops,
+  products,
+  orders,
+  users,
+  profile,
+}: {
+  shops: Shop[];
+  products: Product[];
+  orders: Order[];
+  users: User[];
+  profile: AuthProfileResponse | null;
+}) {
+  const stats = useMemo(() => [
+    { label: 'Boutiques actives', value: shops.filter(isShopAvailable).length },
+    {
+      label: 'Produits disponibles',
+      value: products.filter(
+        (product) =>
+          product.isPublished &&
+          isShopAvailable(shops.find((shop) => shop.id === product.shopId)),
+      ).length,
+    },
+    { label: 'Commandes', value: orders.length },
+    { label: 'Utilisateurs', value: users.length || profile?.accessibleShops.length || 0 },
+  ], [orders, products, profile, shops, users]);
+  const volume = orders.reduce((sum, order) => sum + Number(order.totalAmount), 0);
+  return (
+    <>
+      <section className="stats-grid dashboard-stats">
+        {stats.map((stat) => (
+          <article className="stat-card" key={stat.label}>
+            <span>{stat.label}</span>
+            <strong>{stat.value}</strong>
+          </article>
+        ))}
+      </section>
+      <section className="panel content-panel dashboard-summary">
+        <PanelHeader label="Activité réelle" title="Synthèse des commandes" />
+        <div className="summary-box compact-summary">
+          <div><span>Volume total</span><strong>{money.format(volume)}</strong></div>
+          <div><span>En attente</span><strong>{orders.filter((order) => order.status === 'PENDING').length}</strong></div>
+          <div><span>Annulées</span><strong>{orders.filter((order) => order.status === 'CANCELLED').length}</strong></div>
+        </div>
+      </section>
+      <section className="panel content-panel dashboard-summary">
+        <PanelHeader label="Accès" title="Permissions du compte" />
+        <div className="permission-list">
+          {profile?.permissions.map((permission) => <span className="permission-chip" key={permission}>{permission}</span>)}
+        </div>
+      </section>
+    </>
+  );
+}
+
+function PanelHeader({ label, title, action }: { label: string; title: string; action?: ReactNode }) {
+  return <div className="panel-header"><div><p className="small-label">{label}</p><h3>{title}</h3></div>{action}</div>;
+}
+
+function EntityTitle({ title, subtitle }: { title: string; subtitle: string }) {
+  return <div><strong>{title}</strong><small className="cell-subtitle">{subtitle}</small></div>;
+}
+
+function Status({ active, label }: { active: boolean; label?: string }) {
+  return <span className={`status-pill ${active ? 'active' : 'pending'}`}>{label ?? (active ? 'Actif' : 'Inactif')}</span>;
+}
+
+function DataTable({ columns, rows, empty }: { columns: string[]; rows: ReactNode[][]; empty: string }) {
+  return (
+    <div className="table-wrap">
+      <table>
+        <thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
+        <tbody>
+          {rows.length === 0 ? (
+            <tr><td colSpan={columns.length}><div className="empty-state">{empty}</div></td></tr>
+          ) : rows.map((row, rowIndex) => (
+            <tr key={rowIndex}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function RowActions({ onView, onEdit, onDelete }: { onView?: () => void; onEdit: () => void; onDelete: () => void }) {
+  return (
+    <div className="row-actions">
+      {onView && <button className="table-action" onClick={onView}>Détails</button>}
+      <button className="table-action" onClick={onEdit}>Modifier</button>
+      <button className="table-action danger" onClick={onDelete}>Supprimer</button>
+    </div>
+  );
+}
+
+function Modal({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  return (
+    <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+        <div className="modal-header"><h3 id="modal-title">{title}</h3><button aria-label="Fermer" onClick={onClose}>×</button></div>
+        <div className="modal-body">{children}</div>
+      </section>
+    </div>
+  );
+}
+
+function FormActions({ onCancel }: { onCancel: () => void }) {
+  return <div className="form-actions"><button type="button" className="ghost-btn" onClick={onCancel}>Annuler</button><button className="primary-btn">Enregistrer</button></div>;
+}
+
+function ShopForm({ shop, merchants, onSubmit, onCancel }: {
+  shop?: Shop; merchants: User[]; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
+}) {
+  const [form, setForm] = useState({
+    ownerId: shop?.userId ?? merchants[0]?.id ?? '',
+    name: shop?.name ?? '',
+    slug: shop?.slug ?? '',
+    region: shop?.region ?? '',
+    neighborhood: shop?.neighborhood ?? '',
+    shopPhone: shop?.shopPhone ?? '',
+    description: shop?.description ?? '',
+    sellerType: shop?.sellerType ?? 'RETAIL_SHOP',
+    isPublished: shop?.isPublished ?? false,
+    isVerified: shop?.isVerified ?? false,
+  });
+  const update = (key: keyof typeof form, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
+  return (
+    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); onSubmit(form); }}>
+      {!shop && <label>Propriétaire<select required value={form.ownerId} onChange={(e) => update('ownerId', e.target.value)}>{merchants.map((merchant) => <option key={merchant.id} value={merchant.id}>{merchant.name}</option>)}</select></label>}
+      <label>Nom<input required minLength={2} value={form.name} onChange={(e) => update('name', e.target.value)} /></label>
+      <label>Slug<input value={form.slug} onChange={(e) => update('slug', e.target.value)} placeholder="auto-généré" /></label>
+      <label>Région<input required value={form.region} onChange={(e) => update('region', e.target.value)} /></label>
+      <label>Quartier<input required value={form.neighborhood} onChange={(e) => update('neighborhood', e.target.value)} /></label>
+      <label>Téléphone<input required value={form.shopPhone} onChange={(e) => update('shopPhone', e.target.value)} /></label>
+      <label>Type<select value={form.sellerType} onChange={(e) => update('sellerType', e.target.value)}><option>RETAIL_SHOP</option><option>WHOLESALER</option><option>INDIVIDUAL</option><option>MANUFACTURER</option></select></label>
+      <label className="form-wide">Description<textarea value={form.description} onChange={(e) => update('description', e.target.value)} /></label>
+      <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
+      <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => update('isVerified', e.target.checked)} /> Vérifiée</label>
+      <FormActions onCancel={onCancel} />
+    </form>
+  );
+}
+
+function CategoryForm({ category, categories, onSubmit, onCancel }: {
+  category?: Category;
+  categories: Category[];
+  onSubmit: (payload: Record<string, unknown>) => void;
+  onCancel: () => void;
+}) {
+  const [form, setForm] = useState({
+    name: category?.name ?? '',
+    slug: category?.slug ?? '',
+    parentId: category?.parentId ?? '',
+  });
+  return (
+    <form
+      className="crud-form"
+      onSubmit={(event) => {
+        event.preventDefault();
+        onSubmit({
+          name: form.name,
+          slug: form.slug || undefined,
+          parentId: form.parentId || null,
+        });
+      }}
+    >
+      <label>
+        Nom
+        <input required minLength={2} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+      </label>
+      <label>
+        Slug
+        <input value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value })} placeholder="auto-généré" />
+      </label>
+      <label className="form-wide">
+        Catégorie parente
+        <select value={form.parentId} onChange={(event) => setForm({ ...form, parentId: event.target.value })}>
+          <option value="">Aucune</option>
+          {categories
+            .filter((item) => item.id !== category?.id)
+            .map((item) => <option key={item.id} value={item.id}>{item.parent ? `${item.parent.name} / ` : ''}{item.name}</option>)}
+        </select>
+      </label>
+      <FormActions onCancel={onCancel} />
+    </form>
+  );
+}
+
+function ImagePreviews({ files, urls = [] }: { files: File[]; urls?: string[] }) {
+  const [previews, setPreviews] = useState<string[]>([]);
+  useEffect(() => {
+    const next = files.map((file) => URL.createObjectURL(file));
+    setPreviews(next);
+    return () => next.forEach((url) => URL.revokeObjectURL(url));
+  }, [files]);
+  return (
+    <div className="image-previews form-wide" aria-label="Aperçu des images">
+      {[...urls, ...previews].map((url, index) => (
+        <img key={`${url}-${index}`} src={url} alt={`Aperçu ${index + 1}`} />
+      ))}
+    </div>
+  );
+}
+
+function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
+  product?: Product; shops: Shop[]; categories: Category[]; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
+}) {
+  const variant = product?.variants[0];
+  const [files, setFiles] = useState<File[]>([]);
+  const [form, setForm] = useState({
+    shopId: product?.shopId ?? shops[0]?.id ?? '',
+    categoryId: product?.categoryId ?? '',
+    name: product?.name ?? '',
+    slug: product?.slug ?? '',
+    description: product?.description ?? '',
+    minOrderQty: product?.minOrderQty ?? 1,
+    isPublished: product?.isPublished ?? false,
+    price: Number(variant?.price ?? 0),
+    stockQty: variant?.stockQty ?? 0,
+  });
+  const selectedShop = shops.find(
+    (shop) => shop.id === (product?.shopId ?? form.shopId),
+  );
+  const submit = async () => {
+    const uploaded = product ? [] : await uploadImages(files);
+    if (product) {
+      onSubmit({
+        name: form.name,
+        slug: form.slug,
+        description: form.description,
+        minOrderQty: Number(form.minOrderQty),
+        isPublished: form.isPublished,
+        categoryId: form.categoryId || null,
+      });
+    } else {
+      onSubmit({
+        ...form,
+        categoryId: form.categoryId || undefined,
+        minOrderQty: Number(form.minOrderQty),
+        variants: [{ price: Number(form.price), stockQty: Number(form.stockQty) }],
+        images: uploaded.map((image, position) => ({ url: image.url, position })),
+      });
+    }
+  };
+  return (
+    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      {!product && <label>Boutique<select required value={form.shopId} onChange={(e) => setForm({ ...form, shopId: e.target.value })}>{shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></label>}
+      <label>Nom<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+      <label>Catégorie<select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}><option value="">Non classé</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parent ? `${category.parent.name} / ` : ''}{category.name}</option>)}</select></label>
+      <label>Slug<input required value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} /></label>
+      <label>Quantité minimale<input type="number" min={1} value={form.minOrderQty} onChange={(e) => setForm({ ...form, minOrderQty: Number(e.target.value) })} /></label>
+      {!product && <><label>Prix<input type="number" min={1} required value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} /></label><label>Stock<input type="number" min={0} required value={form.stockQty} onChange={(e) => setForm({ ...form, stockQty: Number(e.target.value) })} /></label></>}
+      <label className="form-wide">Description<textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+      {!product && <label className="form-wide">Images du produit (plusieurs possibles)<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} /></label>}
+      {!product && files.length > 0 && <ImagePreviews files={files} />}
+      <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isPublished && !isShopAvailable(selectedShop)} onChange={(e) => setForm({ ...form, isPublished: e.target.checked })} /> Publier</label>
+      {!form.isPublished && !isShopAvailable(selectedShop) && <div className="form-wide warning-box">Publication impossible : {getShopUnavailableReason(selectedShop)}.</div>}
+      <FormActions onCancel={onCancel} />
+    </form>
+  );
+}
+
+function UserForm({ user, onSubmit, onCancel }: {
+  user?: User; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
+}) {
+  const [form, setForm] = useState({
+    name: user?.name ?? '', username: user?.username ?? '', phone: user?.phone ?? '',
+    role: user?.role ?? 'CLIENT' as Role, status: user?.status ?? 'ACTIVE' as UserStatus, password: '',
+  });
+  const [photo, setPhoto] = useState<File | null>(null);
+  const submit = async () => {
+    const uploaded = photo ? await uploadImages([photo]) : [];
+    const payload = {
+      ...form,
+      username: form.username || undefined,
+      password: form.password || undefined,
+      photoUrl: uploaded[0]?.url ?? user?.photoUrl,
+    };
+    onSubmit(payload);
+  };
+  return (
+    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      <label>Nom<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+      <label>Pseudo<input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
+      <label>Téléphone<input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+      <label>Rôle<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map((role) => <option key={role}>{role}</option>)}</select></label>
+      <label>Statut<select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as UserStatus })}>{USER_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+      <label>{user ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe'}<input type="password" required={!user} minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
+      <label>Photo de profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></label>
+      {(photo || user?.photoUrl) && <ImagePreviews files={photo ? [photo] : []} urls={user?.photoUrl ? [user.photoUrl] : []} />}
+      <div className="form-wide notice-box">Les permissions de base sont attribuées automatiquement selon le rôle.</div>
+      <FormActions onCancel={onCancel} />
+    </form>
+  );
+}
+
+function MemberForm({ member, onSubmit, onCancel }: {
+  member?: Member; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
+}) {
+  const [form, setForm] = useState({
+    phone: member?.user.phone ?? '', name: member?.user.name ?? '',
+    role: member?.role ?? 'SALES_AGENT' as Member['role'],
+    customPermissions: member?.customPermissions ?? [], isActive: member?.isActive ?? true,
+  });
+  const togglePermission = (permission: string) => setForm((current) => ({
+    ...current,
+    customPermissions: current.customPermissions.includes(permission)
+      ? current.customPermissions.filter((item) => item !== permission)
+      : [...current.customPermissions, permission],
+  }));
+  return (
+    <form className="crud-form" onSubmit={(event) => {
+      event.preventDefault();
+      onSubmit(member ? { role: form.role, customPermissions: form.customPermissions, isActive: form.isActive } : form);
+    }}>
+      {!member && <><label>Nom<input required value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label><label>Téléphone<input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label></>}
+      <label>Rôle agent<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Member['role'] })}>{MEMBER_ROLES.map((role) => <option key={role}>{role}</option>)}</select></label>
+      {member && <label className="checkbox-field"><input type="checkbox" checked={form.isActive} onChange={(e) => setForm({ ...form, isActive: e.target.checked })} /> Agent actif</label>}
+      <fieldset className="permission-picker form-wide"><legend>Permissions personnalisées</legend>{PERMISSIONS.map((permission) => <label key={permission}><input type="checkbox" checked={form.customPermissions.includes(permission)} onChange={() => togglePermission(permission)} />{permission}</label>)}</fieldset>
+      <FormActions onCancel={onCancel} />
+    </form>
+  );
+}
+
+function OrderForm({ shops, products, users, onSubmit, onCancel }: {
+  shops: Shop[]; products: Product[]; users: User[]; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
+}) {
+  const [shopId, setShopId] = useState(shops[0]?.id ?? '');
+  const [customerId, setCustomerId] = useState(users.find((user) => user.role === 'CLIENT')?.id ?? '');
+  const variants = products.filter((product) => product.shopId === shopId).flatMap((product) => product.variants.map((variant) => ({ product, variant })));
+  const [variantId, setVariantId] = useState(variants[0]?.variant.id ?? '');
+  const [quantity, setQuantity] = useState(1);
+  const [paymentMethod, setPaymentMethod] = useState('CASH_ON_DELIVERY');
+  return (
+    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); onSubmit({ customerId, shopId, paymentMethod, items: [{ variantId, quantity }] }); }}>
+      <label>Client<select required value={customerId} onChange={(e) => setCustomerId(e.target.value)}>{users.filter((user) => user.role === 'CLIENT' && user.status === 'ACTIVE').map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
+      <label>Boutique<select required value={shopId} onChange={(e) => { setShopId(e.target.value); const nextProduct = products.find((product) => product.shopId === e.target.value); setVariantId(nextProduct?.variants[0]?.id ?? ''); }}>{shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></label>
+      <label>Variante<select required value={variantId} onChange={(e) => setVariantId(e.target.value)}>{variants.map(({ product, variant }) => <option key={variant.id} value={variant.id}>{product.name} — {variant.color ?? variant.size ?? variant.id.slice(0, 8)} — {money.format(Number(variant.price))}</option>)}</select></label>
+      <label>Quantité<input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} /></label>
+      <label>Paiement<select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}><option value="CASH_ON_DELIVERY">À la livraison</option><option value="MOBILE_MONEY">Mobile Money</option></select></label>
+      <FormActions onCancel={onCancel} />
+    </form>
+  );
+}
+
+function ShopDetail({ shop }: { shop: Shop }) {
+  return <dl className="detail-grid"><dt>Identifiant</dt><dd>{shop.id}</dd><dt>Propriétaire</dt><dd>{shop.userId}</dd><dt>Localisation</dt><dd>{shop.region}, {shop.neighborhood}</dd><dt>Téléphone</dt><dd>{shop.shopPhone}</dd><dt>Type</dt><dd>{shop.sellerType}</dd><dt>Abonnement</dt><dd>{shop.subscription?.plan ?? 'Aucun'} — {shop.subscription?.status ?? 'INACTIVE'}</dd><dt>Description</dt><dd>{shop.description ?? '—'}</dd></dl>;
+}
+
+function ProductDetail({
+  product,
+  onAddImages,
+  onSaveVariant,
+  onAddVariant,
+  onDeleteVariant,
+}: {
+  product: Product;
+  onAddImages: (files: File[]) => Promise<void>;
+  onSaveVariant: (variantId: string, payload: Record<string, unknown>) => void;
+  onAddVariant: (payload: Record<string, unknown>) => void;
+  onDeleteVariant: (variantId: string) => void;
+}) {
+  const [newVariant, setNewVariant] = useState({
+    size: '',
+    color: '',
+    sku: '',
+    price: 1,
+    stockQty: 0,
+  });
+  const [images, setImages] = useState<File[]>([]);
+  return (
+    <div>
+      <p>{product.description ?? 'Aucune description.'}</p>
+      {product.images.length > 0 && <div className="image-grid">{product.images.map((image) => <img key={image.id} src={image.url} alt={product.name} />)}</div>}
+      <form className="inline-upload" onSubmit={(event) => { event.preventDefault(); void onAddImages(images); }}>
+        <input type="file" aria-label="Ajouter des images produit" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => setImages(Array.from(event.target.files ?? []))} />
+        <button className="primary-btn" disabled={!images.length}>Ajouter les images</button>
+      </form>
+      <h4>Variantes</h4>
+      <div className="list-stack">
+        {product.variants.map((variant) => (
+          <VariantEditor
+            key={variant.id}
+            variant={variant}
+            canDelete={product.variants.length > 1 || !product.isPublished}
+            onSave={(payload) => onSaveVariant(variant.id, payload)}
+            onDelete={() => onDeleteVariant(variant.id)}
+          />
+        ))}
+      </div>
+      <h4>Ajouter une variante</h4>
+      <form
+        className="variant-editor"
+        onSubmit={(event) => {
+          event.preventDefault();
+          onAddVariant(newVariant);
+        }}
+      >
+        <input aria-label="Taille" placeholder="Taille" value={newVariant.size} onChange={(e) => setNewVariant({ ...newVariant, size: e.target.value })} />
+        <input aria-label="Couleur" placeholder="Couleur" value={newVariant.color} onChange={(e) => setNewVariant({ ...newVariant, color: e.target.value })} />
+        <input aria-label="SKU" placeholder="SKU" value={newVariant.sku} onChange={(e) => setNewVariant({ ...newVariant, sku: e.target.value })} />
+        <input aria-label="Prix" type="number" min={1} required value={newVariant.price} onChange={(e) => setNewVariant({ ...newVariant, price: Number(e.target.value) })} />
+        <input aria-label="Stock" type="number" min={0} required value={newVariant.stockQty} onChange={(e) => setNewVariant({ ...newVariant, stockQty: Number(e.target.value) })} />
+        <button className="primary-btn">Ajouter</button>
+      </form>
+    </div>
+  );
+}
+
+function VariantEditor({
+  variant,
+  canDelete,
+  onSave,
+  onDelete,
+}: {
+  variant: Product['variants'][number];
+  canDelete: boolean;
+  onSave: (payload: Record<string, unknown>) => void;
+  onDelete: () => void;
+}) {
+  const [price, setPrice] = useState(Number(variant.price));
+  const [stockQty, setStockQty] = useState(variant.stockQty);
+  return (
+    <div className="variant-editor">
+      <EntityTitle
+        title={`${variant.color ?? ''} ${variant.size ?? ''}`.trim() || variant.sku || 'Variante'}
+        subtitle={variant.id}
+      />
+      <label>
+        Prix
+        <input type="number" min={1} value={price} onChange={(e) => setPrice(Number(e.target.value))} />
+      </label>
+      <label>
+        Stock
+        <input type="number" min={0} value={stockQty} onChange={(e) => setStockQty(Number(e.target.value))} />
+      </label>
+      <button className="table-action" onClick={() => onSave({ price, stockQty })}>Enregistrer</button>
+      <button className="table-action danger" disabled={!canDelete} onClick={onDelete}>Supprimer</button>
+    </div>
+  );
+}
+
+function OrderDetail({ order }: { order: Order }) {
+  return <div><dl className="detail-grid"><dt>Client</dt><dd>{order.customerId}</dd><dt>Boutique</dt><dd>{order.shop?.name ?? order.shopId}</dd><dt>Total</dt><dd>{money.format(Number(order.totalAmount))}</dd><dt>Statut</dt><dd>{order.status}</dd></dl><h4>Articles</h4><div className="list-stack">{order.items.map((item) => <div className="info-row" key={item.id}><EntityTitle title={`Variante ${item.variantId.slice(0, 8)}`} subtitle={`Quantité ${item.quantity}`} /><strong>{money.format(Number(item.totalPrice))}</strong></div>)}</div></div>;
+}
+
+function UserDetail({ user }: { user: User }) {
+  return <div><dl className="detail-grid"><dt>Identifiant</dt><dd>{user.id}</dd><dt>Téléphone</dt><dd>{user.phone}</dd><dt>Pseudo</dt><dd>{user.username ?? '—'}</dd><dt>Rôle</dt><dd>{user.role}</dd><dt>Statut</dt><dd>{user.status}</dd></dl><h4>Permissions héritées du rôle</h4><div className="permission-list">{user.permissions.map((permission) => <span className="permission-chip" key={permission}>{permission}</span>)}</div><h4>Accès aux boutiques</h4>{user.shopMemberships?.length ? <div className="list-stack">{user.shopMemberships.map((membership) => <div className="info-row" key={membership.id}><EntityTitle title={membership.shop.name} subtitle={membership.role} /><span>{membership.customPermissions.length} permissions additionnelles</span></div>)}</div> : <p>Aucun accès agent.</p>}</div>;
+}
+
+export default App;

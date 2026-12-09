@@ -78,7 +78,7 @@ export class OrdersService {
     const [items, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
-        include: { items: true, shop: true, customer: { select: { id: true, name: true } } },
+        include: { items: true, shop: { select: { id: true, name: true } }, customer: { select: { id: true, name: true } }, driver: { select: { id: true, name: true, phone: true } } },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
@@ -252,6 +252,8 @@ export class OrdersService {
       include: {
         items: { include: { product: { select: { name: true } }, variant: { select: { size: true, color: true, sku: true } } } },
         customer: { select: { name: true } },
+        shop: { select: { name: true } },
+        driver: { select: { id: true, name: true, phone: true } },
       },
     });
 

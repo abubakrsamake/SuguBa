@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertShopPermission, PERMISSIONS } from '../lib/permissions';
+import { assertShopPermission, hasPermission, PERMISSIONS } from '../lib/permissions';
 import { WalletsService } from './wallets.service';
 
 class CreatePayoutDto {
@@ -16,7 +16,7 @@ class CreatePayoutDto {
   @IsString() @MinLength(12) idempotencyKey!: string;
 }
 
-class ResolvePayoutDto {
+class ReviewPayoutDto {\n  @IsString() @MinLength(5) reason!: string;\n}\n\nclass ResolvePayoutDto {
   @IsBoolean() succeeded!: boolean;
   @IsString() @MinLength(5) reason!: string;
 }
@@ -91,14 +91,26 @@ export class WalletsController {
     });
   }
 
+  @Post('admin/payouts/:payoutId/review')
+  async reviewPayout(
+    @CurrentUser() user: RequestUser,
+    @Param('payoutId') payoutId: string,
+    @Body() dto: ReviewPayoutDto,
+  ) {
+    if (!user.isSuperAdmin && !hasPermission(user, PERMISSIONS.wallets.approve_payout)) {
+      throw new ForbiddenException('Permission wallets.approve_payout requise.');
+    }
+    return this.wallets.reviewManualPayout(payoutId, dto.reason, user.id);
+  }
+
   @Patch('admin/payouts/:payoutId/resolve')
   async resolvePayout(
     @CurrentUser() user: RequestUser,
     @Param('payoutId') payoutId: string,
     @Body() dto: ResolvePayoutDto,
   ) {
-    if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
-      throw new ForbiddenException('Accès réservé à ADMIN/SUPERADMIN.');
+    if (!user.isSuperAdmin && !hasPermission(user, PERMISSIONS.wallets.manage_payout)) {
+      throw new ForbiddenException('Permission wallets.manage_payout requise.');
     }
     return this.wallets.resolveManualPayout(payoutId, dto.succeeded, dto.reason, user.id);
   }

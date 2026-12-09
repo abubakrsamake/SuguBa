@@ -1,6 +1,5 @@
 import {
   Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, UseGuards,
-  ForbiddenException,
 } from '@nestjs/common';
 import { Role, UserStatus } from '@prisma/client';
 import { z } from 'zod';

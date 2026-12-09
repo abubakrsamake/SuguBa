@@ -1,6 +1,7 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { API_BASE, apiRequest, jsonOptions, uploadImages } from './api';
 import AnalyticsDashboard from './AnalyticsDashboard';
+import DriversModule from './DriversModule';
 import {
   AuthProfileResponse,
   AuthUser,
@@ -24,6 +25,7 @@ type Section =
   | 'members'
   | 'orders'
   | 'users'
+  | 'drivers'
   | 'finance'
   | 'payment-settings';
 type ModalState =
@@ -437,6 +439,7 @@ function App() {
     { id: 'members', label: 'Agents & permissions' },
     { id: 'orders', label: 'Commandes' },
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('finance.view_global')? [{ id: 'finance' as const, label: 'Finances' }]: []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payment-settings' as const, label: 'Paiements Mobile Money' }] : []),
   ];
@@ -537,6 +540,8 @@ function App() {
 
         {error && <div className="error-box global-message">{error}</div>}
         {notice && <div className="success-box global-message">{notice}</div>}
+
+        {section === 'drivers' && <DriversModule search={search} />}
 
         {section === 'dashboard' && (
           <AnalyticsDashboard user={currentUser} profile={profile} refresh={dashboardRefresh} />

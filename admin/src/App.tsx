@@ -83,6 +83,10 @@ function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [userTotal, setUserTotal] = useState(0);
+  const [userPage, setUserPage] = useState(1);
+  const [userRoleFilter, setUserRoleFilter] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
   const [selectedShopId, setSelectedShopId] = useState('');
   const [modal, setModal] = useState<ModalState>(null);
@@ -145,17 +149,6 @@ function App() {
         setCategories([]);
         failures.push(`Catégories : ${categoryResult.reason instanceof Error ? categoryResult.reason.message : 'chargement impossible'}`);
       }
-      if (currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user')) {
-        try {
-          const userData = await apiRequest<Paginated<User>>('/users?limit=100');
-          setUsers(userData.items);
-        } catch (reason) {
-          setUsers([]);
-          failures.push(`Utilisateurs : ${reason instanceof Error ? reason.message : 'chargement impossible'}`);
-        }
-      } else {
-        setUsers([]);
-      }
       setError(failures.join(' · '));
     } catch (reason) {
       showError(reason);
@@ -163,6 +156,27 @@ function App() {
       setWorking(false);
     }
   }, [currentUser]);
+
+  const loadUsers = useCallback(async () => {
+    if (currentUser?.role !== 'ADMIN' || !currentUser.permissions.includes('users.view_user')) {
+      setUsers([]);
+      setUserTotal(0);
+      return;
+    }
+    const params = new URLSearchParams({ page: String(userPage), limit: '20' });
+    if (search.trim()) params.set('q', search.trim());
+    if (userRoleFilter) params.set('role', userRoleFilter);
+    if (userStatusFilter) params.set('status', userStatusFilter);
+    try {
+      const result = await apiRequest<Paginated<User>>(`/users?${params.toString()}`);
+      setUsers(result.items);
+      setUserTotal(result.total);
+    } catch (reason) {
+      setUsers([]);
+      setUserTotal(0);
+      showError(reason);
+    }
+  }, [currentUser, userPage, search, userRoleFilter, userStatusFilter]);
 
   const loadMembers = useCallback(async () => {
     if (!selectedShopId) {
@@ -187,6 +201,10 @@ function App() {
   useEffect(() => {
     if (section === 'members') void loadMembers();
   }, [section, loadMembers]);
+
+  useEffect(() => {
+    if (section === 'users') void loadUsers();
+  }, [section, loadUsers]);
 
   const submitLogin = async (event: FormEvent) => {
     event.preventDefault();
@@ -800,9 +818,24 @@ function App() {
           <section className="panel content-panel">
             <PanelHeader
               label="Identités"
-              title={`${users.length} utilisateurs`}
+              title={`${userTotal} utilisateurs`}
               action={currentUser.isSuperAdmin ? <button className="primary-btn" onClick={() => openUserForm()}>Ajouter</button> : undefined}
             />
+            <div className="user-filters" aria-label="Filtres utilisateurs">
+              <label>Rôle
+                <select value={userRoleFilter} onChange={(event) => { setUserRoleFilter(event.target.value); setUserPage(1); }}>
+                  <option value="">Tous les rôles</option>
+                  {ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
+                </select>
+              </label>
+              <label>Statut
+                <select value={userStatusFilter} onChange={(event) => { setUserStatusFilter(event.target.value); setUserPage(1); }}>
+                  <option value="">Tous les statuts</option>
+                  {USER_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
+                </select>
+              </label>
+              <span className="filter-result">{users.length} résultat(s) affiché(s) sur {userTotal}</span>
+            </div>
             <DataTable
               columns={['Utilisateur', 'Contact', 'Rôle', 'Permissions', 'État', 'Actions']}
               empty="Aucun utilisateur trouvé."
@@ -830,6 +863,13 @@ function App() {
                 </div>,
               ])}
             />
+            <div className="table-pagination">
+              <span>Page {userPage} / {Math.max(1, Math.ceil(userTotal / 20))}</span>
+              <div>
+                <button className="ghost-btn" disabled={userPage <= 1} onClick={() => setUserPage((page) => Math.max(1, page - 1))}>Précédent</button>
+                <button className="ghost-btn" disabled={userPage >= Math.ceil(userTotal / 20)} onClick={() => setUserPage((page) => page + 1)}>Suivant</button>
+              </div>
+            </div>
           </section>
         )}
       </main>

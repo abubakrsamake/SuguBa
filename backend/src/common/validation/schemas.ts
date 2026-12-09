@@ -224,6 +224,11 @@ export const createOrderSchema = z.object({
 
 export const updateOrderStatusSchema = z.object({
   status: z.nativeEnum(OrderStatus),
+  reason: z.string().trim().min(5).max(500).optional(),
+}).superRefine((value, ctx) => {
+  if (value.status === OrderStatus.CANCELLED && !value.reason) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['reason'], message: 'Un motif d’annulation est obligatoire.' });
+  }
 });
 
 export const orderListQuerySchema = z.object({

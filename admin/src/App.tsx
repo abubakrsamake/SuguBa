@@ -427,7 +427,7 @@ function App() {
 
   const navItems: Array<{ id: Section; label: string }> = [
     { id: 'dashboard', label: 'Tableau de bord' },
-    { id: 'shops', label: 'Boutiques' },
+    { id: 'shops', label: 'Commerçants' },
     { id: 'categories', label: 'Catégories' },
     { id: 'products', label: 'Produits' },
     { id: 'members', label: 'Agents & permissions' },
@@ -987,7 +987,7 @@ function Brand() {
       <div className="brand-mark">S</div>
       <div>
         <p className="eyebrow">Administration</p>
-        <h2>SuguBa Pro</h2>
+        <h2>SuguBa Admin</h2>
       </div>
     </div>
   );

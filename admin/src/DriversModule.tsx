@@ -67,7 +67,7 @@ export default function DriversModule({ search }: Props) {
 
   useEffect(() => { setPage(1); }, [search, status]);
 
-  const openDetails = async (driver: User) => {
+  const openDetails = async (driver: Driver) => {
     setSelected(driver);
     try {
       const detail = await apiRequest<Driver>(`/drivers/${driver.id}`);
@@ -132,7 +132,11 @@ export default function DriversModule({ search }: Props) {
               <div><dt>E-mail</dt><dd>{selected.email || '—'}</dd></div>
               <div><dt>Nom utilisateur</dt><dd>{selected.username || '—'}</dd></div>
               <div><dt>Inscription</dt><dd>{formatDate(selected.createdAt)}</dd></div>
-              <div><dt>Dernière modification</dt><dd>{formatDate(selected.updatedAt)}</dd></div>\n              <div><dt>Disponibilité</dt><dd>{selected.driverAvailable ? 'Disponible' : 'Indisponible'}</dd></div>\n              <div><dt>Position GPS</dt><dd>{selected.driverLastLatitude == null || selected.driverLastLongitude == null ? 'Aucune position reçue' : `${selected.driverLastLatitude.toFixed(5)}, ${selected.driverLastLongitude.toFixed(5)}`}</dd></div>\n              <div><dt>Dernière position</dt><dd>{formatDate(selected.driverLocationUpdatedAt ?? undefined)}</dd></div>\n              <div><dt>Livraisons affectées</dt><dd>{selected._count?.assignedDeliveries ?? selected.assignedDeliveries?.length ?? 0}</dd></div>
+              <div><dt>Dernière modification</dt><dd>{formatDate(selected.updatedAt)}</dd></div>
+              <div><dt>Disponibilité</dt><dd>{selected.driverAvailable ? 'Disponible' : 'Indisponible'}</dd></div>
+              <div><dt>Position GPS</dt><dd>{selected.driverLastLatitude == null || selected.driverLastLongitude == null ? 'Aucune position reçue' : `${selected.driverLastLatitude.toFixed(5)}, ${selected.driverLastLongitude.toFixed(5)}`}</dd></div>
+              <div><dt>Dernière position</dt><dd>{formatDate(selected.driverLocationUpdatedAt ?? undefined)}</dd></div>
+              <div><dt>Livraisons affectées</dt><dd>{selected._count?.assignedDeliveries ?? selected.assignedDeliveries?.length ?? 0}</dd></div>
             </dl>
             <div className="driver-capabilities">
               <h4>Historique des livraisons récentes</h4>

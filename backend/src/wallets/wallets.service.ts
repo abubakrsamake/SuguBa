@@ -100,18 +100,25 @@ export class WalletsService {
   }
 
   /** ADMIN/SUPERADMIN confirms a manual transfer or records its failure. */
-  async resolveManualPayout(payoutId: string, succeeded: boolean, failureReason?: string) {
+  async resolveManualPayout(payoutId: string, succeeded: boolean, reason: string, actorId: string) {
     return this.prisma.$transaction(async (tx) => {
       const payout = await tx.merchantPayout.findUnique({ where: { id: payoutId } });
       if (!payout) throw new NotFoundException('Reversement introuvable.');
       if (payout.mode !== MerchantPayoutMode.MANUAL || payout.status !== MerchantPayoutStatus.REQUESTED) {
         throw new ConflictException('Ce reversement ne peut pas être traité manuellement.');
       }
+      const normalizedReason = reason.trim();
+      if (normalizedReason.length < 5) throw new ConflictException('Un motif d’au moins 5 caractères est obligatoire.');
+      if (payout.requestedById === actorId) {
+        throw new ConflictException('Le demandeur ne peut pas traiter son propre reversement.');
+      }
       if (succeeded) {
-        return tx.merchantPayout.update({
+        const updated = await tx.merchantPayout.update({
           where: { id: payoutId },
           data: { status: MerchantPayoutStatus.SUCCEEDED, processedAt: new Date() },
         });
+        await tx.merchantPayoutAudit.create({ data: { payoutId, actorId, action: 'MANUAL_PAYOUT_SUCCEEDED', reason: normalizedReason } });
+        return updated;
       }
 
       const wallet = await tx.merchantWallet.findUniqueOrThrow({ where: { id: payout.walletId } });
@@ -134,10 +141,12 @@ export class WalletsService {
           },
         });
       }
-      return tx.merchantPayout.update({
+      const updated = await tx.merchantPayout.update({
         where: { id: payoutId },
-        data: { status: MerchantPayoutStatus.FAILED, failureReason: failureReason ?? 'Reversement manuel échoué', processedAt: new Date() },
+        data: { status: MerchantPayoutStatus.FAILED, failureReason: normalizedReason, processedAt: new Date() },
       });
+      await tx.merchantPayoutAudit.create({ data: { payoutId, actorId, action: 'MANUAL_PAYOUT_FAILED', reason: normalizedReason } });
+      return updated;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 }

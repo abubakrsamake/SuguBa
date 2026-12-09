@@ -340,8 +340,8 @@ function App() {
       content: (
         <UserForm
           user={user}
-          canManageRole={currentUser.isSuperAdmin}
-          canManageStatus={currentUser.permissions.includes('users.manage_user_status')}
+          canManageRole={currentUser?.isSuperAdmin ?? false}
+          canManageStatus={currentUser?.permissions.includes('users.manage_user_status') ?? false}
           onCancel={() => setModal(null)}
           onSubmit={(payload) =>
             void mutate(

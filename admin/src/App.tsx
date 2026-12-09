@@ -87,6 +87,8 @@ function App() {
   const [userPage, setUserPage] = useState(1);
   const [userRoleFilter, setUserRoleFilter] = useState('');
   const [userStatusFilter, setUserStatusFilter] = useState('');
+  const [shopVerificationFilter, setShopVerificationFilter] = useState('');
+  const [shopPublicationFilter, setShopPublicationFilter] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
   const [selectedShopId, setSelectedShopId] = useState('');
   const [modal, setModal] = useState<ModalState>(null);
@@ -547,10 +549,33 @@ function App() {
               title={`${shops.length} boutiques`}
               action={<button className="primary-btn" onClick={() => openShopForm()}>Ajouter</button>}
             />
+            <div className="user-filters" aria-label="Filtres des commerçants">
+              <label>Vérification
+                <select value={shopVerificationFilter} onChange={(event) => setShopVerificationFilter(event.target.value)}>
+                  <option value="">Toutes</option>
+                  <option value="verified">Vérifiées</option>
+                  <option value="unverified">À vérifier</option>
+                </select>
+              </label>
+              <label>Publication
+                <select value={shopPublicationFilter} onChange={(event) => setShopPublicationFilter(event.target.value)}>
+                  <option value="">Tous les états</option>
+                  <option value="published">Publiées</option>
+                  <option value="unpublished">Non publiées</option>
+                </select>
+              </label>
+              <span className="filter-result">{shops.filter((shop) =>
+                (!shopVerificationFilter || (shopVerificationFilter === 'verified' ? shop.isVerified : !shop.isVerified)) &&
+                (!shopPublicationFilter || (shopPublicationFilter === 'published' ? shop.isPublished : !shop.isPublished))
+              ).length} boutique(s) affichée(s)</span>
+            </div>
             <DataTable
               columns={['Boutique', 'Propriétaire', 'Zone', 'État', 'Actions']}
               empty="Aucune boutique trouvée."
-              rows={filtered(shops, (shop) => `${shop.name} ${shop.region} ${shop.neighborhood}`).map((shop) => [
+              rows={filtered(shops.filter((shop) =>
+                (!shopVerificationFilter || (shopVerificationFilter === 'verified' ? shop.isVerified : !shop.isVerified)) &&
+                (!shopPublicationFilter || (shopPublicationFilter === 'published' ? shop.isPublished : !shop.isPublished))
+              ), (shop) => `${shop.name} ${shop.region} ${shop.neighborhood}`).map((shop) => [
                 <EntityTitle key="name" title={shop.name} subtitle={shop.slug} />,
                 users.find((user) => user.id === shop.userId)?.name ?? shop.userId.slice(0, 8),
                 `${shop.region} / ${shop.neighborhood}`,
@@ -1344,7 +1369,43 @@ function variantTotal(variant: Product['variants'][number], quantity: number) {
 }
 
 function ShopDetail({ shop }: { shop: Shop }) {
-  return <dl className="detail-grid"><dt>Identifiant</dt><dd>{shop.id}</dd><dt>Propriétaire</dt><dd>{shop.userId}</dd><dt>Localisation</dt><dd>{shop.region}, {shop.neighborhood}</dd><dt>Téléphone</dt><dd>{shop.shopPhone}</dd><dt>Type</dt><dd>{shop.sellerType}</dd><dt>État</dt><dd>{isShopAvailable(shop) ? 'Active' : 'Inactive'}</dd><dt>Description</dt><dd>{shop.description ?? '—'}</dd></dl>;
+  const productCount = shop.products?.length ?? 0;
+  const activeProducts = shop.products?.filter((product) => product.isPublished).length ?? 0;
+  const stockUnits = shop.products?.flatMap((product) => product.variants).reduce((sum, variant) => sum + variant.stockQty, 0) ?? 0;
+  return (
+    <div>
+      <div className="detail-grid">
+        <dt>Identifiant</dt><dd>{shop.id}</dd>
+        <dt>Propriétaire</dt><dd>{shop.userId}</dd>
+        <dt>Slug</dt><dd>{shop.slug}</dd>
+        <dt>Localisation</dt><dd>{shop.region}, {shop.neighborhood}</dd>
+        <dt>Téléphone</dt><dd>{shop.shopPhone}</dd>
+        <dt>Type de vendeur</dt><dd>{shop.sellerType}</dd>
+        <dt>Vérification</dt><dd><Status active={shop.isVerified} label={shop.isVerified ? 'Vérifiée' : 'À vérifier'} /></dd>
+        <dt>Publication</dt><dd><Status active={shop.isPublished} label={shop.isPublished ? 'Publiée' : 'Non publiée'} /></dd>
+        <dt>Disponibilité</dt><dd>{isShopAvailable(shop) ? 'Visible dans le catalogue' : getShopUnavailableReason(shop)}</dd>
+        <dt>Description</dt><dd>{shop.description ?? '—'}</dd>
+      </div>
+      <h4>Abonnement</h4>
+      {shop.subscription ? (
+        <dl className="detail-grid">
+          <dt>Offre</dt><dd>{shop.subscription.plan}</dd>
+          <dt>Statut</dt><dd>{shop.subscription.status}</dd>
+          <dt>Fin</dt><dd>{shop.subscription.endsAt ? new Date(shop.subscription.endsAt).toLocaleDateString('fr-FR') : '—'}</dd>
+          <dt>Limite produits</dt><dd>{shop.subscription.maxProducts ?? '—'}</dd>
+          <dt>Limite agents</dt><dd>{shop.subscription.maxAgents ?? '—'}</dd>
+        </dl>
+      ) : <p>Aucun abonnement associé.</p>}
+      <h4>Catalogue ({productCount} produits)</h4>
+      <p>{activeProducts} publié(s) · {stockUnits} unité(s) en stock cumulé</p>
+      {shop.products?.length ? <div className="list-stack">{shop.products.map((product) => (
+        <div className="info-row" key={product.id}>
+          <EntityTitle title={product.name} subtitle={product.slug} />
+          <Status active={product.isPublished} label={product.isPublished ? 'Publié' : 'Brouillon'} />
+        </div>
+      ))}</div> : <p>Aucun produit associé dans les données reçues.</p>}
+    </div>
+  );
 }
 
 function ProductDetail({

@@ -424,6 +424,7 @@ describe('security regressions', () => {
       },
       'order-1',
       OrderStatus.CANCELLED,
+      'Client cancellation request',
     ),
   ).rejects.toBeInstanceOf(ConflictException);
 

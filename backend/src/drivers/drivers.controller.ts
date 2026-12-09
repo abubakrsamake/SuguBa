@@ -40,6 +40,18 @@ export class DriversController {
     return this.driversService.findOne(user, id);
   }
 
+  @Patch(':id/availability')
+  setAdminAvailability(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({
+      available: z.boolean(),
+      reason: z.string().trim().min(5).max(500),
+    }))) body: { available: boolean; reason: string },
+  ) {
+    return this.driversService.setAdminAvailability(user, id, body.available, body.reason);
+  }
+
   @Patch('me/availability')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60_000, limit: 10 } })

@@ -154,3 +154,16 @@ export type Paginated<T> = {
   limit?: number;
   pageSize?: number;
 };
+
+
+export type PaymentInstructionSettings = {
+  orangePhone: string;
+  moovPhone: string;
+  orangeHolderName: string;
+  moovHolderName: string;
+  orangeEnabled: boolean;
+  moovEnabled: boolean;
+  instructions: string;
+  updatedAt: string;
+  updatedBy?: { id: string; name: string } | null;
+};

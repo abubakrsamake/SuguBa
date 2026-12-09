@@ -18,7 +18,7 @@ class CreatePayoutDto {
 
 class ResolvePayoutDto {
   @IsBoolean() succeeded!: boolean;
-  @IsOptional() @IsString() failureReason?: string;
+  @IsString() @MinLength(5) reason!: string;
 }
 
 @Controller()
@@ -90,6 +90,6 @@ export class WalletsController {
     if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
       throw new ForbiddenException('Accès réservé à ADMIN/SUPERADMIN.');
     }
-    return this.wallets.resolveManualPayout(payoutId, dto.succeeded, dto.failureReason);
+    return this.wallets.resolveManualPayout(payoutId, dto.succeeded, dto.reason, user.id);
   }
 }

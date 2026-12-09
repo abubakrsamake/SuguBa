@@ -1526,7 +1526,53 @@ function OrderDetail({ order }: { order: Order }) {
 }
 
 function UserDetail({ user }: { user: User }) {
-  return <div><dl className="detail-grid"><dt>Identifiant</dt><dd>{user.id}</dd><dt>Téléphone</dt><dd>{user.phone}</dd><dt>Pseudo</dt><dd>{user.username ?? '—'}</dd><dt>E-mail</dt><dd>{user.email ?? '—'}</dd><dt>Rôle</dt><dd>{user.role}</dd><dt>Statut</dt><dd>{user.status}</dd></dl><h4>Permissions globales</h4><div className="permission-list">{user.permissions.map((permission) => <span className="permission-chip" key={permission}>{permission}</span>)}</div><h4>Accès aux boutiques</h4>{user.shopMemberships?.length ? <div className="list-stack">{user.shopMemberships.map((membership) => <div className="info-row" key={membership.id}><EntityTitle title={membership.shop.name} subtitle={membership.role} /><span>{membership.customPermissions.length} permissions additionnelles</span></div>)}</div> : <p>Aucun accès agent.</p>}</div>;
+  return (
+    <div>
+      <dl className="detail-grid">
+        <dt>Identifiant</dt><dd>{user.id}</dd>
+        <dt>Téléphone</dt><dd>{user.phone ?? '—'}</dd>
+        <dt>Pseudo</dt><dd>{user.username ?? '—'}</dd>
+        <dt>E-mail</dt><dd>{user.email ?? '—'}</dd>
+        <dt>Rôle</dt><dd>{user.role}</dd>
+        <dt>Statut</dt><dd>{user.status}</dd>
+        <dt>Compte créé le</dt><dd>{new Date(user.createdAt).toLocaleString('fr-FR')}</dd>
+        <dt>Dernière mise à jour</dt><dd>{new Date(user.updatedAt).toLocaleString('fr-FR')}</dd>
+      </dl>
+      {user.role === 'CLIENT' && (
+        <>
+          <h4>Activité client</h4>
+          <div className="metric-grid">
+            <div className="metric-card"><span>Commandes passées</span><strong>{user._count?.customerOrders ?? 0}</strong></div>
+            <div className="metric-card"><span>Commandes traitées</span><strong>{user._count?.processedOrders ?? 0}</strong></div>
+          </div>
+        </>
+      )}
+      {user.role === 'MERCHANT' && (
+        <>
+          <h4>Activité commerçant</h4>
+          <div className="metric-grid">
+            <div className="metric-card"><span>Boutiques possédées</span><strong>{user._count?.shops ?? user.shops?.length ?? 0}</strong></div>
+            <div className="metric-card"><span>Accès agent</span><strong>{user._count?.shopMemberships ?? user.shopMemberships?.length ?? 0}</strong></div>
+          </div>
+          {user.shops?.length ? <div className="list-stack">{user.shops.map((shop) => (
+            <div className="info-row" key={shop.id}>
+              <EntityTitle title={shop.name} subtitle={shop.id} />
+              <Status active={shop.isVerified && shop.isPublished} label={shop.isVerified && shop.isPublished ? 'Active' : 'À régulariser'} />
+            </div>
+          ))}</div> : <p>Aucune boutique associée.</p>}
+        </>
+      )}
+      <h4>Permissions globales</h4>
+      <div className="permission-list">{user.permissions.map((permission) => <span className="permission-chip" key={permission}>{permission}</span>)}</div>
+      <h4>Accès aux boutiques</h4>
+      {user.shopMemberships?.length ? <div className="list-stack">{user.shopMemberships.map((membership) => (
+        <div className="info-row" key={membership.id}>
+          <EntityTitle title={membership.shop.name} subtitle={membership.role} />
+          <span>{membership.isActive ? 'Actif' : 'Désactivé'} · {membership.customPermissions.length} permissions additionnelles</span>
+        </div>
+      ))}</div> : <p>Aucun accès agent.</p>}
+    </div>
+  );
 }
 
 export default App;

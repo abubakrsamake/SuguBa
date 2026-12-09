@@ -24,10 +24,16 @@ model User {
   googleSubject       String?            @unique
   email               String?            @unique
   isSuperAdmin        Boolean            @default(false)
+  driverAvailable     Boolean            @default(false)
+  driverLastLatitude  Float?
+  driverLastLongitude Float?
+  driverLocationUpdatedAt DateTime?
   favorites           Favorite[]
   customerOrders      Order[]            @relation("CustomerOrders")
   processedOrders     Order[]            @relation("ProcessedOrders")
   assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
+  driverAudits         DriverAudit[]       @relation("DriverAuditSubject")
+  performedDriverAudits DriverAudit[]     @relation("DriverAuditActor")
   conversations       ShopConversation[]
   shopMemberships     ShopMember[]
   messages            ShopMessage[]
@@ -39,6 +45,22 @@ model User {
 
   @@index([role, status])
   @@map("users")
+}
+
+model DriverAudit {
+  id        String   @id @default(uuid())
+  driverId  String
+  actorId   String
+  action    String
+  details   Json?
+  createdAt DateTime @default(now())
+
+  driver User @relation("DriverAuditSubject", fields: [driverId], references: [id], onDelete: Restrict)
+  actor  User @relation("DriverAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([driverId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("driver_audits")
 }
 
 model AccessRole {

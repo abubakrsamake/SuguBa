@@ -1,7 +1,8 @@
 import {
   Body, Controller, Get, Param, ParseUUIDPipe, Patch, Query, UseGuards,
 } from '@nestjs/common';
-import { Role, UserStatus } from '@prisma/client';
+import { UserStatus } from '@prisma/client';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { z } from 'zod';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -40,6 +41,8 @@ export class DriversController {
   }
 
   @Patch('me/availability')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   setAvailability(
     @CurrentUser() user: RequestUser,
     @Body(new ZodValidationPipe(availabilitySchema)) body: z.infer<typeof availabilitySchema>,
@@ -48,6 +51,8 @@ export class DriversController {
   }
 
   @Patch('me/location')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 60 } })
   updateLocation(
     @CurrentUser() user: RequestUser,
     @Body(new ZodValidationPipe(locationSchema)) body: z.infer<typeof locationSchema>,

@@ -7,6 +7,21 @@ type ProviderVolume = {
   _count: { _all: number };
 };
 
+type AdminPayout = {
+  id: string;
+  mode: string;
+  provider: string | null;
+  amount: number | string;
+  currency: string;
+  destinationPhone: string;
+  status: string;
+  providerReference: string | null;
+  processedAt: string | null;
+  failureReason: string | null;
+  createdAt: string;
+  shop: { name: string };
+};
+
 type FinanceSummary = {
   earnedPlatformCommission: number | string;
   platformEscrow: number | string;
@@ -33,7 +48,7 @@ const providerNames: Record<string, string> = {
 };
 
 export default function FinanceModule() {
-  const [summary, setSummary] = useState<FinanceSummary | null>(null);
+  const [summary, setSummary] = useState<FinanceSummary | null>(null);\n  const [payouts, setPayouts] = useState<AdminPayout[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -115,6 +130,33 @@ export default function FinanceModule() {
                 </table>
               </div>
             )}
+          </div>
+          <div className="finance-section">
+            <h3>Demandes de reversement commerçant</h3>
+            {payouts.length === 0 ? (
+              <p className="muted">Aucune demande de reversement enregistrée.</p>
+            ) : (
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr><th>Boutique</th><th>Montant</th><th>Destination</th><th>Mode</th><th>Statut</th><th>Demandé le</th></tr>
+                  </thead>
+                  <tbody>
+                    {payouts.map((payout) => (
+                      <tr key={payout.id}>
+                        <td>{payout.shop?.name ?? '—'}</td>
+                        <td>{amount(payout.amount)}</td>
+                        <td>{payout.destinationPhone || '—'}</td>
+                        <td>{payout.mode === 'MANUAL' ? 'Manuel' : 'Automatique'}</td>
+                        <td>{payout.status}</td>
+                        <td>{new Date(payout.createdAt).toLocaleString('fr-FR')}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            <p className="muted">Consultation uniquement : le traitement et la confirmation des transferts restent désactivés.</p>
           </div>
           <p className="finance-note">
             Vue de synthèse en lecture seule. Aucun paiement, remboursement ou reversement n’est déclenché depuis cet écran.

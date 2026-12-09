@@ -86,6 +86,7 @@ CORS_ORIGINS="http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,
 PORT=3000
 PUBLIC_API_URL="http://localhost:3000"
 GOOGLE_CLIENT_IDS=""
+DELIVERY_OTP_SECRET="remplacer-par-au-moins-32-caracteres-aleatoires"
 ```
 
 Créer le schéma et charger les données de démonstration :

@@ -84,6 +84,31 @@ export class DriversService {
     return { driverAvailable: updated.driverAvailable };
   }
 
+  async setAdminAvailability(actor: RequestUser, id: string, available: boolean, reason: string) {
+    this.assertAdminPermission(actor, PERMISSIONS.users.manage_user_status);
+    const driver = await this.prisma.user.findFirst({
+      where: { id, role: Role.DRIVER },
+      select: { id: true, status: true, driverAvailable: true },
+    });
+    if (!driver) throw new NotFoundException('Livreur introuvable.');
+    if (available && driver.status !== UserStatus.ACTIVE) {
+      throw new BadRequestException('Seul un livreur actif peut être forcé disponible.');
+    }
+    if (driver.driverAvailable === available) return { driverAvailable: available };
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({ where: { id }, data: { driverAvailable: available } });
+      await tx.driverAudit.create({
+        data: {
+          driverId: id,
+          actorId: actor.id,
+          action: 'ADMIN_AVAILABILITY_OVERRIDE',
+          details: { available, reason },
+        },
+      });
+    });
+    return { driverAvailable: available };
+  }
+
   async updateLocation(actor: RequestUser, latitude: number, longitude: number) {
     if (actor.role !== Role.DRIVER) throw new ForbiddenException('Cette action est réservée au livreur connecté.');
     if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {

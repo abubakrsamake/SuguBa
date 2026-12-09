@@ -20,6 +20,7 @@ import { DeliveryModule } from './delivery/delivery.module';
 import { ReportingModule } from './reporting/reporting.module';
 import { WalletsModule } from './wallets/wallets.module';
 import { RefundsModule } from './refunds/refunds.module';
+import { PaymentInstructionsModule } from './payment-instructions/payment-instructions.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { RefundsModule } from './refunds/refunds.module';
     ReportingModule,
     WalletsModule,
     RefundsModule,
+    PaymentInstructionsModule,
   ],
   controllers: [],
   providers: [RolesGuard],

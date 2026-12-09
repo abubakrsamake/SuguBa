@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - security/backend-hardening
+      - admin/refonte-modules
   pull_request:
     paths:
       - "backend/**"

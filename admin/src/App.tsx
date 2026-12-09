@@ -541,7 +541,12 @@ function App() {
         {error && <div className="error-box global-message">{error}</div>}
         {notice && <div className="success-box global-message">{notice}</div>}
 
-        {section === 'drivers' && <DriversModule search={search} />}
+        {section === 'drivers' && (
+          <DriversModule
+            search={search}
+            canManageAvailability={currentUser?.permissions.includes('users.manage_user_status') ?? false}
+          />
+        )}
 
         {section === 'dashboard' && (
           <AnalyticsDashboard user={currentUser} profile={profile} refresh={dashboardRefresh} />

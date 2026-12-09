@@ -2,7 +2,7 @@
 
 **Statut :** décision d'architecture préparatoire — aucune méthode de paiement hors ligne ni aucun connecteur CinetPay n'est activé par ce document.  
 **Branche cible :** `security/backend-hardening`  
-**Décision produit :** espèces à la livraison + Mobile Money manuel limité à Orange Money et Moov Money ; CinetPay comme passerelle automatisée ultérieure, limitée à ces deux opérateurs pour le Mali. Wave est reporté et ne doit pas être proposé.
+**Décision produit :** espèces à la livraison + Mobile Money manuel limité à Orange Money et Moov Money ; CinetPay comme passerelle automatisée ultérieure, limitée à ces deux opérateurs pour le Mali. Wave est reporté et ne doit pas être proposé. **Les paiements Mobile Money manuels sont envoyés sur un compte officiel SuguBa (option A), qui centralise les encaissements avant reversement aux commerçants.**
 
 ## 1. État du backend au moment de cette décision
 
@@ -38,7 +38,7 @@ Le périmètre provisoire est strictement limité à **Orange Money** et **Moov 
 5. La confirmation est atomique et idempotente : elle crée le règlement, les commissions et les écritures comptables une seule fois.
 6. Tant que le paiement n'est pas vérifié, `paidAt` reste nul et la commande ne peut pas passer à la livraison.
 
-**À décider avant activation :** le compte destinataire officiel (compte SuguBa ou compte du commerçant), qui effectue le rapprochement, et la manière dont la commission de SuguBa est collectée. Le ledger actuel ne doit pas prétendre que les fonds sont détenus par SuguBa si le client a payé directement le commerçant.
+**Décision prise : option A.** Le client envoie le paiement sur le compte officiel SuguBa ; SuguBa centralise les fonds, vérifie l'encaissement dans le compte destinataire, puis comptabilise séparément la somme due au commerçant et la commission SuguBa avant le reversement. Le numéro officiel, le nom du titulaire et les instructions exactes doivent provenir de la configuration opérationnelle validée ; ils ne doivent pas être codés en dur ni inventés. Le rapprochement doit être effectué par un administrateur disposant d'une permission financière dédiée. Le commerçant ne peut pas confirmer lui-même qu'un paiement a été reçu sur le compte central SuguBa.
 
 ### C. CinetPay (phase ultérieure)
 
@@ -59,9 +59,9 @@ Pour le futur connecteur CinetPay au Mali (`ML`), le périmètre demandé est Or
 ## 3. Changements techniques requis avant activation
 
 1. **Modèle Prisma :** ajouter une entité de collecte hors ligne / rapprochement avec statut explicite, mode (`CASH_ON_DELIVERY` ou `MANUAL_MOBILE_MONEY`), montant, devise, référence externe, opérateur, vérificateur, horodatages, motif de rejet et clé d'idempotence unique. Ne pas réutiliser `PaymentTransaction` avec un faux fournisseur.
-2. **Comptabilité :** définir des comptes de grand livre distincts pour espèces et Mobile Money manuel, et documenter qui détient effectivement les fonds. La création du séquestre, la libération, les annulations et les remboursements doivent rester équilibrés.
+2. **Comptabilité :** définir des comptes de grand livre distincts pour espèces et Mobile Money manuel. Pour l'option A, le compte de compensation Mobile Money représente les fonds centralisés par SuguBa ; les sommes dues aux commerçants et la commission SuguBa doivent être ventilées dans le même journal équilibré. La création du séquestre, la libération, les reversements, les annulations et les remboursements doivent rester équilibrés.
 3. **API :** séparer la déclaration de collecte du livreur, la confirmation de réception manuelle par le commerçant / administrateur et la confirmation de livraison par OTP. Vérifier le propriétaire de boutique ou le livreur assigné à chaque route.
-4. **Transitions :** permettre les transitions non payées uniquement pour les commandes COD et seulement selon le workflow prévu. Les commandes Mobile Money manuelles restent bloquées jusqu'à vérification.
+4. **Transitions :** permettre les transitions non payées uniquement pour les commandes COD et seulement selon le workflow prévu. Les commandes Mobile Money manuelles restent bloquées jusqu'à vérification par un administrateur autorisé du compte officiel SuguBa. La déclaration client (référence, capture ou numéro expéditeur) ne doit jamais mettre `paidAt` à jour.
 5. **Remboursements :** ne pas appeler le remboursement CinetPay pour les paiements hors ligne. Prévoir un processus manuel audité, avec plafond sur le montant effectivement encaissé.
 6. **Tests :** couvrir permissions, mauvais montant, référence dupliquée, double confirmation, double OTP, annulation avant/après collecte, paiement rejeté, concurrence et cohérence du ledger.
 7. **Déploiement :** migration testée sur une copie de base, génération Prisma, tests unitaires et d'intégration, puis activation progressive par feature flag.

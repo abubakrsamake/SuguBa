@@ -100,48 +100,53 @@ export class DeliveryService {
     if (user.role !== Role.DRIVER) {
       throw new ForbiddenException('Seul le livreur affecté peut confirmer la livraison avec le code.');
     }
-    if (!/^\d{6}$/.test(otp)) throw new BadRequestException('Le code doit contenir 6 chiffres.');
+    if (!/^\\d{6}$/.test(otp)) throw new BadRequestException('Le code doit contenir 6 chiffres.');
 
-    await this.prisma.$transaction(async (tx) => {
-      const order = await tx.order.findUnique({ where: { id: orderId } });
-      if (!order) throw new NotFoundException('Commande introuvable.');
-      if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
-      if (order.status !== OrderStatus.DELIVERING || !order.paidAt) {
-        throw new ConflictException('La commande n’est pas éligible à une confirmation de livraison.');
-      }
-      if (order.deliveryOtpVerifiedAt) throw new ConflictException('Ce code a déjà été utilisé.');
-      if (!order.deliveryOtpHash || !order.deliveryOtpExpiresAt) {
-        throw new BadRequestException('Aucun code de livraison actif.');
-      }
-      if (order.deliveryOtpExpiresAt.getTime() <= Date.now()) {
-        throw new BadRequestException('Le code de livraison a expiré. Le client doit en demander un nouveau.');
-      }
-      if (order.deliveryOtpAttempts >= MAX_OTP_ATTEMPTS) {
-        throw new ForbiddenException('Nombre maximal de tentatives atteint. Demandez un nouveau code au client.');
-      }
+    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+    if (!order) throw new NotFoundException('Commande introuvable.');
+    if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
+    if (order.status !== OrderStatus.DELIVERING || !order.paidAt) {
+      throw new ConflictException('La commande n’est pas éligible à une confirmation de livraison.');
+    }
+    if (order.deliveryOtpVerifiedAt) throw new ConflictException('Ce code a déjà été utilisé.');
+    if (!order.deliveryOtpHash || !order.deliveryOtpExpiresAt) {
+      throw new BadRequestException('Aucun code de livraison actif.');
+    }
+    if (order.deliveryOtpExpiresAt.getTime() <= Date.now()) {
+      throw new BadRequestException('Le code de livraison a expiré. Le client doit en demander un nouveau.');
+    }
+    if (order.deliveryOtpAttempts >= MAX_OTP_ATTEMPTS) {
+      throw new ForbiddenException('Nombre maximal de tentatives atteint. Demandez un nouveau code au client.');
+    }
 
-      const expected = Buffer.from(order.deliveryOtpHash, 'hex');
-      const supplied = this.hashOtp(orderId, otp);
-      const matches = expected.length === supplied.length && timingSafeEqual(expected, supplied);
+    // Persist the attempt before returning an error; throwing inside a transaction
+    // would roll back the counter and make brute-force protection ineffective.
+    const attempt = await this.prisma.order.updateMany({
+      where: {
+        id: orderId,
+        driverId: user.id,
+        deliveryOtpVerifiedAt: null,
+        deliveryOtpAttempts: { lt: MAX_OTP_ATTEMPTS },
+      },
+      data: { deliveryOtpAttempts: { increment: 1 } },
+    });
+    if (attempt.count !== 1) throw new ConflictException('Le code a déjà été utilisé ou le nombre de tentatives est atteint.');
 
-      const attempt = await tx.order.updateMany({
-        where: {
-          id: orderId,
-          driverId: user.id,
-          deliveryOtpVerifiedAt: null,
-          deliveryOtpAttempts: { lt: MAX_OTP_ATTEMPTS },
-        },
-        data: { deliveryOtpAttempts: { increment: 1 } },
-      });
-      if (attempt.count !== 1) throw new ConflictException('Le code a déjà été utilisé ou le nombre de tentatives est atteint.');
-      if (!matches) throw new BadRequestException('Code de livraison incorrect.');
+    const expected = Buffer.from(order.deliveryOtpHash, 'hex');
+    const supplied = this.hashOtp(orderId, otp);
+    const matches = expected.length === supplied.length && timingSafeEqual(expected, supplied);
+    if (!matches) throw new BadRequestException('Code de livraison incorrect.');
 
-      const verified = await tx.order.updateMany({
-        where: { id: orderId, driverId: user.id, deliveryOtpVerifiedAt: null },
-        data: { deliveryOtpVerifiedAt: new Date() },
-      });
-      if (verified.count !== 1) throw new ConflictException('Le code a déjà été validé.');
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    const verified = await this.prisma.order.updateMany({
+      where: {
+        id: orderId,
+        driverId: user.id,
+        deliveryOtpVerifiedAt: null,
+        deliveryOtpExpiresAt: { gt: new Date() },
+      },
+      data: { deliveryOtpVerifiedAt: new Date() },
+    });
+    if (verified.count !== 1) throw new ConflictException('Le code a expiré ou a déjà été validé.');
 
     return this.confirmDelivery(orderId, DeliveryConfirmationMethod.CUSTOMER_OTP);
   }

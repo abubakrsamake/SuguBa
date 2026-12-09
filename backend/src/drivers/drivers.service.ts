@@ -84,6 +84,32 @@ export class DriversService {
     return { driverAvailable: updated.driverAvailable };
   }
 
+  async setAdminStatus(actor: RequestUser, id: string, status: UserStatus.ACTIVE | UserStatus.SUSPENDED, reason: string) {
+    this.assertAdminPermission(actor, PERMISSIONS.users.manage_user_status);
+    if (id === actor.id) throw new BadRequestException('Vous ne pouvez pas modifier votre propre statut.');
+    const driver = await this.prisma.user.findFirst({
+      where: { id, role: Role.DRIVER },
+      select: { id: true, status: true, isSuperAdmin: true },
+    });
+    if (!driver) throw new NotFoundException('Livreur introuvable.');
+    if (driver.status === status) return { status };
+    await this.prisma.$transaction(async (tx) => {
+      await tx.user.update({
+        where: { id },
+        data: { status, ...(status === UserStatus.SUSPENDED ? { driverAvailable: false } : {}) },
+      });
+      await tx.driverAudit.create({
+        data: {
+          driverId: id,
+          actorId: actor.id,
+          action: status === UserStatus.SUSPENDED ? 'DRIVER_SUSPENDED' : 'DRIVER_REACTIVATED',
+          details: { previousStatus: driver.status, status, reason },
+        },
+      });
+    });
+    return { status };
+  }
+
   async setAdminAvailability(actor: RequestUser, id: string, available: boolean, reason: string) {
     this.assertAdminPermission(actor, PERMISSIONS.users.manage_user_status);
     const driver = await this.prisma.user.findFirst({

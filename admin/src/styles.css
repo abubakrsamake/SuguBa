@@ -994,3 +994,64 @@ select {
 .analytics-bar-row span { color: #64748b; text-align: right; }
 .analytics-track { height: 9px; background: #e7eeea; border-radius: 8px; margin-top: 5px; overflow: hidden; }
 .analytics-track > div { height: 100%; background: #167a52; }
+
+
+/* Admin users: responsive server-side filters and pagination */
+.user-filters {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin: 4px 0 18px;
+  padding: 14px;
+  border: 1px solid #e5e7eb;
+  border-radius: 14px;
+  background: #f9fafb;
+}
+.user-filters label {
+  display: grid;
+  gap: 6px;
+  min-width: 180px;
+  color: #374151;
+  font-size: .85rem;
+  font-weight: 650;
+}
+.user-filters select {
+  min-width: 180px;
+  background: #fff;
+}
+.filter-result {
+  margin-left: auto;
+  color: #6b7280;
+  font-size: .85rem;
+}
+.table-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 18px;
+  color: #6b7280;
+  font-size: .88rem;
+}
+.table-pagination > div {
+  display: flex;
+  gap: 8px;
+}
+@media (max-width: 600px) {
+  .user-filters,
+  .table-pagination {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .user-filters label,
+  .user-filters select {
+    width: 100%;
+  }
+  .filter-result {
+    margin-left: 0;
+  }
+  .table-pagination > div button {
+    flex: 1;
+  }
+}

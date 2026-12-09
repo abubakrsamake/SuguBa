@@ -33,6 +33,8 @@ model User {
   messages            ShopMessage[]
   shops               Shop[]
   permissionOverrides UserPermission[]
+  paymentInstructionUpdates PaymentInstructionSettings[]
+  paymentInstructionAudits PaymentInstructionAudit[]
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])
@@ -676,4 +678,38 @@ model MerchantPayout {
   @@unique([provider, externalPayoutId])
   @@index([shopId, status, createdAt])
   @@map("merchant_payouts")
+}
+
+
+model PaymentInstructionSettings {
+  id                String   @id @default("default")
+  orangePhone       String
+  moovPhone         String
+  orangeHolderName  String   @default("")
+  moovHolderName    String   @default("")
+  orangeEnabled     Boolean  @default(true)
+  moovEnabled       Boolean  @default(true)
+  instructions      String   @default("Effectuez le transfert, puis conservez la référence de transaction.")
+  updatedById       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("payment_instruction_settings")
+}
+
+model PaymentInstructionAudit {
+  id           String   @id @default(uuid())
+  actorId      String
+  previousData Json
+  nextData     Json
+  reason       String
+  createdAt    DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@map("payment_instruction_audits")
 }

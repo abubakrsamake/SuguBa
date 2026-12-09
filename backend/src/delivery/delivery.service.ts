@@ -76,8 +76,17 @@ export class DeliveryService {
     }
 
     const otp = randomInt(0, 1_000_000).toString().padStart(6, '0');
-    await this.prisma.order.update({
-      where: { id: orderId },
+    const issued = await this.prisma.order.updateMany({
+      where: {
+        id: orderId,
+        customerId: user.id,
+        status: OrderStatus.DELIVERING,
+        driverId: { not: null },
+        OR: [
+          { deliveryOtpRequestedAt: null },
+          { deliveryOtpRequestedAt: { lte: new Date(now.getTime() - OTP_RESEND_COOLDOWN_MS) } },
+        ],
+      },
       data: {
         deliveryOtpHash: this.hashOtp(orderId, otp).toString('hex'),
         deliveryOtpExpiresAt: new Date(now.getTime() + OTP_TTL_MS),
@@ -86,6 +95,9 @@ export class DeliveryService {
         deliveryOtpVerifiedAt: null,
       },
     });
+    if (issued.count !== 1) {
+      throw new ConflictException('Un code vient d’être demandé. Veuillez patienter avant de réessayer.');
+    }
 
     // Development-only response so the end-to-end flow can be tested.
     // Production must be wired to a real, verified SMS/WhatsApp provider.
@@ -127,6 +139,9 @@ export class DeliveryService {
         driverId: user.id,
         deliveryOtpVerifiedAt: null,
         deliveryOtpAttempts: { lt: MAX_OTP_ATTEMPTS },
+        deliveryOtpHash: order.deliveryOtpHash,
+        deliveryOtpExpiresAt: { gt: new Date() },
+        status: OrderStatus.DELIVERING,
       },
       data: { deliveryOtpAttempts: { increment: 1 } },
     });
@@ -142,7 +157,9 @@ export class DeliveryService {
         id: orderId,
         driverId: user.id,
         deliveryOtpVerifiedAt: null,
+        deliveryOtpHash: order.deliveryOtpHash,
         deliveryOtpExpiresAt: { gt: new Date() },
+        status: OrderStatus.DELIVERING,
       },
       data: { deliveryOtpVerifiedAt: new Date() },
     });

@@ -231,6 +231,7 @@ function App() {
     setNotice(message);
     await loadData();
     if (section === 'members') await loadMembers();
+    if (section === 'users') await loadUsers();
     window.setTimeout(() => setNotice(''), 3500);
   };
 
@@ -521,11 +522,11 @@ function App() {
                 aria-label="Rechercher"
                 placeholder="Rechercher…"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => { setSearch(event.target.value); if (section === 'users') setUserPage(1); }}
               />
             </label>
           )}
-          <button className="ghost-btn" onClick={() => { void loadData(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
+          <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
             {working ? 'Actualisation…' : 'Actualiser'}
           </button>
         </header>

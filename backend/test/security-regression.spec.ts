@@ -2,6 +2,8 @@ import { ConflictException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import {
   OrderStatus,
+  MerchantPayoutMode,
+  MerchantPayoutStatus,
   BulkPricingMode,
   PaymentMethod,
   Prisma,
@@ -19,8 +21,61 @@ import { isShopPublic, publicShopWhere } from '../src/common/shop-availability';
 import { CatalogService } from '../src/catalog/catalog.service';
 import { calculatePriceSegments, validatePriceTiers } from '../src/common/bulk-pricing';
 import { ProductsService } from '../src/products/products.service';
+import { WalletsService } from '../src/wallets/wallets.service';
 
 describe('security regressions', () => {
+  it('records manual payout review without changing financial status', async () => {
+    const payout = {
+      id: 'payout-1', mode: MerchantPayoutMode.MANUAL,
+      status: MerchantPayoutStatus.REQUESTED, requestedById: 'merchant-1',
+    };
+    const tx = {
+      merchantPayout: { findUnique: jest.fn().mockResolvedValue(payout) },
+      merchantPayoutAudit: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        create: jest.fn().mockResolvedValue({}),
+      },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new WalletsService(prisma as unknown as PrismaService, []);
+
+    await expect(service.reviewManualPayout('payout-1', 'Contrôle des justificatifs', 'admin-1'))
+      .resolves.toEqual({ id: 'payout-1', reviewRecorded: true });
+    expect(tx.merchantPayoutAudit.create).toHaveBeenCalledWith({
+      data: {
+        payoutId: 'payout-1', actorId: 'admin-1',
+        action: 'MANUAL_PAYOUT_REVIEWED', reason: 'Contrôle des justificatifs',
+      },
+    });
+    expect(tx.merchantPayout).not.toHaveProperty('update');
+  });
+
+  it('prevents the reviewer from making the final manual payout decision', async () => {
+    const payout = {
+      id: 'payout-1', mode: MerchantPayoutMode.MANUAL,
+      status: MerchantPayoutStatus.REQUESTED, requestedById: 'merchant-1',
+      walletId: 'wallet-1', shopId: 'shop-1', amount: 5000,
+    };
+    const tx = {
+      merchantPayout: { findUnique: jest.fn().mockResolvedValue(payout), update: jest.fn() },
+      merchantPayoutAudit: {
+        findFirst: jest.fn().mockResolvedValue({ actorId: 'admin-1' }),
+        create: jest.fn(),
+      },
+      merchantWallet: { findUniqueOrThrow: jest.fn(), update: jest.fn() },
+      ledgerEntry: { create: jest.fn() },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new WalletsService(prisma as unknown as PrismaService, []);
+
+    await expect(service.resolveManualPayout('payout-1', true, 'Transfert vérifié', 'admin-1'))
+      .rejects.toBeInstanceOf(ConflictException);
+    expect(tx.merchantPayout.update).not.toHaveBeenCalled();
+    expect(tx.merchantWallet.update).not.toHaveBeenCalled();
+    expect(tx.ledgerEntry.create).not.toHaveBeenCalled();
+  });
+
+
   it('calculates wholesale prices at the threshold for both merchant modes', () => {
     const base = new Prisma.Decimal(2000);
     const tiers = validatePriceTiers(base, [{ minQuantity: 10, price: 1800 }]);

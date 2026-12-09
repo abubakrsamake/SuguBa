@@ -52,6 +52,35 @@ export class WalletsController {
     });
   }
 
+  @Get('admin/payouts')
+  async listAdminPayouts(@CurrentUser() user: RequestUser) {
+    if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
+      throw new ForbiddenException('Accès réservé à ADMIN/SUPERADMIN.');
+    }
+    return this.prisma.merchantPayout.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      select: {
+        id: true,
+        shopId: true,
+        mode: true,
+        provider: true,
+        amount: true,
+        currency: true,
+        destinationPhone: true,
+        status: true,
+        providerReference: true,
+        requestedById: true,
+        processedAt: true,
+        failureReason: true,
+        createdAt: true,
+        updatedAt: true,
+        shop: { select: { name: true } },
+        wallet: { select: { currency: true } },
+      },
+    });
+  }
+
   @Patch('admin/payouts/:payoutId/resolve')
   async resolvePayout(
     @CurrentUser() user: RequestUser,

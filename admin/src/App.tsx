@@ -29,7 +29,9 @@ type Section =
   | 'users'
   | 'drivers'
   | 'finance'
-  | 'payment-settings';
+  | 'payment-settings'
+  | 'profile'
+  | 'settings';
 type ModalState =
   | { kind: 'detail'; title: string; content: ReactNode }
   | { kind: 'form'; title: string; content: ReactNode }
@@ -445,6 +447,8 @@ function App() {
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payment-settings' as const, label: 'Paiements Mobile Money' }] : []),
+    { id: 'profile', label: 'Mon profil' },
+    { id: 'settings', label: 'Paramètres' },
   ];
 
   if (loading) {
@@ -828,6 +832,15 @@ function App() {
           <PaymentSettingsPanel />
         )}
 
+        {section === 'profile' && <ProfilePanel user={currentUser} profile={profile} />}
+
+        {section === 'settings' && <SessionSettingsPanel user={currentUser} profile={profile} onLogout={() => {
+          localStorage.removeItem('suguba-admin-token');
+          setCurrentUser(null);
+          setProfile(null);
+          setSection('dashboard');
+        }} />}
+
         {section === 'users' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
           <section className="panel content-panel">
             <PanelHeader
@@ -897,6 +910,57 @@ function App() {
   );
 }
 
+
+function ProfilePanel({ user, profile }: { user: AuthUser; profile: AuthProfileResponse | null }) {
+  return (
+    <section className="panel content-panel">
+      <PanelHeader label="Compte personnel" title="Mon profil" />
+      <div className="detail-grid">
+        <strong>Nom complet</strong><span>{user.name}</span>
+        <strong>Identifiant</strong><span>{user.username || user.id}</span>
+        <strong>Téléphone</strong><span>{user.phone || 'Non renseigné'}</span>
+        <strong>E-mail</strong><span>{user.email || 'Non renseigné'}</span>
+        <strong>Rôle</strong><span>{user.role}</span>
+        <strong>Statut du compte</strong><span>{user.status}</span>
+        <strong>Compte privilégié</strong><span>{user.isSuperAdmin ? 'Oui' : 'Non'}</span>
+      </div>
+      {profile?.accessibleShops?.length ? (
+        <>
+          <h4>Boutiques accessibles</h4>
+          <div className="list-stack">
+            {profile.accessibleShops.map((shop) => (
+              <div className="info-row" key={shop.shopId}>
+                <div><strong>{shop.shopName}</strong><small>{shop.neighborhood || shop.shopSlug}</small></div>
+                <span>{shop.isOwner ? 'Propriétaire' : shop.accessRole}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
+      <p className="helper-text">Pour modifier les informations personnelles ou le mot de passe, contactez un administrateur tant que la procédure sécurisée de modification n'est pas activée.</p>
+    </section>
+  );
+}
+
+function SessionSettingsPanel({ user, profile, onLogout }: {
+  user: AuthUser;
+  profile: AuthProfileResponse | null;
+  onLogout: () => void;
+}) {
+  return (
+    <section className="panel content-panel">
+      <PanelHeader label="Préférences et sécurité" title="Paramètres de session" />
+      <div className="list-stack">
+        <div className="info-row"><div><strong>Session</strong><small>Votre compte est actuellement connecté.</small></div><Status active label="Active" /></div>
+        <div className="info-row"><div><strong>Compte</strong><small>{user.name} · {user.role}</small></div><span>{user.status}</span></div>
+        <div className="info-row"><div><strong>Boutique active</strong><small>Contexte d'accès actuel</small></div><span>{profile?.accessibleShops?.find((shop) => shop.shopId === profile.activeShopId)?.shopName ?? 'Aucune'}</span></div>
+      </div>
+      <h4>Sécurité</h4>
+      <p className="helper-text">Ne partagez jamais votre mot de passe ni votre session. Déconnectez-vous après chaque utilisation sur un appareil partagé.</p>
+      <button className="ghost-btn" type="button" onClick={onLogout}>Se déconnecter</button>
+    </section>
+  );
+}
 
 function PaymentSettingsPanel() {
   const [settings, setSettings] = useState<PaymentInstructionSettings | null>(null);

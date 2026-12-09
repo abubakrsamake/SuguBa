@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
+import type { ReactNode } from 'react';
 import { apiRequest } from './api';
 import type { Paginated, User } from './types';
 
@@ -136,7 +137,7 @@ export default function DriversModule({ search }: Props) {
   );
 }
 
-function DataTable({ columns, rows, empty }: { columns: string[]; rows: React.ReactNode[][]; empty: string }) {
+function DataTable({ columns, rows, empty }: { columns: string[]; rows: ReactNode[][]; empty: string }) {
   return (
     <div className="table-wrap"><table><thead><tr>{columns.map((column) => <th key={column}>{column}</th>)}</tr></thead>
       <tbody>{rows.length ? rows.map((row, index) => <tr key={index}>{row.map((cell, cellIndex) => <td key={cellIndex}>{cell}</td>)}</tr>) : <tr><td colSpan={columns.length} className="empty-cell">{empty}</td></tr>}</tbody>
@@ -149,5 +150,5 @@ function EntityTitle({ title, subtitle }: { title: string; subtitle: string }) {
 }
 
 function Status({ active, label }: { active: boolean; label: string }) {
-  return <span className={`status-pill ${active ? 'status-active' : 'status-inactive'}`}>{label}</span>;
+  return <span className={`status-pill ${active ? 'active' : 'suspended'}`}>{label}</span>;
 }

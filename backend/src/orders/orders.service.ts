@@ -275,8 +275,11 @@ export class OrdersService {
     if (!order) throw new NotFoundException('Commande introuvable.');
     await assertShopPermission(this.prisma, user, order.shopId, PERMISSIONS.orders.change_order_status);
 
-    if ([OrderStatus.DELIVERED, OrderStatus.CANCELLED, OrderStatus.REFUNDED].includes(order.status)) {
+    if ([OrderStatus.DELIVERED, OrderStatus.CANCELLED, OrderStatus.PARTIALLY_REFUNDED, OrderStatus.REFUNDED].includes(order.status)) {
       throw new ConflictException('Une commande terminée ou annulée ne peut pas être réaffectée.');
+    }
+    if (driverId && order.status !== OrderStatus.CONFIRMED && order.status !== OrderStatus.DELIVERING) {
+      throw new ConflictException('Un livreur ne peut être affecté qu’à une commande confirmée ou en cours de livraison.');
     }
     if (driverId) {
       const driver = await this.prisma.user.findUnique({

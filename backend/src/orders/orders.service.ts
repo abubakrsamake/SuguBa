@@ -270,12 +270,12 @@ export class OrdersService {
   async assignDriver(user: RequestUser, orderId: string, driverId: string | null) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, shopId: true, status: true },
+      select: { id: true, shopId: true, status: true, driverId: true },
     });
     if (!order) throw new NotFoundException('Commande introuvable.');
     await assertShopPermission(this.prisma, user, order.shopId, PERMISSIONS.orders.assign_driver);
 
-    if ([OrderStatus.DELIVERED, OrderStatus.CANCELLED, OrderStatus.PARTIALLY_REFUNDED, OrderStatus.REFUNDED].includes(order.status)) {
+    if (([OrderStatus.DELIVERED, OrderStatus.CANCELLED, OrderStatus.PARTIALLY_REFUNDED, OrderStatus.REFUNDED] as OrderStatus[]).includes(order.status)) {
       throw new ConflictException('Une commande terminée ou annulée ne peut pas être réaffectée.');
     }
     if (driverId && order.status !== OrderStatus.CONFIRMED && order.status !== OrderStatus.DELIVERING) {

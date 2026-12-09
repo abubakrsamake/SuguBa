@@ -2,6 +2,7 @@ import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { API_BASE, apiRequest, jsonOptions, uploadImages } from './api';
 import AnalyticsDashboard from './AnalyticsDashboard';
 import DriversModule from './DriversModule';
+import OrdersModule from './OrdersModule';
 import {
   AuthProfileResponse,
   AuthUser,
@@ -809,43 +810,12 @@ function App() {
         )}
 
         {section === 'orders' && (
-          <section className="panel content-panel">
-            <PanelHeader
-              label="Opérations"
-              title={`${orders.length} commandes`}
-              action={<button className="primary-btn" onClick={openOrderForm}>Ajouter</button>}
-            />
-            <DataTable
-              columns={['Commande', 'Boutique', 'Montant', 'Paiement', 'Statut', 'Actions']}
-              empty="Aucune commande trouvée."
-              rows={filtered(orders, (order) => `${order.id} ${order.status}`).map((order) => [
-                <EntityTitle key="id" title={`#${order.id.slice(0, 8)}`} subtitle={new Date(order.createdAt).toLocaleString('fr-FR')} />,
-                order.shop?.name ?? shops.find((shop) => shop.id === order.shopId)?.name ?? order.shopId,
-                money.format(Number(order.totalAmount)),
-                order.paymentMethod,
-                <select
-                  key="status"
-                  value={order.status}
-                  aria-label={`Statut de la commande ${order.id}`}
-                  onChange={(event) =>
-                    void mutate(
-                      () => apiRequest(`/orders/${order.id}/status`, jsonOptions('PATCH', { status: event.target.value })),
-                      'Statut de commande mis à jour.',
-                    )
-                  }
-                >
-                  {ORDER_STATUSES.map((status) => <option key={status}>{status}</option>)}
-                </select>,
-                <button
-                  key="actions"
-                  className="table-action"
-                  onClick={() => setModal({ kind: 'detail', title: `Commande ${order.id}`, content: <OrderDetail order={order} /> })}
-                >
-                  Détails
-                </button>,
-              ])}
-            />
-          </section>
+          <OrdersModule
+            search={search}
+            canAssignDriver={currentUser.permissions.includes('orders.assign_driver') && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user')}
+            canChangeStatus={currentUser.permissions.includes('orders.change_order_status')}
+            canCancel={currentUser.permissions.includes('orders.cancel_order')}
+          />
         )}
 
         {section === 'payment-settings' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (

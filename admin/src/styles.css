@@ -1090,3 +1090,16 @@ select {
 @media (max-width: 1050px) {
   .module-grid { grid-template-columns: 1fr; }
 }
+
+
+/* Dedicated order operations */
+.orders-module { align-items: start; }
+.order-detail-panel { min-width: 0; }
+.order-subtitle { display: block; margin-top: 4px; color: #64748b; font-size: 0.78rem; }
+.order-items { display: flex; flex-direction: column; gap: 10px; margin: 12px 0 18px; }
+.order-items > div { display: flex; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: 1px solid #e5e7eb; }
+.order-control { display: flex; flex-direction: column; gap: 7px; margin: 16px 0; color: #374151; font-weight: 600; }
+.order-control select { width: 100%; min-height: 42px; border: 1px solid #d1d5db; border-radius: 9px; padding: 8px 10px; background: white; color: #111827; }
+.order-control small, .order-note { color: #64748b; font-size: 0.82rem; font-weight: 400; }
+.order-action { margin: 8px 8px 0 0; }
+.order-detail-panel h4 { margin: 18px 0 8px; color: #111827; }

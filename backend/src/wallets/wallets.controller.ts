@@ -32,13 +32,13 @@ export class WalletsController {
     @Param('shopId') shopId: string,
     @Body() dto: CreatePayoutDto,
   ) {
-    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.change_shop);
+    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.wallets.request_payout);
     return this.wallets.requestPayout({ ...dto, shopId, requestedById: user.id });
   }
 
   @Get('merchant/:shopId/payouts')
   async listPayouts(@CurrentUser() user: RequestUser, @Param('shopId') shopId: string) {
-    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.view_shop);
+    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.wallets.view_transactions);
     return this.prisma.merchantPayout.findMany({
       where: { shopId }, orderBy: { createdAt: 'desc' }, take: 100,
     });

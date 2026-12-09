@@ -27,6 +27,7 @@ model User {
   favorites           Favorite[]
   customerOrders      Order[]            @relation("CustomerOrders")
   processedOrders     Order[]            @relation("ProcessedOrders")
+  assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
   conversations       ShopConversation[]
   shopMemberships     ShopMember[]
   messages            ShopMessage[]
@@ -266,6 +267,7 @@ model Order {
   createdAt                  DateTime                    @default(now())
   updatedAt                  DateTime                    @updatedAt
   processedById              String?
+  driverId                   String?
   items                      OrderItem[]
   payments                   PaymentTransaction[]
   commission                 OrderCommission?
@@ -273,10 +275,12 @@ model Order {
   ledgerEntries              LedgerEntry[]
   customer                   User                        @relation("CustomerOrders", fields: [customerId], references: [id])
   processedBy                User?                       @relation("ProcessedOrders", fields: [processedById], references: [id])
+  driver                      User?                       @relation("AssignedDriverOrders", fields: [driverId], references: [id], onDelete: SetNull)
   shop                       Shop                        @relation(fields: [shopId], references: [id])
 
   @@index([customerId, status])
   @@index([shopId, status])
+  @@index([driverId, status])
   @@index([createdAt])
   @@index([shopId, createdAt])
   @@map("orders")

@@ -16,7 +16,11 @@ class CreatePayoutDto {
   @IsString() @MinLength(12) idempotencyKey!: string;
 }
 
-class ReviewPayoutDto {\n  @IsString() @MinLength(5) reason!: string;\n}\n\nclass ResolvePayoutDto {
+class ReviewPayoutDto {
+  @IsString() @MinLength(5) reason!: string;
+}
+
+class ResolvePayoutDto {
   @IsBoolean() succeeded!: boolean;
   @IsString() @MinLength(5) reason!: string;
 }

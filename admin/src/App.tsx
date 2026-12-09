@@ -3,6 +3,7 @@ import { API_BASE, apiRequest, jsonOptions, uploadImages } from './api';
 import AnalyticsDashboard from './AnalyticsDashboard';
 import DriversModule from './DriversModule';
 import OrdersModule from './OrdersModule';
+import FinanceModule from './FinanceModule';
 import {
   AuthProfileResponse,
   AuthUser,
@@ -442,7 +443,7 @@ function App() {
     { id: 'orders', label: 'Commandes' },
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs' }] : []),
-    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('finance.view_global')? [{ id: 'finance' as const, label: 'Finances' }]: []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payment-settings' as const, label: 'Paiements Mobile Money' }] : []),
   ];
 
@@ -817,6 +818,10 @@ function App() {
             canChangeStatus={currentUser.permissions.includes('orders.change_order_status')}
             canCancel={currentUser.permissions.includes('orders.cancel_order')}
           />
+        )}
+
+        {section === 'finance' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
+          <FinanceModule />
         )}
 
         {section === 'payment-settings' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (

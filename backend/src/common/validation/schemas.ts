@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { OrderStatus, PaymentMethod, Role, SellerType, ShopMemberRole } from '@prisma/client';
+import { BulkPricingMode, OrderStatus, PaymentMethod, Role, SellerType, ShopMemberRole } from '@prisma/client';
 
 export const objectIdSchema = z
   .string()
@@ -9,13 +9,48 @@ export const objectIdSchema = z
 
 export const loginSchema = z.object({
   id: objectIdSchema.optional(),
+  identifier: z.string().trim()
+    .min(2, 'Le pseudo ou l’adresse e-mail doit contenir au moins 2 caractères.')
+    .max(254, 'Le pseudo ou l’adresse e-mail est trop long.').optional(),
   username: z.string().trim().min(2).max(100).optional(),
   phone: z.string().trim().min(6).max(20).optional(),
-  password: z.string().min(8).max(128),
+  email: z.string().trim().email().max(254).toLowerCase().optional(),
+  password: z.string()
+    .min(8, 'Le mot de passe doit contenir au moins 8 caractères.')
+    .max(128, 'Le mot de passe doit contenir au maximum 128 caractères.'),
 }).refine(
-  (value) => Boolean(value.id || value.username || value.phone),
-  { message: 'Un identifiant, téléphone ou nom utilisateur est requis.' },
+  (value) => Boolean(value.id || value.username || value.phone || value.email || value.identifier),
+  { message: 'Un identifiant, e-mail, téléphone ou nom utilisateur est requis.' },
+).refine(
+  (value) => !value.identifier || !(value.id || value.username || value.phone || value.email),
+  { message: 'Utilisez un seul type d’identifiant.' },
 );
+
+export const clientRegistrationSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  username: z.string().trim().min(3).max(50)
+    .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, 'Le nom d’utilisateur doit commencer par une lettre et ne contenir que des lettres, chiffres, points, tirets ou underscores.'),
+  password: z.string().min(8).max(128),
+});
+
+export const googleLoginSchema = z.object({
+  idToken: z.string().min(1).max(8192),
+});
+
+export const paginationSchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  limit: z.coerce.number().int().min(1).max(100).default(20),
+});
+
+export const conversationCreateSchema = z.object({
+  shopId: z.string().uuid(),
+});
+
+export const messageCreateSchema = z.object({
+  body: z.string().trim().min(1).max(2000),
+});
+
+export type ClientRegistrationInput = z.infer<typeof clientRegistrationSchema>;
 
 export const sellerTypeSchema = z.nativeEnum(SellerType);
 
@@ -65,6 +100,7 @@ export const createShopSchema = z.object({
 export const updateShopSchema = createShopSchema.partial().extend({
   isPublished: z.boolean().optional(),
   isVerified: z.boolean().optional(),
+  lowStockThreshold: z.number().int().min(0).max(1000000).optional(),
 });
 
 export const shopQuerySchema = z.object({
@@ -112,12 +148,28 @@ export const productQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+export const priceTiersSchema = z.array(z.object({
+  minQuantity: z.coerce.number().int().min(2),
+  price: z.coerce.number().positive().max(99999999.99)
+    .refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 0.000001, 'Le prix doit avoir au maximum deux décimales.'),
+})).max(20).superRefine((tiers, context) => {
+  const quantities = new Set<number>();
+  for (const tier of tiers) {
+    if (quantities.has(tier.minQuantity)) {
+      context.addIssue({ code: 'custom', message: 'Chaque seuil doit être unique.' });
+    }
+    quantities.add(tier.minQuantity);
+  }
+});
+
 export const variantSchema = z.object({
   size: z.string().trim().max(30).optional().or(z.literal('')),
   color: z.string().trim().max(30).optional().or(z.literal('')),
   sku: z.string().trim().max(50).optional().or(z.literal('')),
   price: z.coerce.number().positive('Le prix doit être strictement positif.'),
   stockQty: z.coerce.number().int().min(0, 'Le stock ne peut pas être négatif.'),
+  pricingMode: z.nativeEnum(BulkPricingMode).optional(),
+  priceTiers: priceTiersSchema.optional(),
 });
 
 export const createVariantSchema = variantSchema;
@@ -157,12 +209,14 @@ export const updateProductSchema = z.object({
 export const createOrderItemSchema = z.object({
   variantId: objectIdSchema,
   quantity: z.coerce.number().int().min(1, 'La quantité doit être d’au moins 1.'),
+  expectedUnitPrice: z.coerce.number().finite().nonnegative().optional(),
+  expectedTotalPrice: z.coerce.number().finite().nonnegative().optional(),
 });
 
 export const createOrderSchema = z.object({
   customerId: objectIdSchema.optional(),
   shopId: objectIdSchema,
-  paymentMethod: z.nativeEnum(PaymentMethod),
+  paymentMethod: z.literal(PaymentMethod.MOBILE_MONEY),
   paymentReference: z.string().trim().max(120).optional().or(z.literal('')),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
   items: z.array(createOrderItemSchema).min(1, 'La commande doit contenir au moins un article.'),
@@ -176,6 +230,13 @@ export const orderListQuerySchema = z.object({
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(20),
   status: z.nativeEnum(OrderStatus).optional(),
+  customerOnly: z.preprocess((value) => value === 'true' || value === true, z.boolean()).optional().default(false),
+  shopId: z.string().uuid().optional(),
+  q: z.string().trim().max(100).optional(),
+});
+
+export const dashboardQuerySchema = z.object({
+  days: z.coerce.number().int().refine((value) => [7, 30, 90].includes(value)).default(30),
 });
 
 export const createShopMemberSchema = z.object({
@@ -199,6 +260,7 @@ export const updateShopMemberSchema = z.object({
 export const createUserSchema = z.object({
   phone: z.string().trim().min(6).max(20),
   username: z.string().trim().min(2).max(100).optional().or(z.literal('')),
+  email: z.string().trim().email().max(254).toLowerCase().optional().or(z.literal('')),
   password: z.string().min(8).max(128),
   name: z.string().trim().min(2).max(100),
   role: z.nativeEnum(Role),
@@ -209,6 +271,7 @@ export const createUserSchema = z.object({
 export const updateUserSchema = z.object({
   phone: z.string().trim().min(6).max(20).optional(),
   username: z.string().trim().min(2).max(100).nullable().optional().or(z.literal('')),
+  email: z.string().trim().email().max(254).toLowerCase().nullable().optional().or(z.literal('')),
   password: z.string().min(8).max(128).optional(),
   name: z.string().trim().min(2).max(100).optional(),
   role: z.nativeEnum(Role).optional(),
@@ -244,9 +307,15 @@ export const updateCategorySchema = createCategorySchema.partial().refine(
   { message: 'Au moins un champ doit être modifié.' },
 );
 
+export const publicShopQuerySchema = z.object({
+  page: z.coerce.number().int().min(1).default(1),
+  pageSize: z.coerce.number().int().min(1).max(100).default(20),
+});
+
 export const catalogQuerySchema = z.object({
   q: z.string().trim().max(100).optional().or(z.literal('')),
   categoryId: objectIdSchema.optional(),
+  shopId: objectIdSchema.optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   inStockOnly: z
@@ -266,6 +335,7 @@ export type CreateOrderInput = z.infer<typeof createOrderSchema>;
 export type UpdateOrderStatusInput = z.infer<typeof updateOrderStatusSchema>;
 export type OrderListQueryInput = z.infer<typeof orderListQuerySchema>;
 export type CatalogQueryInput = z.infer<typeof catalogQuerySchema>;
+export type PublicShopQueryInput = z.infer<typeof publicShopQuerySchema>;
 export type ShopListQueryInput = z.infer<typeof shopListQuerySchema>;
 export type ProductListQueryInput = z.infer<typeof productListQuerySchema>;
 export type VariantInput = z.infer<typeof variantSchema>;

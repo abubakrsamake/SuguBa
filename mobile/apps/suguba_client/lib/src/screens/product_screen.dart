@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:suguba_shared/suguba_shared.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../cart_controller.dart';
 import '../providers.dart';
+import '../session.dart';
 
 class ProductScreen extends ConsumerStatefulWidget {
   const ProductScreen({required this.productId, super.key});
@@ -30,10 +32,13 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
           child: Text(error is ApiException ? error.message : error.toString()),
         ),
         data: (item) {
-          _selectedVariant ??= item.variants.cast<ProductVariant?>().firstWhere(
-            (variant) => variant!.stockQty > 0,
-            orElse: () => item.variants.isEmpty ? null : item.variants.first,
-          );
+          if (_selectedVariant == null) {
+            _selectedVariant = item.variants.cast<ProductVariant?>().firstWhere(
+              (variant) => variant!.stockQty >= item.minOrderQty,
+              orElse: () => item.variants.isEmpty ? null : item.variants.first,
+            );
+            _quantity = item.minOrderQty;
+          }
           final variant = _selectedVariant;
           return ListView(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
@@ -53,11 +58,59 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                         ),
                       ),
               ),
+              if (item.images.length > 1)
+                SizedBox(
+                  height: 90,
+                  child: ListView(
+                    scrollDirection: Axis.horizontal,
+                    children: item.images
+                        .skip(1)
+                        .map(
+                          (image) => Padding(
+                            padding: const EdgeInsets.only(right: 8, top: 8),
+                            child: Image.network(
+                              image.url,
+                              width: 90,
+                              fit: BoxFit.cover,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                ),
               const SizedBox(height: 16),
               Text(item.name, style: Theme.of(context).textTheme.headlineSmall),
+              OutlinedButton.icon(
+                onPressed: () async {
+                  if (!await requireClientSession(context, ref) || !mounted) {
+                    return;
+                  }
+                  try {
+                    await ref
+                        .read(apiClientProvider)
+                        .request<void>(
+                          path: '/favorites/${item.id}',
+                          method: 'PUT',
+                          parser: (_) {},
+                        );
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(content: Text('Ajouté aux favoris.')),
+                      );
+                    }
+                  } on ApiException catch (error) {
+                    if (context.mounted) {
+                      ScaffoldMessenger.of(context)
+                          .showSnackBar(SnackBar(content: Text(error.message)));
+                    }
+                  }
+                },
+                icon: const Icon(Icons.favorite_border),
+                label: const Text('Ajouter aux favoris'),
+              ),
               if (variant != null)
                 Text(
-                  formatFcfa(variant.price),
+                  '${formatFcfa(variant.totalFor(_quantity))} pour $_quantity',
                   style: Theme.of(context).textTheme.titleLarge
                       ?.copyWith(color: Theme.of(context).colorScheme.primary),
                 ),
@@ -79,7 +132,7 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                           ].whereType<String>().join(' / ').ifEmpty('Standard'),
                         ),
                         selected: entry.id == variant?.id,
-                        onSelected: entry.stockQty == 0
+                        onSelected: entry.stockQty < item.minOrderQty
                             ? null
                             : (_) => setState(() {
                                 _selectedVariant = entry;
@@ -90,9 +143,21 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                     .toList(),
               ),
               const SizedBox(height: 8),
+              if (variant != null && variant.priceTiers.isNotEmpty) ...[
+                Text(
+                  variant.pricingMode == 'PROGRESSIVE'
+                      ? 'Tarifs progressifs par tranche'
+                      : 'Tarif applicable à toutes les unités',
+                  style: Theme.of(context).textTheme.titleSmall,
+                ),
+                for (final tier in variant.priceTiers)
+                  Text(
+                    'Dès ${tier.minQuantity} unités : ${formatFcfa(tier.price)} / unité',
+                  ),
+              ],
               Text(
-                variant == null || variant.stockQty == 0
-                    ? 'Rupture de stock'
+                variant == null || variant.stockQty < item.minOrderQty
+                    ? 'Quantité minimale indisponible'
                     : '${variant.stockQty} disponible(s)',
               ),
               Row(
@@ -122,9 +187,26 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                   subtitle: Text(
                     '${item.shop!.neighborhood} • ${item.shop!.isVerified ? 'Vérifiée' : 'Boutique locale'}',
                   ),
+                  onTap: () => context.push('/shops/${item.shop!.id}'),
+                  trailing: const Icon(Icons.chevron_right),
                 ),
                 OverflowBar(
                   children: [
+                    OutlinedButton.icon(
+                      onPressed: () async {
+                        if (!await requireClientSession(context, ref) ||
+                            !mounted) {
+                          return;
+                        }
+                        if (context.mounted) {
+                          context.push(
+                            '/messages?shopId=${Uri.encodeQueryComponent(item.shopId)}',
+                          );
+                        }
+                      },
+                      icon: const Icon(Icons.forum_outlined),
+                      label: const Text('Discuter sur SuguBa'),
+                    ),
                     OutlinedButton.icon(
                       onPressed: () =>
                           _launch(Uri.parse('tel:${item.shop!.shopPhone}')),

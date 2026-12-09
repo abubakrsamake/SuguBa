@@ -21,9 +21,10 @@ import { ShopsService } from './shops.service';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
-import { createShopSchema, updateShopSchema, shopListQuerySchema } from '../common/validation/schemas';
+import { createShopSchema, updateShopSchema, shopListQuerySchema, paginationSchema } from '../common/validation/schemas';
 import { createShopMemberSchema, updateShopMemberSchema } from '../common/validation/schemas';
 import { CreateShopMemberDto, UpdateShopMemberDto } from './dto/shop-member.dto';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
 
 @Controller('shops')
 @UseGuards(JwtAuthGuard)
@@ -48,6 +49,7 @@ export class ShopsController {
   @Post()
   @RequireRoles(Role.ADMIN, Role.MERCHANT)
   async create(@CurrentUser() user: RequestUser, @Body(new ZodValidationPipe(createShopSchema)) dto: CreateShopDto) {
+    if (!hasPermission(user, PERMISSIONS.shops.add_shop)) throw new ForbiddenException('Permission manquante pour créer une boutique.');
     const ownerId = user.role === Role.ADMIN ? dto.ownerId : user.id;
     if (!ownerId) {
       throw new ForbiddenException('Le propriétaire de la boutique est requis.');
@@ -61,6 +63,20 @@ export class ShopsController {
     @Param('shopId', ParseUUIDPipe) shopId: string,
   ) {
     return this.shopsService.listMembers(user, shopId);
+  }
+
+  @Get(':shopId/stock-alerts')
+  stockAlerts(
+    @CurrentUser() user: RequestUser,
+    @Param('shopId', ParseUUIDPipe) shopId: string,
+    @Query(new ZodValidationPipe(paginationSchema)) query: { page: number; limit: number },
+  ) {
+    return this.shopsService.stockAlerts(user, shopId, query.page, query.limit);
+  }
+
+  @Get(':shopId/profile')
+  managementProfile(@CurrentUser() user: RequestUser, @Param('shopId', ParseUUIDPipe) shopId: string) {
+    return this.shopsService.managementProfile(user, shopId);
   }
 
   @Post(':shopId/members')
@@ -108,7 +124,10 @@ export class ShopsController {
 
   @Delete(':id')
   @RequireRoles(Role.ADMIN)
-  async remove(@Param('id', ParseUUIDPipe) id: string) {
+  async remove(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
+    if (!hasPermission(user, PERMISSIONS.shops.change_shop) || !hasPermission(user, PERMISSIONS.shops.verify_shop)) {
+      throw new ForbiddenException('Permissions manquantes pour désactiver une boutique vérifiée.');
+    }
     return this.shopsService.deactivate(id);
   }
 }

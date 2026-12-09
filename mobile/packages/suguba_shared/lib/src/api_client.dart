@@ -64,6 +64,25 @@ class ApiClient {
       throw ApiException.fromDio(error);
     }
   }
+
+  Future<String> requestText({
+    required String path,
+    Map<String, dynamic>? queryParameters,
+  }) async {
+    try {
+      final response = await dio.get<String>(
+        path,
+        queryParameters: queryParameters,
+        options: Options(responseType: ResponseType.plain),
+      );
+      if (response.data == null) {
+        throw const FormatException('Réponse vide du serveur.');
+      }
+      return response.data!;
+    } on DioException catch (error) {
+      throw ApiException.fromDio(error);
+    }
+  }
 }
 
 enum ApiErrorCode {
@@ -116,7 +135,8 @@ class ApiException implements Exception {
         };
 
     return ApiException(code, switch (code) {
-      ApiErrorCode.unauthorized => 'Votre session a expiré. Reconnectez-vous.',
+      ApiErrorCode.unauthorized =>
+        message ?? 'Votre session a expiré. Reconnectez-vous.',
       ApiErrorCode.forbidden =>
         'Vous ne disposez pas de la permission requise.',
       ApiErrorCode.conflict =>

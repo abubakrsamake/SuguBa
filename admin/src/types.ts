@@ -3,7 +3,9 @@ export type UserStatus = 'ACTIVE' | 'PENDING' | 'SUSPENDED' | 'REFUSED' | 'DELET
 
 export type AuthUser = {
   id: string;
-  phone: string;
+  phone: string | null;
+  email?: string | null;
+  isSuperAdmin: boolean;
   username?: string | null;
   name: string;
   role: Role;
@@ -64,6 +66,8 @@ export type Variant = {
   sku?: string | null;
   price: number | string;
   stockQty: number;
+  pricingMode: 'FLAT' | 'PROGRESSIVE';
+  priceTiers: Array<{ minQuantity: number; price: number }>;
 };
 
 export type Product = {
@@ -102,7 +106,9 @@ export type Order = {
 
 export type User = {
   id: string;
-  phone: string;
+  phone: string | null;
+  email: string | null;
+  isSuperAdmin: boolean;
   username?: string | null;
   name: string;
   role: Role;
@@ -138,7 +144,7 @@ export type Member = {
   role: 'MANAGER' | 'SALES_AGENT' | 'CATALOG_AGENT';
   customPermissions: string[];
   isActive: boolean;
-  user: { id: string; name: string; phone: string; photoUrl?: string | null };
+  user: { id: string; name: string; phone: string | null; photoUrl?: string | null };
 };
 
 export type Paginated<T> = {

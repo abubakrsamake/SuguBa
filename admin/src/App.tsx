@@ -1,5 +1,6 @@
-import { FormEvent, ReactNode, useCallback, useEffect, useMemo, useState } from 'react';
+import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { API_BASE, apiRequest, jsonOptions, uploadImages } from './api';
+import AnalyticsDashboard from './AnalyticsDashboard';
 import {
   AuthProfileResponse,
   AuthUser,
@@ -14,7 +15,15 @@ import {
   UserStatus,
 } from './types';
 
-type Section = 'dashboard' | 'shops' | 'categories' | 'products' | 'members' | 'orders' | 'users';
+type Section =
+  | 'dashboard'
+  | 'shops'
+  | 'categories'
+  | 'products'
+  | 'members'
+  | 'orders'
+  | 'users'
+  | 'finance';
 type ModalState =
   | { kind: 'detail'; title: string; content: ReactNode }
   | { kind: 'form'; title: string; content: ReactNode }
@@ -27,6 +36,8 @@ const PERMISSIONS = [
   'products.add_product',
   'products.change_product',
   'products.delete_product',
+  'messages.view_message',
+  'messages.reply_message',
   'orders.view_order',
   'orders.change_order_status',
   'orders.cancel_order',
@@ -43,31 +54,14 @@ const money = new Intl.NumberFormat('fr-FR', {
   maximumFractionDigits: 0,
 });
 
-function hasActiveShopSubscription(shop?: Shop) {
-  if (!shop?.subscription) return false;
-  const { status, endsAt } = shop.subscription;
-  return (
-    (status === 'TRIAL' || status === 'ACTIVE') &&
-    (!endsAt || new Date(endsAt).getTime() > Date.now())
-  );
-}
-
 function isShopAvailable(shop?: Shop) {
-  return Boolean(
-    shop?.isPublished &&
-      hasActiveShopSubscription(shop) &&
-      (shop.subscription?.status === 'TRIAL' ||
-        (shop.subscription?.status === 'ACTIVE' && shop.isVerified)),
-  );
+  return Boolean(shop?.isPublished && shop?.isVerified);
 }
 
 function getShopUnavailableReason(shop?: Shop) {
   if (!shop) return 'boutique introuvable';
   if (!shop.isPublished) return 'boutique non publiée';
-  if (!hasActiveShopSubscription(shop)) return 'abonnement inactif ou expiré';
-  if (shop.subscription?.status === 'ACTIVE' && !shop.isVerified) {
-    return 'boutique non vérifiée';
-  }
+  if (!shop.isVerified) return 'boutique non vérifiée';
   return '';
 }
 
@@ -77,10 +71,11 @@ function App() {
   const [section, setSection] = useState<Section>('dashboard');
   const [loading, setLoading] = useState(true);
   const [working, setWorking] = useState(false);
+  const [dashboardRefresh, setDashboardRefresh] = useState(0);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
-  const [login, setLogin] = useState({ username: '', password: '' });
+  const [login, setLogin] = useState({ identifier: '', password: '' });
   const [shops, setShops] = useState<Shop[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -119,30 +114,53 @@ function App() {
   const loadData = useCallback(async () => {
     setWorking(true);
     try {
-      const [shopData, productData, orderData, categoryData] = await Promise.all([
+      const [shopResult, productResult, orderResult, categoryResult] = await Promise.allSettled([
         apiRequest<Paginated<Shop>>('/shops?onlyPublished=false&limit=100'),
         apiRequest<Paginated<Product>>('/products/merchant?limit=100'),
         apiRequest<Paginated<Order>>('/orders?limit=100'),
         apiRequest<Category[]>('/categories'),
       ]);
-      setShops(shopData.items);
-      setProducts(productData.items);
-      setOrders(orderData.items);
-      setCategories(categoryData);
-      setSelectedShopId((current) => current || shopData.items[0]?.id || '');
-      try {
-        const userData = await apiRequest<Paginated<User>>('/users?limit=100');
-        setUsers(userData.items);
-      } catch (reason) {
-        if (currentUser?.role === 'ADMIN') throw reason;
+      const failures: string[] = [];
+      if (shopResult.status === 'fulfilled') {
+        setShops(shopResult.value.items);
+        setSelectedShopId((current) => current || shopResult.value.items[0]?.id || '');
+      } else {
+        setShops([]);
+        failures.push(`Boutiques : ${shopResult.reason instanceof Error ? shopResult.reason.message : 'chargement impossible'}`);
       }
-      setError('');
+      if (productResult.status === 'fulfilled') setProducts(productResult.value.items);
+      else {
+        setProducts([]);
+        failures.push(`Produits : ${productResult.reason instanceof Error ? productResult.reason.message : 'chargement impossible'}`);
+      }
+      if (orderResult.status === 'fulfilled') setOrders(orderResult.value.items);
+      else {
+        setOrders([]);
+        failures.push(`Commandes : ${orderResult.reason instanceof Error ? orderResult.reason.message : 'chargement impossible'}`);
+      }
+      if (categoryResult.status === 'fulfilled') setCategories(categoryResult.value);
+      else {
+        setCategories([]);
+        failures.push(`Catégories : ${categoryResult.reason instanceof Error ? categoryResult.reason.message : 'chargement impossible'}`);
+      }
+      if (currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user')) {
+        try {
+          const userData = await apiRequest<Paginated<User>>('/users?limit=100');
+          setUsers(userData.items);
+        } catch (reason) {
+          setUsers([]);
+          failures.push(`Utilisateurs : ${reason instanceof Error ? reason.message : 'chargement impossible'}`);
+        }
+      } else {
+        setUsers([]);
+      }
+      setError(failures.join(' · '));
     } catch (reason) {
       showError(reason);
     } finally {
       setWorking(false);
     }
-  }, [currentUser?.role]);
+  }, [currentUser]);
 
   const loadMembers = useCallback(async () => {
     if (!selectedShopId) {
@@ -176,7 +194,7 @@ function App() {
       const result = await apiRequest<{ access_token: string }>(
         '/auth/login',
         jsonOptions('POST', {
-          username: login.username.trim(),
+          identifier: login.identifier.trim(),
           password: login.password,
         }),
       );
@@ -317,6 +335,29 @@ function App() {
     });
   };
 
+  const openUserPermissions = async (user: User) => {
+    try {
+      const catalog = await apiRequest<Array<{ code: string; editable: boolean }>>('/users/permission-catalog');
+      setModal({
+        kind: 'form',
+        title: `Permissions globales : ${user.name}`,
+        content: (
+          <UserPermissionsForm
+            user={user}
+            catalog={catalog}
+            onCancel={() => setModal(null)}
+            onSubmit={(permissions) => void mutate(
+              () => apiRequest(`/users/${user.id}/permissions`, jsonOptions('POST', { permissions })),
+              'Permissions mises à jour.',
+            )}
+          />
+        ),
+      });
+    } catch (reason) {
+      showError(reason);
+    }
+  };
+
   const openMemberForm = (member?: Member) => {
     setModal({
       kind: 'form',
@@ -370,7 +411,8 @@ function App() {
     { id: 'products', label: 'Produits' },
     { id: 'members', label: 'Agents & permissions' },
     { id: 'orders', label: 'Commandes' },
-    ...(currentUser?.role === 'ADMIN' ? [{ id: 'users' as const, label: 'Utilisateurs' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('finance.view_global')? [{ id: 'finance' as const, label: 'Finances' }]: []),
   ];
 
   if (loading) {
@@ -384,11 +426,12 @@ function App() {
           <Brand />
           <h2>Connexion administration</h2>
           <label>
-            Pseudo
+            Pseudo ou adresse e-mail
             <input
               autoFocus
-              value={login.username}
-              onChange={(event) => setLogin({ ...login, username: event.target.value })}
+              autoComplete="username"
+              value={login.identifier}
+              onChange={(event) => setLogin({ ...login, identifier: event.target.value })}
               required
             />
           </label>
@@ -461,7 +504,7 @@ function App() {
               />
             </label>
           )}
-          <button className="ghost-btn" onClick={() => void loadData()} disabled={working}>
+          <button className="ghost-btn" onClick={() => { void loadData(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
             {working ? 'Actualisation…' : 'Actualiser'}
           </button>
         </header>
@@ -470,13 +513,7 @@ function App() {
         {notice && <div className="success-box global-message">{notice}</div>}
 
         {section === 'dashboard' && (
-          <Dashboard
-            shops={shops}
-            products={products}
-            orders={orders}
-            users={users}
-            profile={profile}
-          />
+          <AnalyticsDashboard user={currentUser} profile={profile} refresh={dashboardRefresh} />
         )}
 
         {section === 'shops' && (
@@ -487,13 +524,13 @@ function App() {
               action={<button className="primary-btn" onClick={() => openShopForm()}>Ajouter</button>}
             />
             <DataTable
-              columns={['Boutique', 'Propriétaire', 'Zone', 'Abonnement', 'État', 'Actions']}
+              columns={['Boutique', 'Propriétaire', 'Zone', 'État', 'Actions']}
               empty="Aucune boutique trouvée."
               rows={filtered(shops, (shop) => `${shop.name} ${shop.region} ${shop.neighborhood}`).map((shop) => [
                 <EntityTitle key="name" title={shop.name} subtitle={shop.slug} />,
                 users.find((user) => user.id === shop.userId)?.name ?? shop.userId.slice(0, 8),
                 `${shop.region} / ${shop.neighborhood}`,
-                shop.subscription?.status ?? 'Aucun',
+                isShopAvailable(shop) ? 'Active' : 'Inactive',
                 <Status
                   key="status"
                   active={isShopAvailable(shop)}
@@ -691,7 +728,7 @@ function App() {
               empty="Aucun agent dans cette boutique."
               rows={filtered(members, (member) => `${member.user.name} ${member.user.phone}`).map((member) => [
                 <EntityTitle key="name" title={member.user.name} subtitle={member.userId} />,
-                member.user.phone,
+                member.user.phone ?? '—',
                 member.role,
                 member.customPermissions.length,
                 <Status key="status" active={member.isActive} />,
@@ -752,24 +789,25 @@ function App() {
           </section>
         )}
 
-        {section === 'users' && currentUser.role === 'ADMIN' && (
+        {section === 'users' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
           <section className="panel content-panel">
             <PanelHeader
               label="Identités"
               title={`${users.length} utilisateurs`}
-              action={<button className="primary-btn" onClick={() => openUserForm()}>Ajouter</button>}
+              action={currentUser.isSuperAdmin ? <button className="primary-btn" onClick={() => openUserForm()}>Ajouter</button> : undefined}
             />
             <DataTable
               columns={['Utilisateur', 'Contact', 'Rôle', 'Permissions', 'État', 'Actions']}
               empty="Aucun utilisateur trouvé."
-              rows={filtered(users, (user) => `${user.name} ${user.phone} ${user.username ?? ''}`).map((user) => [
+              rows={filtered(users, (user) => `${user.name} ${user.phone} ${user.username ?? ''} ${user.email ?? ''}`).map((user) => [
                 <EntityTitle key="name" title={user.name} subtitle={user.username ?? user.id} />,
-                user.phone,
+                <span key="contact">{user.phone ?? '—'}{user.email && <><br />{user.email}</>}</span>,
                 user.role,
                 user.permissions?.length ?? 0,
                 <Status key="status" active={user.status === 'ACTIVE'} label={user.status} />,
-                <RowActions
-                  key="actions"
+                <div key="actions">
+                  {currentUser.isSuperAdmin && !user.isSuperAdmin && <button type="button" onClick={() => void openUserPermissions(user)}>Permissions</button>}
+                  <RowActions
                   onView={() => {
                     void apiRequest<User>(`/users/${user.id}`).then((detail) =>
                       setModal({ kind: 'detail', title: detail.name, content: <UserDetail user={detail} /> }),
@@ -781,7 +819,8 @@ function App() {
                       apiRequest(`/users/${user.id}`, jsonOptions('DELETE')),
                     )
                   }
-                />,
+                  />
+                </div>,
               ])}
             />
           </section>
@@ -803,7 +842,7 @@ function Brand() {
       <div className="brand-mark">S</div>
       <div>
         <p className="eyebrow">Administration</p>
-        <h1>SuguBa Pro</h1>
+        <h2>SuguBa Pro</h2>
       </div>
     </div>
   );
@@ -811,61 +850,6 @@ function Brand() {
 
 function CenteredMessage({ title, message }: { title: string; message: string }) {
   return <div className="auth-shell"><div className="auth-panel"><h2>{title}</h2><p>{message}</p></div></div>;
-}
-
-function Dashboard({
-  shops,
-  products,
-  orders,
-  users,
-  profile,
-}: {
-  shops: Shop[];
-  products: Product[];
-  orders: Order[];
-  users: User[];
-  profile: AuthProfileResponse | null;
-}) {
-  const stats = useMemo(() => [
-    { label: 'Boutiques actives', value: shops.filter(isShopAvailable).length },
-    {
-      label: 'Produits disponibles',
-      value: products.filter(
-        (product) =>
-          product.isPublished &&
-          isShopAvailable(shops.find((shop) => shop.id === product.shopId)),
-      ).length,
-    },
-    { label: 'Commandes', value: orders.length },
-    { label: 'Utilisateurs', value: users.length || profile?.accessibleShops.length || 0 },
-  ], [orders, products, profile, shops, users]);
-  const volume = orders.reduce((sum, order) => sum + Number(order.totalAmount), 0);
-  return (
-    <>
-      <section className="stats-grid dashboard-stats">
-        {stats.map((stat) => (
-          <article className="stat-card" key={stat.label}>
-            <span>{stat.label}</span>
-            <strong>{stat.value}</strong>
-          </article>
-        ))}
-      </section>
-      <section className="panel content-panel dashboard-summary">
-        <PanelHeader label="Activité réelle" title="Synthèse des commandes" />
-        <div className="summary-box compact-summary">
-          <div><span>Volume total</span><strong>{money.format(volume)}</strong></div>
-          <div><span>En attente</span><strong>{orders.filter((order) => order.status === 'PENDING').length}</strong></div>
-          <div><span>Annulées</span><strong>{orders.filter((order) => order.status === 'CANCELLED').length}</strong></div>
-        </div>
-      </section>
-      <section className="panel content-panel dashboard-summary">
-        <PanelHeader label="Accès" title="Permissions du compte" />
-        <div className="permission-list">
-          {profile?.permissions.map((permission) => <span className="permission-chip" key={permission}>{permission}</span>)}
-        </div>
-      </section>
-    </>
-  );
 }
 
 function PanelHeader({ label, title, action }: { label: string; title: string; action?: ReactNode }) {
@@ -1078,7 +1062,7 @@ function UserForm({ user, onSubmit, onCancel }: {
   user?: User; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
 }) {
   const [form, setForm] = useState({
-    name: user?.name ?? '', username: user?.username ?? '', phone: user?.phone ?? '',
+    name: user?.name ?? '', username: user?.username ?? '', phone: user?.phone ?? '', email: user?.email ?? '',
     role: user?.role ?? 'CLIENT' as Role, status: user?.status ?? 'ACTIVE' as UserStatus, password: '',
   });
   const [photo, setPhoto] = useState<File | null>(null);
@@ -1087,6 +1071,9 @@ function UserForm({ user, onSubmit, onCancel }: {
     const payload = {
       ...form,
       username: form.username || undefined,
+      phone: form.phone.trim() || undefined,
+      email: form.email.trim() || (user ? null : undefined),
+      status: user && form.status === user.status ? undefined : form.status,
       password: form.password || undefined,
       photoUrl: uploaded[0]?.url ?? user?.photoUrl,
     };
@@ -1096,13 +1083,37 @@ function UserForm({ user, onSubmit, onCancel }: {
     <form className="crud-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       <label>Nom<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
       <label>Pseudo<input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
-      <label>Téléphone<input required value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+      <label>Adresse e-mail<input type="email" maxLength={254} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
+      <label>Téléphone<input required={!user || Boolean(user.phone)} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
       <label>Rôle<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map((role) => <option key={role}>{role}</option>)}</select></label>
       <label>Statut<select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as UserStatus })}>{USER_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
       <label>{user ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe'}<input type="password" required={!user} minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
       <label>Photo de profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></label>
       {(photo || user?.photoUrl) && <ImagePreviews files={photo ? [photo] : []} urls={user?.photoUrl ? [user.photoUrl] : []} />}
       <div className="form-wide notice-box">Les permissions de base sont attribuées automatiquement selon le rôle.</div>
+      <FormActions onCancel={onCancel} />
+    </form>
+  );
+}
+
+function UserPermissionsForm({ user, catalog, onSubmit, onCancel }: {
+  user: User;
+  catalog: Array<{ code: string; editable: boolean }>;
+  onSubmit: (permissions: string[]) => void;
+  onCancel: () => void;
+}) {
+  const [selected, setSelected] = useState(user.permissions);
+  const toggle = (code: string) => setSelected((current) =>
+    current.includes(code) ? current.filter((entry) => entry !== code) : [...current, code],
+  );
+  return (
+    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); onSubmit(selected); }}>
+      <p className="form-wide">Ces droits globaux restent limités par le rôle et les accès aux boutiques. Les permissions attribuées par un propriétaire restent valables dans sa boutique.</p>
+      <p className="form-wide">Les permissions d’abonnement ne sont pas encore modifiables. Le catalogue public reste accessible à tous.</p>
+      <fieldset className="permission-picker form-wide">
+        <legend>Permissions effectives</legend>
+        {catalog.map(({ code, editable }) => <label key={code}><input type="checkbox" checked={selected.includes(code)} disabled={!editable} onChange={() => toggle(code)} />{code}{!editable && ' (indisponible)'}</label>)}
+      </fieldset>
       <FormActions onCancel={onCancel} />
     </form>
   );
@@ -1144,21 +1155,45 @@ function OrderForm({ shops, products, users, onSubmit, onCancel }: {
   const variants = products.filter((product) => product.shopId === shopId).flatMap((product) => product.variants.map((variant) => ({ product, variant })));
   const [variantId, setVariantId] = useState(variants[0]?.variant.id ?? '');
   const [quantity, setQuantity] = useState(1);
-  const [paymentMethod, setPaymentMethod] = useState('CASH_ON_DELIVERY');
+  const paymentMethod = 'MOBILE_MONEY';
+  const selected = variants.find(({ variant }) => variant.id === variantId);
+  const total = selected ? variantTotal(selected.variant, quantity) : 0;
   return (
-    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); onSubmit({ customerId, shopId, paymentMethod, items: [{ variantId, quantity }] }); }}>
+    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); onSubmit({ customerId, shopId, paymentMethod, items: [{ variantId, quantity, expectedTotalPrice: total }] }); }}>
       <label>Client<select required value={customerId} onChange={(e) => setCustomerId(e.target.value)}>{users.filter((user) => user.role === 'CLIENT' && user.status === 'ACTIVE').map((user) => <option key={user.id} value={user.id}>{user.name}</option>)}</select></label>
       <label>Boutique<select required value={shopId} onChange={(e) => { setShopId(e.target.value); const nextProduct = products.find((product) => product.shopId === e.target.value); setVariantId(nextProduct?.variants[0]?.id ?? ''); }}>{shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></label>
       <label>Variante<select required value={variantId} onChange={(e) => setVariantId(e.target.value)}>{variants.map(({ product, variant }) => <option key={variant.id} value={variant.id}>{product.name} — {variant.color ?? variant.size ?? variant.id.slice(0, 8)} — {money.format(Number(variant.price))}</option>)}</select></label>
       <label>Quantité<input type="number" min={1} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} /></label>
-      <label>Paiement<select value={paymentMethod} onChange={(e) => setPaymentMethod(e.target.value)}><option value="CASH_ON_DELIVERY">À la livraison</option><option value="MOBILE_MONEY">Mobile Money</option></select></label>
+      <p>Total estimé : {money.format(total)} (tarifs de gros inclus)</p>
+      <label>
+        Paiement
+        <select value={paymentMethod} disabled>
+          <option value="MOBILE_MONEY">Mobile Money</option>
+        </select>
+      </label>
       <FormActions onCancel={onCancel} />
     </form>
   );
 }
 
+function variantTotal(variant: Product['variants'][number], quantity: number) {
+  const tiers = [...variant.priceTiers].sort((a, b) => a.minQuantity - b.minQuantity);
+  let unitCents = Math.round(Number(variant.price) * 100);
+  let totalCents = 0;
+  let start = 1;
+  for (const tier of tiers) {
+    if (tier.minQuantity > quantity) break;
+    if (variant.pricingMode === 'PROGRESSIVE') {
+      totalCents += (tier.minQuantity - start) * unitCents;
+      start = tier.minQuantity;
+    }
+    unitCents = Math.round(Number(tier.price) * 100);
+  }
+  return (totalCents + (quantity - start + 1) * unitCents) / 100;
+}
+
 function ShopDetail({ shop }: { shop: Shop }) {
-  return <dl className="detail-grid"><dt>Identifiant</dt><dd>{shop.id}</dd><dt>Propriétaire</dt><dd>{shop.userId}</dd><dt>Localisation</dt><dd>{shop.region}, {shop.neighborhood}</dd><dt>Téléphone</dt><dd>{shop.shopPhone}</dd><dt>Type</dt><dd>{shop.sellerType}</dd><dt>Abonnement</dt><dd>{shop.subscription?.plan ?? 'Aucun'} — {shop.subscription?.status ?? 'INACTIVE'}</dd><dt>Description</dt><dd>{shop.description ?? '—'}</dd></dl>;
+  return <dl className="detail-grid"><dt>Identifiant</dt><dd>{shop.id}</dd><dt>Propriétaire</dt><dd>{shop.userId}</dd><dt>Localisation</dt><dd>{shop.region}, {shop.neighborhood}</dd><dt>Téléphone</dt><dd>{shop.shopPhone}</dd><dt>Type</dt><dd>{shop.sellerType}</dd><dt>État</dt><dd>{isShopAvailable(shop) ? 'Active' : 'Inactive'}</dd><dt>Description</dt><dd>{shop.description ?? '—'}</dd></dl>;
 }
 
 function ProductDetail({
@@ -1234,6 +1269,8 @@ function VariantEditor({
 }) {
   const [price, setPrice] = useState(Number(variant.price));
   const [stockQty, setStockQty] = useState(variant.stockQty);
+  const [pricingMode, setPricingMode] = useState(variant.pricingMode);
+  const [priceTiers, setPriceTiers] = useState(variant.priceTiers);
   return (
     <div className="variant-editor">
       <EntityTitle
@@ -1248,7 +1285,25 @@ function VariantEditor({
         Stock
         <input type="number" min={0} value={stockQty} onChange={(e) => setStockQty(Number(e.target.value))} />
       </label>
-      <button className="table-action" onClick={() => onSave({ price, stockQty })}>Enregistrer</button>
+      <label>
+        Calcul du prix de gros
+        <select value={pricingMode} onChange={(e) => setPricingMode(e.target.value as 'FLAT' | 'PROGRESSIVE')}>
+          <option value="FLAT">Palier sur toutes les unités</option>
+          <option value="PROGRESSIVE">Par tranches progressives</option>
+        </select>
+      </label>
+      <div>
+        <strong>Paliers de prix</strong>
+        {priceTiers.map((tier, index) => (
+          <div className="variant-editor" key={index}>
+            <label>À partir de<input type="number" min={2} step={1} value={tier.minQuantity} onChange={(e) => setPriceTiers(priceTiers.map((item, i) => i === index ? { ...item, minQuantity: Number(e.target.value) } : item))} /></label>
+            <label>Prix unitaire<input type="number" min={0.01} step="0.01" value={tier.price} onChange={(e) => setPriceTiers(priceTiers.map((item, i) => i === index ? { ...item, price: Number(e.target.value) } : item))} /></label>
+            <button type="button" className="table-action danger" onClick={() => setPriceTiers(priceTiers.filter((_, i) => i !== index))}>Retirer</button>
+          </div>
+        ))}
+        <button type="button" className="table-action" disabled={priceTiers.length >= 20} onClick={() => setPriceTiers([...priceTiers, { minQuantity: 2, price }])}>Ajouter un palier</button>
+      </div>
+      <button className="table-action" onClick={() => onSave({ price, stockQty, pricingMode, priceTiers })}>Enregistrer</button>
       <button className="table-action danger" disabled={!canDelete} onClick={onDelete}>Supprimer</button>
     </div>
   );
@@ -1259,7 +1314,7 @@ function OrderDetail({ order }: { order: Order }) {
 }
 
 function UserDetail({ user }: { user: User }) {
-  return <div><dl className="detail-grid"><dt>Identifiant</dt><dd>{user.id}</dd><dt>Téléphone</dt><dd>{user.phone}</dd><dt>Pseudo</dt><dd>{user.username ?? '—'}</dd><dt>Rôle</dt><dd>{user.role}</dd><dt>Statut</dt><dd>{user.status}</dd></dl><h4>Permissions héritées du rôle</h4><div className="permission-list">{user.permissions.map((permission) => <span className="permission-chip" key={permission}>{permission}</span>)}</div><h4>Accès aux boutiques</h4>{user.shopMemberships?.length ? <div className="list-stack">{user.shopMemberships.map((membership) => <div className="info-row" key={membership.id}><EntityTitle title={membership.shop.name} subtitle={membership.role} /><span>{membership.customPermissions.length} permissions additionnelles</span></div>)}</div> : <p>Aucun accès agent.</p>}</div>;
+  return <div><dl className="detail-grid"><dt>Identifiant</dt><dd>{user.id}</dd><dt>Téléphone</dt><dd>{user.phone}</dd><dt>Pseudo</dt><dd>{user.username ?? '—'}</dd><dt>E-mail</dt><dd>{user.email ?? '—'}</dd><dt>Rôle</dt><dd>{user.role}</dd><dt>Statut</dt><dd>{user.status}</dd></dl><h4>Permissions globales</h4><div className="permission-list">{user.permissions.map((permission) => <span className="permission-chip" key={permission}>{permission}</span>)}</div><h4>Accès aux boutiques</h4>{user.shopMemberships?.length ? <div className="list-stack">{user.shopMemberships.map((membership) => <div className="info-row" key={membership.id}><EntityTitle title={membership.shop.name} subtitle={membership.role} /><span>{membership.customPermissions.length} permissions additionnelles</span></div>)}</div> : <p>Aucun accès agent.</p>}</div>;
 }
 
 export default App;

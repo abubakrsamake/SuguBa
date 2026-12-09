@@ -1,28 +1,35 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { ConflictException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
-import { Role, SubscriptionStatus, UserStatus } from '@prisma/client';
+import { Prisma, Role, SubscriptionStatus, User, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { PrismaService } from '../prisma/prisma.service';
-import { getEffectiveShopPermissions, ROLE_PERMISSIONS } from '../lib/permissions';
+import { getEffectiveShopPermissions, resolvePermissions } from '../lib/permissions';
 import { LoginInput } from '../common/validation/schemas';
+import { ClientRegistrationInput } from '../common/validation/schemas';
+import { GoogleIdentityService } from './google-identity.service';
+import { RequestUser } from '../common/types/request-user.type';
 
 @Injectable()
 export class AuthService {
   constructor(
     private readonly jwtService: JwtService,
     private readonly prisma: PrismaService,
+    private readonly googleIdentity: GoogleIdentityService,
   ) {}
 
   async login(loginInput: LoginInput) {
-    const user = await this.prisma.user.findFirst({
-      where: {
-        AND: [
-          ...(loginInput.id ? [{ id: loginInput.id }] : []),
-          ...(loginInput.username ? [{ username: loginInput.username }] : []),
-          ...(loginInput.phone ? [{ phone: loginInput.phone }] : []),
-        ],
-      },
-    });
+    const user = loginInput.identifier
+      ? await this.findByIdentifier(loginInput.identifier)
+      : await this.prisma.user.findFirst({
+          where: {
+            AND: [
+              ...(loginInput.id ? [{ id: loginInput.id }] : []),
+              ...(loginInput.username ? [{ username: loginInput.username }] : []),
+              ...(loginInput.phone ? [{ phone: loginInput.phone }] : []),
+              ...(loginInput.email ? [{ email: { equals: loginInput.email, mode: 'insensitive' as const } }] : []),
+            ],
+          },
+        });
 
     if (!user || !user.passwordHash) {
       throw new UnauthorizedException('Identifiants invalides.');
@@ -37,13 +44,74 @@ export class AuthService {
       throw new UnauthorizedException('Ce compte n’est pas actif.');
     }
 
-    const permissions = this.getPermissionsForRole(user.role);
+    return this.issueSession(user);
+  }
+
+  private async findByIdentifier(identifier: string) {
+    const users = await this.prisma.user.findMany({
+      where: {
+        OR: [
+          { username: identifier },
+          { email: { equals: identifier, mode: 'insensitive' } },
+        ],
+      },
+      take: 2,
+    });
+    if (users.length !== 1) {
+      throw new UnauthorizedException('Identifiants invalides.');
+    }
+    return users[0];
+  }
+
+  async registerClient(input: ClientRegistrationInput) {
+    const passwordHash = await bcrypt.hash(input.password, 12);
+    try {
+      const user = await this.prisma.user.create({
+        data: { name: input.name, username: input.username, passwordHash, role: Role.CLIENT, status: UserStatus.ACTIVE },
+      });
+      return this.issueSession(user);
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        throw new ConflictException('Ce nom d’utilisateur est déjà utilisé.');
+      }
+      throw error;
+    }
+  }
+
+  async googleLogin(idToken: string) {
+    const identity = await this.googleIdentity.verify(idToken);
+    const user = await this.prisma.user.upsert({
+      where: { googleSubject: identity.subject },
+      create: { googleSubject: identity.subject, name: identity.name, role: Role.CLIENT, status: UserStatus.ACTIVE },
+      update: {},
+    });
+    if (user.status !== UserStatus.ACTIVE) {
+      throw new UnauthorizedException('Ce compte n’est pas actif.');
+    }
+    return this.issueSession(user);
+  }
+
+  private async issueSession(user: Pick<User, 'id' | 'phone' | 'username' | 'name' | 'role' | 'status'>) {
+    const access = await this.prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+      select: {
+        isSuperAdmin: true,
+        accessRole: { select: { permissions: { select: { permissionCode: true } } } },
+        permissionOverrides: { select: { permissionCode: true, allowed: true } },
+      },
+    });
+    const permissions = resolvePermissions(
+      access.accessRole.permissions.map((permission) => permission.permissionCode),
+      access.permissionOverrides,
+      access.isSuperAdmin,
+    );
     const payload = {
       sub: user.id,
       phone: user.phone,
       username: user.username ?? user.name,
       role: user.role,
       status: user.status,
+      isSuperAdmin: access.isSuperAdmin,
       permissions,
     };
 
@@ -61,21 +129,20 @@ export class AuthService {
     };
   }
 
-  private getPermissionsForRole(role: string): string[] {
-    const roleKey = role as Role;
-    return [...(ROLE_PERMISSIONS[roleKey] ?? [])];
-  }
-
-  async getMe(userId: string) {
+  async getMe(requestUser: RequestUser) {
+    const userId = requestUser.id;
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
         id: true,
         phone: true,
+        email: true,
+        username: true,
         name: true,
         photoUrl: true,
         role: true,
         status: true,
+        isSuperAdmin: true,
       },
     });
     if (!user) {
@@ -116,7 +183,7 @@ export class AuthService {
       orderBy: { createdAt: 'asc' },
     });
 
-    const globalPermissions = this.getPermissionsForRole(user.role);
+    const globalPermissions = requestUser.permissions ?? [];
     const accessibleShops = shops
       .map((shop) => {
         const isOwner = shop.userId === userId;

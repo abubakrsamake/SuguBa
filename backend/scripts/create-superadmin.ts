@@ -11,14 +11,20 @@ async function main() {
   const name = args[3] ?? 'Super Admin Suguba';
 
   const passwordHash = await bcrypt.hash(password, 10);
+  const existingUsername = await prisma.user.findUnique({ where: { username } });
+  if (existingUsername?.phone && existingUsername.phone !== phone) {
+    throw new Error('Ce pseudo appartient à un compte avec un autre téléphone.');
+  }
 
   const user = await prisma.user.upsert({
-    where: { phone },
+    where: existingUsername ? { id: existingUsername.id } : { phone },
     update: {
+      phone,
       username,
       passwordHash,
       name,
       role: Role.ADMIN,
+      isSuperAdmin: true,
       status: UserStatus.ACTIVE,
       isMock: false,
     },
@@ -28,6 +34,7 @@ async function main() {
       passwordHash,
       name,
       role: Role.ADMIN,
+      isSuperAdmin: true,
       status: UserStatus.ACTIVE,
       isMock: false,
     },

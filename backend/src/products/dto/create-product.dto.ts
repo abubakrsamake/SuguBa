@@ -1,5 +1,6 @@
 ﻿import { Type } from 'class-transformer';
 import { IsString, IsOptional, IsInt, Min, IsNumber, IsBoolean, MaxLength, IsArray, ArrayNotEmpty, ValidateNested } from 'class-validator';
+import { BulkPricingMode } from '@prisma/client';
 
 export class CreateProductVariantDto {
   @IsOptional() @IsString() @MaxLength(30)
@@ -18,6 +19,12 @@ export class CreateProductVariantDto {
   @Type(() => Number)
   @IsInt() @Min(0)
   stockQty!: number;
+
+  @IsOptional()
+  pricingMode?: BulkPricingMode;
+
+  @IsOptional() @IsArray()
+  priceTiers?: Array<{ minQuantity: number; price: number }>;
 }
 
 export class CreateProductDto {

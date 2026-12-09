@@ -10,7 +10,15 @@ import { MerchantOnboardingModule } from './merchant-onboarding/merchant-onboard
 import { UsersModule } from './users/users.module';
 import { RolesGuard } from './common/guards/roles.guard';
 import { CategoriesModule } from './categories/categories.module';
+import { ShopCategoriesModule } from './shop-categories/shop-categories.module';
 import { UploadsModule } from './uploads/uploads.module';
+import { FavoritesModule } from './favorites/favorites.module';
+import { ConversationsModule } from './conversations/conversations.module';
+import { AnalyticsModule } from './analytics/analytics.module';
+import { PaymentsModule } from './payments/payments.module';
+import { DeliveryModule } from './delivery/delivery.module';
+import { ReportingModule } from './reporting/reporting.module';
+import { WalletsModule } from './wallets/wallets.module';
 
 @Module({
   imports: [
@@ -24,7 +32,15 @@ import { UploadsModule } from './uploads/uploads.module';
     MerchantOnboardingModule,
     UsersModule,
     CategoriesModule,
+    ShopCategoriesModule,
     UploadsModule,
+    FavoritesModule,
+    ConversationsModule,
+    AnalyticsModule,
+    PaymentsModule,
+    DeliveryModule,
+    ReportingModule,
+    WalletsModule,
   ],
   controllers: [],
   providers: [RolesGuard],

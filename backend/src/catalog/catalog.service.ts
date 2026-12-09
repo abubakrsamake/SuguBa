@@ -3,10 +3,48 @@ import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionStatus } from '@prisma/client';
 import { CatalogQueryDto } from './dto/catalog-query.dto';
 import { publicShopWhere } from '../common/shop-availability';
+import { PublicShopQueryInput } from '../common/validation/schemas';
 
 @Injectable()
 export class CatalogService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async publicShops(query: PublicShopQueryInput) {
+    const where = publicShopWhere();
+    const [items, total] = await Promise.all([
+      this.prisma.shop.findMany({
+        where,
+        select: {
+          id: true,
+          name: true,
+          slug: true,
+          description: true,
+          logoUrl: true,
+          neighborhood: true,
+          region: true,
+          isVerified: true,
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+        skip: (query.page - 1) * query.pageSize,
+        take: query.pageSize,
+      }),
+      this.prisma.shop.count({ where }),
+    ]);
+    return { items, total, page: query.page, pageSize: query.pageSize };
+  }
+
+  async publicShop(id: string) {
+    const shop = await this.prisma.shop.findFirst({
+      where: { id, ...publicShopWhere() },
+      select: {
+        id: true, name: true, slug: true, description: true, logoUrl: true,
+        bannerUrl: true, neighborhood: true, region: true, isVerified: true,
+        shopPhone: true, whatsappPhone: true, openingHours: true, returnPolicy: true,
+      },
+    });
+    if (!shop) throw new NotFoundException('Boutique publique introuvable.');
+    return shop;
+  }
 
   async publicProducts(query: CatalogQueryDto) {
     const where: any = {
@@ -16,6 +54,9 @@ export class CatalogService {
 
     if (query.categoryId) {
       where.categoryId = query.categoryId;
+    }
+    if (query.shopId) {
+      where.shopId = query.shopId;
     }
 
     if (query.neighborhood) {

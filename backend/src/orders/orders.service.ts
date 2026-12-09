@@ -1,21 +1,34 @@
 ﻿import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
-import { Prisma, OrderStatus, Role, SubscriptionStatus } from '@prisma/client';
+import { Prisma, OrderStatus, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { RequestUser } from '../common/types/request-user.type';
-import { PERMISSIONS, assertShopPermission, canTransitionOrderStatus } from '../lib/permissions';
+import { PERMISSIONS, assertShopPermission, canTransitionOrderStatus, hasPermission } from '../lib/permissions';
 import { isShopPublic } from '../common/shop-availability';
+import { calculatePriceSegments, validatePriceTiers } from '../common/bulk-pricing';
+import { priceTiersSchema } from '../common/validation/schemas';
 
 @Injectable()
 export class OrdersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async list(user: RequestUser, query: { page?: number; limit?: number; status?: string }) {
+  async list(user: RequestUser, query: { page?: number; limit?: number; status?: string; customerOnly?: boolean; shopId?: string; q?: string }) {
+    if (((query.customerOnly && !query.shopId) || (!query.shopId && (user.role === Role.ADMIN || user.role === Role.DRIVER))) &&
+        !hasPermission(user, PERMISSIONS.orders.view_order)) {
+      throw new ForbiddenException('Permission manquante pour consulter les commandes.');
+    }
     const page = Number(query.page ?? 1);
     const limit = Number(query.limit ?? 20);
     const where: any = {};
 
-    if (user.role !== Role.ADMIN && user.role !== Role.DRIVER) {
+    if (query.shopId) {
+      await assertShopPermission(this.prisma, user, query.shopId, PERMISSIONS.orders.view_order);
+      where.shopId = query.shopId;
+    }
+
+    if (query.customerOnly) {
+      where.customerId = user.id;
+    } else if (!query.shopId && user.role !== Role.ADMIN && user.role !== Role.DRIVER) {
       const shops = await this.prisma.shop.findMany({
         where: {
           OR: [
@@ -35,7 +48,7 @@ export class OrdersService {
         }
       }
       where.OR = [
-        { customerId: user.id },
+        ...(hasPermission(user, PERMISSIONS.orders.view_order) ? [{ customerId: user.id }] : []),
         ...(accessibleShopIds.length ? [{ shopId: { in: accessibleShopIds } }] : []),
       ];
     }
@@ -43,11 +56,20 @@ export class OrdersService {
     if (query.status) {
       where.status = query.status;
     }
+    if (query.q) {
+      where.AND = [{
+        OR: [
+          { id: { contains: query.q, mode: 'insensitive' } },
+          { customer: { name: { contains: query.q, mode: 'insensitive' } } },
+          { items: { some: { product: { name: { contains: query.q, mode: 'insensitive' } } } } },
+        ],
+      }];
+    }
 
     const [items, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
-        include: { items: true, shop: true },
+        include: { items: true, shop: true, customer: { select: { id: true, name: true } } },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
@@ -73,16 +95,40 @@ export class OrdersService {
     });
 
     if (!shop) throw new NotFoundException('Boutique introuvable.');
+    if (dto.paymentMethod !== 'MOBILE_MONEY') {
+      throw new BadRequestException('Le paiement à la livraison est désactivé. Utilisez Mobile Money.');
+    }
     if (!isShopPublic(shop)) {
       throw new ForbiddenException('Cette boutique n’est pas publiquement disponible.');
     }
 
     const requestedQuantities = new Map<string, number>();
+    const expectedPrices = new Map<string, number>();
+    const expectedTotals = new Map<string, Prisma.Decimal>();
+    const itemCounts = new Map<string, number>();
+    const expectedTotalCounts = new Map<string, number>();
     for (const item of dto.items) {
+      itemCounts.set(item.variantId, (itemCounts.get(item.variantId) ?? 0) + 1);
       requestedQuantities.set(
         item.variantId,
         (requestedQuantities.get(item.variantId) ?? 0) + item.quantity,
       );
+      if (item.expectedUnitPrice !== undefined) {
+        const previous = expectedPrices.get(item.variantId);
+        if (previous !== undefined && previous !== item.expectedUnitPrice) {
+          throw new BadRequestException('Les prix attendus pour une même variante doivent être identiques.');
+        }
+        expectedPrices.set(item.variantId, item.expectedUnitPrice);
+      }
+      if (item.expectedTotalPrice !== undefined) {
+        expectedTotals.set(item.variantId, (expectedTotals.get(item.variantId) ?? new Prisma.Decimal(0)).add(item.expectedTotalPrice));
+        expectedTotalCounts.set(item.variantId, (expectedTotalCounts.get(item.variantId) ?? 0) + 1);
+      }
+    }
+    for (const [variantId, count] of expectedTotalCounts) {
+      if (count !== itemCounts.get(variantId)) {
+        throw new BadRequestException('Le prix attendu doit être fourni pour chaque ligne de la variante.');
+      }
     }
 
     const variantIds = [...requestedQuantities.keys()];
@@ -114,17 +160,30 @@ export class OrdersService {
           `La quantité minimale pour ${variant.product.name} est de ${variant.product.minOrderQty}.`,
         );
       }
+      const tiersSnapshot = priceTiersSchema.parse(variant.priceTiers);
+      const tiers = validatePriceTiers(variant.price, tiersSnapshot);
+      const segments = calculatePriceSegments(variant.price, variant.pricingMode, tiers, quantity);
+      const lineTotal = segments.reduce((sum, segment) => sum.add(segment.unitPrice.mul(segment.quantity)), new Prisma.Decimal(0));
+      const expectedPrice = expectedPrices.get(variantId);
+      const expectedTotal = expectedTotals.get(variantId);
+      if ((expectedPrice !== undefined && segments.some((segment) => !segment.unitPrice.equals(expectedPrice))) ||
+          (expectedTotal !== undefined && !lineTotal.equals(expectedTotal))) {
+        throw new ConflictException(`Le prix de ${variant.product.name} a changé. Actualisez votre panier.`);
+      }
       if (variant.stockQty < quantity) {
         throw new ConflictException(`Stock insuffisant pour la variante ${variant.id}.`);
       }
       return {
         variant,
         quantity,
+        tiersSnapshot,
+        segments,
+        lineTotal,
       };
     });
 
-    const total = itemsWithValidation.reduce((sum, { variant, quantity }) => {
-      return sum.add(variant.price.mul(quantity));
+    const total = itemsWithValidation.reduce((sum, { lineTotal }) => {
+      return sum.add(lineTotal);
     }, new Prisma.Decimal(0));
 
     return this.prisma.$transaction(async (tx) => {
@@ -135,30 +194,43 @@ export class OrdersService {
           paymentMethod: dto.paymentMethod,
           paymentReference: dto.paymentReference || null,
           notes: dto.notes || null,
+          subtotalProducts: total,
+          discountAmount: new Prisma.Decimal(0),
+          deliveryFee: new Prisma.Decimal(0),
           totalAmount: total,
           status: OrderStatus.PENDING,
         },
       });
 
-      for (const { variant, quantity } of itemsWithValidation) {
+      for (const { variant, quantity, tiersSnapshot, segments } of itemsWithValidation) {
+        // Stock is reserved when the pending order is created; payment settlement
+        // must not decrement it a second time. Cancellation/expiry releases it.
         const stockUpdate = await tx.productVariant.updateMany({
-          where: { id: variant.id, stockQty: { gte: quantity } },
+          where: {
+            id: variant.id,
+            stockQty: { gte: quantity },
+            price: variant.price,
+            pricingMode: variant.pricingMode,
+            priceTiers: { equals: tiersSnapshot },
+          },
           data: { stockQty: { decrement: quantity } },
         });
         if (stockUpdate.count !== 1) {
-          throw new ConflictException(`Stock insuffisant pour la variante ${variant.id}.`);
+          throw new ConflictException(`Le stock ou le prix de ${variant.product.name} a changé. Actualisez votre panier.`);
         }
 
-        await tx.orderItem.create({
-          data: {
-            orderId: order.id,
-            productId: variant.productId,
-            variantId: variant.id,
-            quantity,
-            unitPrice: variant.price,
-            totalPrice: variant.price.mul(quantity),
-          },
-        });
+        for (const segment of segments) {
+          await tx.orderItem.create({
+            data: {
+              orderId: order.id,
+              productId: variant.productId,
+              variantId: variant.id,
+              quantity: segment.quantity,
+              unitPrice: segment.unitPrice,
+              totalPrice: segment.unitPrice.mul(segment.quantity),
+            },
+          });
+        }
       }
 
       return { ...order, totalAmount: Number(order.totalAmount) };
@@ -168,15 +240,52 @@ export class OrdersService {
   async findOne(user: RequestUser, orderId: string) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      include: { items: true },
+      include: {
+        items: { include: { product: { select: { name: true } }, variant: { select: { size: true, color: true, sku: true } } } },
+        customer: { select: { name: true } },
+      },
     });
 
     if (!order) throw new NotFoundException('Commande introuvable.');
-    if (order.customerId !== user.id && user.role !== Role.DRIVER) {
+    if (!((order.customerId === user.id || user.role === Role.DRIVER) &&
+      hasPermission(user, PERMISSIONS.orders.view_order))) {
       await assertShopPermission(this.prisma, user, order.shopId, PERMISSIONS.orders.view_order);
     }
 
     return order;
+  }
+
+  async exportCsv(user: RequestUser, shopId?: string) {
+    if (shopId) {
+      await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.orders.view_order);
+    } else if (user.role !== Role.ADMIN || !hasPermission(user, PERMISSIONS.orders.view_order)) {
+      throw new ForbiddenException('Une boutique autorisée est requise pour exporter.');
+    }
+    const prisma = this.prisma;
+    const where: Prisma.OrderWhereInput = shopId ? { shopId } : {};
+    const escape = (value: string | number) => {
+      let text = String(value);
+      if (/^[\s]*[=+\-@]/.test(text)) text = `'${text}`;
+      return `"${text.replace(/"/g, '""')}"`;
+    };
+    async function* rows() {
+      yield '\uFEFFIdentifiant,Date UTC,Boutique,Client,Statut,Paiement,Total FCFA\r\n';
+      let cursor: string | undefined;
+      while (true) {
+        const orders = await prisma.order.findMany({
+          where,
+          select: { id: true, createdAt: true, status: true, paymentMethod: true, totalAmount: true, shop: { select: { name: true } }, customer: { select: { name: true } } },
+          orderBy: { id: 'asc' }, take: 200,
+          ...(cursor ? { cursor: { id: cursor }, skip: 1 } : {}),
+        });
+        for (const order of orders) {
+          yield [order.id, order.createdAt.toISOString(), order.shop.name, order.customer.name, order.status, order.paymentMethod, order.totalAmount.toString()].map(escape).join(',') + '\r\n';
+        }
+        if (orders.length < 200) break;
+        cursor = orders[orders.length - 1].id;
+      }
+    }
+    return rows();
   }
 
   async getOrderForTransition(orderId: string) {
@@ -193,16 +302,23 @@ export class OrdersService {
   }
 
   async updateStatus(user: RequestUser, orderId: string, status: OrderStatus) {
+    if (status === OrderStatus.DELIVERED) {
+      throw new BadRequestException('La livraison doit être confirmée via DeliveryService et son contrôle OTP/autorisation.');
+    }
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
       include: { items: true },
     });
 
     if (!order) throw new NotFoundException('Commande introuvable.');
+    if (!order.paidAt && status !== OrderStatus.CANCELLED) {
+      throw new BadRequestException('La commande doit être payée avant sa confirmation ou sa livraison.');
+    }
     let allowed: boolean;
-    if (order.customerId === user.id) {
+    if (order.customerId === user.id && status === OrderStatus.CANCELLED && hasPermission(user, PERMISSIONS.orders.cancel_order)) {
       allowed = canTransitionOrderStatus({ ...user, role: Role.CLIENT }, order.status, status);
-    } else if (user.role === Role.DRIVER) {
+    } else if (user.role === Role.DRIVER && order.customerId !== user.id) {
+      if (!hasPermission(user, PERMISSIONS.orders.change_order_status)) throw new ForbiddenException('Permission manquante pour modifier le statut.');
       allowed = canTransitionOrderStatus(user, order.status, status);
     } else {
       const permission = status === OrderStatus.CANCELLED
@@ -216,6 +332,16 @@ export class OrdersService {
     }
 
     if (status === OrderStatus.CANCELLED) {
+      if (order.paidAt) {
+        throw new BadRequestException('Cette commande est déjà payée. Utilisez le processus de remboursement.');
+      }
+      const paymentInProgress = await this.prisma.paymentTransaction.findFirst({
+        where: { orderId, status: { in: ['PENDING', 'PROCESSING'] } },
+        select: { id: true },
+      });
+      if (paymentInProgress) {
+        throw new ConflictException('Un paiement Mobile Money est en cours. Attendez sa confirmation ou son annulation fournisseur.');
+      }
       return this.prisma.$transaction(async (tx) => {
         const transition = await tx.order.updateMany({
           where: {

@@ -5,6 +5,8 @@ import { RequestUser } from '../common/types/request-user.type';
 import { AuthService } from './auth.service';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { loginSchema, LoginInput } from '../common/validation/schemas';
+import { clientRegistrationSchema, ClientRegistrationInput, googleLoginSchema } from '../common/validation/schemas';
+import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
 @Controller('auth')
 export class AuthController {
@@ -12,13 +14,30 @@ export class AuthController {
 
   @Post('login')
   @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   async login(@Body(new ZodValidationPipe(loginSchema)) body: LoginInput) {
     return this.authService.login(body);
+  }
+
+  @Post('register')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  register(@Body(new ZodValidationPipe(clientRegistrationSchema)) body: ClientRegistrationInput) {
+    return this.authService.registerClient(body);
+  }
+
+  @Post('google')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  google(@Body(new ZodValidationPipe(googleLoginSchema)) body: { idToken: string }) {
+    return this.authService.googleLogin(body.idToken);
   }
 
   @Get('me')
   @UseGuards(JwtAuthGuard)
   me(@CurrentUser() user: RequestUser) {
-    return this.authService.getMe(user.id);
+    return this.authService.getMe(user);
   }
 }

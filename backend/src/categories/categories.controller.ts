@@ -12,7 +12,7 @@ import {
 } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { ROLES_KEY, RolesGuard } from '../common/guards/roles.guard';
+import { RequireRoles } from '../common/guards/roles.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import {
   createCategorySchema,
@@ -23,6 +23,7 @@ import {
 import { CategoriesService } from './categories.service';
 
 @Controller('categories')
+@UseGuards(JwtAuthGuard)
 export class CategoriesController {
   constructor(private readonly categoriesService: CategoriesService) {}
 
@@ -32,8 +33,7 @@ export class CategoriesController {
   }
 
   @Post()
-  @SetMetadata(ROLES_KEY, [Role.ADMIN])
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles(Role.ADMIN)
   create(
     @Body(new ZodValidationPipe(createCategorySchema)) dto: CreateCategoryInput,
   ) {
@@ -41,8 +41,7 @@ export class CategoriesController {
   }
 
   @Patch(':id')
-  @SetMetadata(ROLES_KEY, [Role.ADMIN])
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles(Role.ADMIN)
   update(
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(updateCategorySchema)) dto: UpdateCategoryInput,
@@ -51,9 +50,9 @@ export class CategoriesController {
   }
 
   @Delete(':id')
-  @SetMetadata(ROLES_KEY, [Role.ADMIN])
-  @UseGuards(JwtAuthGuard, RolesGuard)
+  @RequireRoles(Role.ADMIN)
   remove(@Param('id', ParseUUIDPipe) id: string) {
     return this.categoriesService.remove(id);
   }
 }
+

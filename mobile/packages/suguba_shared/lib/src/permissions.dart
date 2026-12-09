@@ -14,6 +14,8 @@ abstract final class SugubaPermissions {
   static const addOrder = 'orders.add_order';
   static const changeOrderStatus = 'orders.change_order_status';
   static const cancelOrder = 'orders.cancel_order';
+  static const viewMessage = 'messages.view_message';
+  static const replyMessage = 'messages.reply_message';
 
   static const all = <String>[
     viewShop,
@@ -29,6 +31,8 @@ abstract final class SugubaPermissions {
     addOrder,
     changeOrderStatus,
     cancelOrder,
+    viewMessage,
+    replyMessage,
   ];
 }
 

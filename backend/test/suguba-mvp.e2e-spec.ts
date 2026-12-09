@@ -64,13 +64,14 @@ describe('SuguBa MVP smoke', () => {
       .toContain(PERMISSIONS.orders.add_order);
   });
 
-  it('does not let an empty explicit permission list hide role permissions', () => {
+  it('honors an explicit permission revocation while retaining the legacy role fallback', () => {
     const { PERMISSIONS, hasPermission } = require('../src/lib/permissions');
 
     expect(hasPermission(
       { role: Role.MERCHANT, permissions: [] },
       PERMISSIONS.products.add_product,
-    )).toBe(true);
+    )).toBe(false);
+    expect(hasPermission({ role: Role.MERCHANT }, PERMISSIONS.products.add_product)).toBe(true);
   });
 
   it('authorizes active shop members without granting inactive ones access', async () => {

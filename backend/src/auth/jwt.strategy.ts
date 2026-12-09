@@ -5,6 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { UserStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { getJwtSecret } from './jwt.config';
+import { resolvePermissions } from '../lib/permissions';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -19,7 +20,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
   async validate(payload: { sub: string }) {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
-      select: { id: true, phone: true, role: true, status: true },
+      select: {
+        id: true, phone: true, role: true, status: true, isSuperAdmin: true,
+        accessRole: { select: { permissions: { select: { permissionCode: true } } } },
+        permissionOverrides: { select: { permissionCode: true, allowed: true } },
+      },
     });
 
     if (!user || user.status !== UserStatus.ACTIVE) {
@@ -31,6 +36,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       phone: user.phone,
       role: user.role,
       status: user.status,
+      isSuperAdmin: user.isSuperAdmin,
+      permissions: resolvePermissions(
+        user.accessRole.permissions.map((permission) => permission.permissionCode),
+        user.permissionOverrides,
+        user.isSuperAdmin,
+      ),
     };
   }
 }

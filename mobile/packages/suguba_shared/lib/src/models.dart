@@ -134,6 +134,9 @@ class Shop {
     this.whatsappPhone,
     this.description,
     this.logoUrl,
+    this.region = '',
+    this.openingHours,
+    this.returnPolicy,
     this.isVerified = false,
     this.isPublished = false,
   });
@@ -144,6 +147,9 @@ class Shop {
     slug: json['slug'] as String? ?? '',
     description: json['description'] as String?,
     logoUrl: json['logoUrl'] as String?,
+    region: json['region'] as String? ?? '',
+    openingHours: json['openingHours'] as String?,
+    returnPolicy: json['returnPolicy'] as String?,
     neighborhood: json['neighborhood'] as String? ?? '',
     shopPhone: (json['shopPhone'] ?? json['user']?['phone']) as String? ?? '',
     whatsappPhone: json['whatsappPhone'] as String?,
@@ -156,6 +162,9 @@ class Shop {
   final String slug;
   final String? description;
   final String? logoUrl;
+  final String region;
+  final String? openingHours;
+  final String? returnPolicy;
   final String neighborhood;
   final String shopPhone;
   final String? whatsappPhone;
@@ -204,6 +213,8 @@ class ProductVariant {
     this.size,
     this.color,
     this.sku,
+    this.pricingMode = 'FLAT',
+    this.priceTiers = const [],
   });
 
   factory ProductVariant.fromJson(Map<String, dynamic> json) => ProductVariant(
@@ -214,6 +225,12 @@ class ProductVariant {
     sku: json['sku'] as String?,
     price: asDouble(json['price']),
     stockQty: asInt(json['stockQty']),
+    pricingMode: json['pricingMode'] as String? ?? 'FLAT',
+    priceTiers: (json['priceTiers'] as List? ?? const [])
+        .map(
+          (item) => PriceTier.fromJson(Map<String, dynamic>.from(item as Map)),
+        )
+        .toList(),
   );
 
   final String id;
@@ -223,6 +240,43 @@ class ProductVariant {
   final String? sku;
   final double price;
   final int stockQty;
+  final String pricingMode;
+  final List<PriceTier> priceTiers;
+
+  double totalFor(int quantity) {
+    final tiers = [...priceTiers]
+      ..sort((a, b) => a.minQuantity.compareTo(b.minQuantity));
+    var unitCents = (price * 100).round();
+    if (pricingMode == 'FLAT') {
+      for (final tier in tiers) {
+        if (tier.minQuantity <= quantity) {
+          unitCents = (tier.price * 100).round();
+        }
+      }
+      return unitCents * quantity / 100;
+    }
+    var totalCents = 0;
+    var start = 1;
+    for (final tier in tiers) {
+      if (tier.minQuantity > quantity) break;
+      totalCents += (tier.minQuantity - start) * unitCents;
+      start = tier.minQuantity;
+      unitCents = (tier.price * 100).round();
+    }
+    return (totalCents + (quantity - start + 1) * unitCents) / 100;
+  }
+}
+
+class PriceTier {
+  const PriceTier({required this.minQuantity, required this.price});
+
+  factory PriceTier.fromJson(Map<String, dynamic> json) => PriceTier(
+    minQuantity: asInt(json['minQuantity']),
+    price: asDouble(json['price']),
+  );
+
+  final int minQuantity;
+  final double price;
 }
 
 class Product {

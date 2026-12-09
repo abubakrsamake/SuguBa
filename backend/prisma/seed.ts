@@ -23,15 +23,21 @@ async function main() {
   const passwordHash = await bcrypt.hash(seedPassword, 10);
 
   // Users
+  const existingAdmin = await prisma.user.findUnique({ where: { username: 'admin' } });
   const admin = await prisma.user.upsert({
-    where: { phone: adminPhone },
-    update: { passwordHash, username: 'admin' },
+    where: existingAdmin ? { id: existingAdmin.id } : { phone: adminPhone },
+    update: {
+      passwordHash,
+      username: 'admin',
+      ...(existingAdmin?.isMock && !existingAdmin.phone ? { phone: adminPhone } : {}),
+    },
     create: {
       phone: adminPhone,
       username: 'admin',
       passwordHash,
       name: 'Admin Suguba',
       role: Role.ADMIN,
+      isSuperAdmin: true,
       status: UserStatus.ACTIVE,
       isMock: true,
     },

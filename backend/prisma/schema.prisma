@@ -7,59 +7,112 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model User {
-  id              String       @id @default(uuid())
-  phone           String       @unique
-  username        String?      @unique
-  passwordHash    String?
-  name            String
-  photoUrl        String?
-  role            Role
-  status          UserStatus
-  acceptedTermsAt DateTime?
-  isMock          Boolean      @default(false)
-  createdAt       DateTime     @default(now())
-  updatedAt       DateTime     @updatedAt
-  customerOrders  Order[]      @relation("CustomerOrders")
-  processedOrders Order[]      @relation("ProcessedOrders")
-  shopMemberships ShopMember[]
-  shops           Shop[]
+  id                  String             @id @default(uuid())
+  phone               String?            @unique
+  name                String
+  photoUrl            String?
+  role                Role
+  status              UserStatus
+  acceptedTermsAt     DateTime?
+  isMock              Boolean            @default(false)
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+  passwordHash        String?
+  username            String?            @unique
+  googleSubject       String?            @unique
+  email               String?            @unique
+  isSuperAdmin        Boolean            @default(false)
+  favorites           Favorite[]
+  customerOrders      Order[]            @relation("CustomerOrders")
+  processedOrders     Order[]            @relation("ProcessedOrders")
+  conversations       ShopConversation[]
+  shopMemberships     ShopMember[]
+  messages            ShopMessage[]
+  shops               Shop[]
+  permissionOverrides UserPermission[]
+  accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])
   @@map("users")
 }
 
+model AccessRole {
+  code        Role             @id
+  permissions RolePermission[]
+  users       User[]
+
+  @@map("roles")
+}
+
+model AccessPermission {
+  code  String           @id
+  roles RolePermission[]
+  users UserPermission[]
+
+  @@map("permissions")
+}
+
+model RolePermission {
+  roleCode       Role
+  permissionCode String
+  permission     AccessPermission @relation(fields: [permissionCode], references: [code], onDelete: Cascade)
+  role           AccessRole       @relation(fields: [roleCode], references: [code], onDelete: Cascade)
+
+  @@id([roleCode, permissionCode])
+  @@map("role_permissions")
+}
+
+model UserPermission {
+  userId         String
+  permissionCode String
+  allowed        Boolean
+  permission     AccessPermission @relation(fields: [permissionCode], references: [code], onDelete: Cascade)
+  user           User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, permissionCode])
+  @@map("user_permissions")
+}
+
 model Shop {
-  id              String                @id @default(uuid())
-  userId          String
-  name            String
-  slug            String                @unique
-  description     String?
-  logoUrl         String?
-  isPublished     Boolean               @default(false)
-  createdAt       DateTime              @default(now())
-  updatedAt       DateTime              @updatedAt
-  addressLandmark String?
-  bannerUrl       String?
-  commune         String?
-  email           String?
-  isVerified      Boolean               @default(false)
-  latitude        Float?
-  longitude       Float?
-  neighborhood    String
-  openingHours    String?
-  payoutPhone     String?
-  payoutProvider  String?
-  region          String
-  returnPolicy    String?
-  sellerType      SellerType            @default(RETAIL_SHOP)
-  shopPhone       String
-  whatsappPhone   String?
-  subscription    MerchantSubscription?
-  orders          Order[]
-  products        Product[]
-  members         ShopMember[]
-  user            User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  id                String                @id @default(uuid())
+  userId            String
+  name              String
+  slug              String                @unique
+  description       String?
+  logoUrl           String?
+  isPublished       Boolean               @default(false)
+  createdAt         DateTime              @default(now())
+  updatedAt         DateTime              @updatedAt
+  addressLandmark   String?
+  bannerUrl         String?
+  commune           String?
+  email             String?
+  isVerified        Boolean               @default(false)
+  latitude          Float?
+  longitude         Float?
+  neighborhood      String
+  openingHours      String?
+  payoutPhone       String?
+  payoutProvider    String?
+  region            String
+  returnPolicy      String?
+  sellerType        SellerType            @default(RETAIL_SHOP)
+  shopPhone         String
+  whatsappPhone     String?
+  lowStockThreshold Int                   @default(5)
+  subscription      MerchantSubscription?
+  wallet            MerchantWallet?
+  commissions       OrderCommission[]
+  ledgerEntries     LedgerEntry[]
+  payouts           MerchantPayout[]
+  orders            Order[]
+  products          Product[]
+  shop_categories   ShopCategory[]
+  conversations     ShopConversation[]
+  members           ShopMember[]
+  user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
   @@index([userId])
   @@index([region, neighborhood, isPublished])
@@ -114,26 +167,49 @@ model Category {
   @@map("categories")
 }
 
+model ShopCategory {
+  id        String         @id @default(cuid())
+  shopId    String         @map("shop_id")
+  name      String
+  slug      String
+  parentId  String?        @map("parent_id")
+  parent    ShopCategory?  @relation("ShopCategoryTree", fields: [parentId], references: [id], onDelete: SetNull)
+  children  ShopCategory[] @relation("ShopCategoryTree")
+  products  Product[]
+  shop      Shop           @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdAt DateTime       @default(now()) @map("created_at")
+  updatedAt DateTime       @updatedAt @map("updated_at")
+
+  @@unique([shopId, slug])
+  @@index([shopId])
+  @@index([parentId])
+  @@map("shop_categories")
+}
+
 model Product {
-  id          String           @id @default(uuid())
-  shopId      String
-  categoryId  String?
-  name        String
-  slug        String
-  description String?
-  minOrderQty Int              @default(1)
-  isPublished Boolean          @default(false)
-  createdAt   DateTime         @default(now())
-  updatedAt   DateTime         @updatedAt
-  orderItems  OrderItem[]
-  images      ProductImage[]
-  variants    ProductVariant[]
-  category    Category?        @relation(fields: [categoryId], references: [id])
-  shop        Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  id             String           @id @default(uuid())
+  shopId         String
+  categoryId     String?
+  name           String
+  slug           String
+  description    String?
+  minOrderQty    Int              @default(1)
+  isPublished    Boolean          @default(false)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  shopCategoryId String?          @map("shop_category_id")
+  orderItems     OrderItem[]
+  images         ProductImage[]
+  variants       ProductVariant[]
+  category       Category?        @relation(fields: [categoryId], references: [id])
+  shopCategory   ShopCategory?    @relation(fields: [shopCategoryId], references: [id], onDelete: SetNull)
+  shop           Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  favorites      Favorite[]
 
   @@unique([shopId, slug])
   @@index([shopId, isPublished])
   @@index([categoryId, isPublished])
+  @@index([shopCategoryId])
   @@map("products")
 }
 
@@ -150,41 +226,59 @@ model ProductImage {
 }
 
 model ProductVariant {
-  id         String      @id @default(uuid())
-  productId  String
-  size       String?
-  color      String?
-  sku        String?     @unique
-  price      Decimal     @db.Decimal(10, 2)
-  stockQty   Int         @default(0)
-  createdAt  DateTime    @default(now())
-  updatedAt  DateTime    @updatedAt
-  orderItems OrderItem[]
-  product    Product     @relation(fields: [productId], references: [id], onDelete: Cascade)
+  id          String          @id @default(uuid())
+  productId   String
+  size        String?
+  color       String?
+  sku         String?         @unique
+  price       Decimal         @db.Decimal(10, 2)
+  stockQty    Int             @default(0)
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+  pricingMode BulkPricingMode @default(FLAT)
+  priceTiers  Json            @default("[]")
+  orderItems  OrderItem[]
+  product     Product         @relation(fields: [productId], references: [id], onDelete: Cascade)
 
   @@index([productId])
   @@map("product_variants")
 }
 
 model Order {
-  id               String        @id @default(uuid())
-  customerId       String
-  shopId           String
-  status           OrderStatus   @default(PENDING)
-  paymentMethod    PaymentMethod
-  paymentReference String?
-  totalAmount      Decimal       @db.Decimal(10, 2)
-  notes            String?
-  createdAt        DateTime      @default(now())
-  updatedAt        DateTime      @updatedAt
-  processedById    String?
-  items            OrderItem[]
-  customer         User          @relation("CustomerOrders", fields: [customerId], references: [id])
-  processedBy      User?         @relation("ProcessedOrders", fields: [processedById], references: [id])
-  shop             Shop          @relation(fields: [shopId], references: [id])
+  id                         String                      @id @default(uuid())
+  customerId                 String
+  shopId                     String
+  status                     OrderStatus                 @default(PENDING)
+  paymentMethod              PaymentMethod
+  paymentReference           String?
+  totalAmount                Decimal                     @db.Decimal(14, 2)
+  subtotalProducts           Decimal                     @default(0) @db.Decimal(14, 2)
+  discountAmount             Decimal                     @default(0) @db.Decimal(14, 2)
+  deliveryFee                Decimal                     @default(0) @db.Decimal(14, 2)
+  paidAt                     DateTime?
+  deliveredAt                DateTime?
+  refundedAt                 DateTime?
+  deliveryOtpHash            String?
+  deliveryOtpExpiresAt       DateTime?
+  deliveryOtpVerifiedAt      DateTime?
+  deliveryConfirmationMethod DeliveryConfirmationMethod?
+  notes                      String?
+  createdAt                  DateTime                    @default(now())
+  updatedAt                  DateTime                    @updatedAt
+  processedById              String?
+  items                      OrderItem[]
+  payments                   PaymentTransaction[]
+  commission                 OrderCommission?
+  refunds                    PaymentRefund[]
+  ledgerEntries              LedgerEntry[]
+  customer                   User                        @relation("CustomerOrders", fields: [customerId], references: [id])
+  processedBy                User?                       @relation("ProcessedOrders", fields: [processedById], references: [id])
+  shop                       Shop                        @relation(fields: [shopId], references: [id])
 
   @@index([customerId, status])
   @@index([shopId, status])
+  @@index([createdAt])
+  @@index([shopId, createdAt])
   @@map("orders")
 }
 
@@ -206,11 +300,57 @@ model OrderItem {
   @@map("order_items")
 }
 
+model Favorite {
+  userId    String
+  productId String
+  createdAt DateTime @default(now())
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, productId])
+  @@index([userId, createdAt])
+  @@map("favorites")
+}
+
+model ShopConversation {
+  id            String        @id @default(uuid())
+  customerId    String
+  shopId        String
+  createdAt     DateTime      @default(now())
+  lastMessageAt DateTime      @default(now())
+  customer      User          @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  shop          Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  messages      ShopMessage[]
+
+  @@unique([customerId, shopId])
+  @@index([shopId, lastMessageAt])
+  @@index([customerId, lastMessageAt])
+  @@map("shop_conversations")
+}
+
+model ShopMessage {
+  id             String           @id @default(uuid())
+  conversationId String
+  senderId       String
+  body           String
+  createdAt      DateTime         @default(now())
+  conversation   ShopConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  sender         User             @relation(fields: [senderId], references: [id], onDelete: Cascade)
+
+  @@index([conversationId, createdAt])
+  @@map("shop_messages")
+}
+
 enum Role {
   CLIENT
   DRIVER
   ADMIN
   MERCHANT
+}
+
+enum BulkPricingMode {
+  FLAT
+  PROGRESSIVE
 }
 
 enum ShopMemberRole {
@@ -251,9 +391,280 @@ enum OrderStatus {
   DELIVERING
   DELIVERED
   CANCELLED
+  PARTIALLY_REFUNDED
+  REFUNDED
 }
 
 enum PaymentMethod {
   CASH_ON_DELIVERY
   MOBILE_MONEY
+}
+
+// -----------------------------------------------------------------------------
+// SuguBa marketplace finance: append-only accounting and Mobile Money settlement
+// All money is XOF/FCFA. Values are persisted as Decimal(14,2), but business
+// calculations must use integer FCFA (no JavaScript floating point).
+// -----------------------------------------------------------------------------
+
+enum PaymentProvider {
+  ORANGE_MONEY
+  WAVE
+  MOOV_MONEY
+}
+
+enum PaymentTransactionStatus {
+  PENDING
+  PROCESSING
+  PAID
+  FAILED
+  CANCELLED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum CommissionStatus {
+  HELD
+  EARNED
+  CANCELLED
+  ADJUSTED
+}
+
+enum PaymentRefundStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+}
+
+enum LedgerEntryType {
+  PAYMENT_SETTLEMENT
+  ESCROW_RELEASE
+  REFUND
+  REFUND_ADJUSTMENT
+  MERCHANT_PAYOUT
+  PAYOUT_REVERSAL
+}
+
+enum LedgerAccount {
+  MOBILE_MONEY_CLEARING
+  MERCHANT_PENDING
+  MERCHANT_AVAILABLE
+  PLATFORM_PENDING
+  PLATFORM_EARNED
+  PAYMENT_FEES
+  CUSTOMER_REFUND
+  PAYOUT_CLEARING
+}
+
+enum LedgerDirection {
+  DEBIT
+  CREDIT
+}
+
+enum DeliveryConfirmationMethod {
+  CUSTOMER_OTP
+  AUTOMATIC_TIMEOUT
+  ADMIN
+}
+
+enum WebhookEventStatus {
+  RECEIVED
+  PROCESSED
+  FAILED
+}
+
+enum MerchantPayoutMode {
+  MANUAL
+  AUTOMATIC
+}
+
+enum MerchantPayoutStatus {
+  REQUESTED
+  PROCESSING
+  SUCCEEDED
+  FAILED
+  CANCELLED
+}
+
+model MerchantWallet {
+  id               String   @id @default(uuid())
+  shopId           String   @unique
+  currency         String   @default("XOF")
+  pendingBalance   Decimal  @default(0) @db.Decimal(14, 2)
+  availableBalance Decimal  @default(0) @db.Decimal(14, 2)
+  debtBalance      Decimal  @default(0) @db.Decimal(14, 2)
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  shop          Shop             @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  ledgerEntries LedgerEntry[]
+  payouts       MerchantPayout[]
+
+  @@map("merchant_wallets")
+}
+
+model PaymentTransaction {
+  id                    String                   @id @default(uuid())
+  orderId               String
+  provider              PaymentProvider
+  status                PaymentTransactionStatus @default(PENDING)
+  amount                Decimal                  @db.Decimal(14, 2)
+  mobileMoneyFee        Decimal                  @default(0) @db.Decimal(14, 2)
+  currency              String                   @default("XOF")
+  phone                 String?
+  checkoutUrl           String?
+  providerReference     String?
+  externalTransactionId String?
+  idempotencyKey        String                   @unique
+  paidAt                DateTime?
+  createdAt             DateTime                 @default(now())
+  updatedAt             DateTime                 @updatedAt
+
+  order         Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  refunds       PaymentRefund[]
+  webhookEvents PaymentWebhookEvent[]
+  ledgerEntries LedgerEntry[]
+
+  @@unique([provider, externalTransactionId])
+  @@index([orderId, status])
+  @@index([provider, createdAt])
+  @@map("payment_transactions")
+}
+
+model OrderCommission {
+  id                      String           @id @default(uuid())
+  orderId                 String           @unique
+  shopId                  String
+  currency                String           @default("XOF")
+  commissionRateBps       Int              @default(1500)
+  subtotalProducts        Decimal          @db.Decimal(14, 2)
+  discountAmount          Decimal          @db.Decimal(14, 2)
+  commissionBase          Decimal          @db.Decimal(14, 2)
+  deliveryFee             Decimal          @default(0) @db.Decimal(14, 2)
+  grossPlatformCommission Decimal          @db.Decimal(14, 2)
+  grossMerchantProducts   Decimal          @db.Decimal(14, 2)
+  mobileMoneyFee          Decimal          @default(0) @db.Decimal(14, 2)
+  platformFeeShare        Decimal          @default(0) @db.Decimal(14, 2)
+  merchantFeeShare        Decimal          @default(0) @db.Decimal(14, 2)
+  netPlatformAmount       Decimal          @db.Decimal(14, 2)
+  netMerchantAmount       Decimal          @db.Decimal(14, 2)
+  refundedProductAmount   Decimal          @default(0) @db.Decimal(14, 2)
+  refundedDeliveryAmount  Decimal          @default(0) @db.Decimal(14, 2)
+  status                  CommissionStatus @default(HELD)
+  heldAt                  DateTime?
+  earnedAt                DateTime?
+  cancelledAt             DateTime?
+  createdAt               DateTime         @default(now())
+  updatedAt               DateTime         @updatedAt
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  shop  Shop  @relation(fields: [shopId], references: [id], onDelete: Restrict)
+
+  @@index([shopId, status])
+  @@index([createdAt])
+  @@map("order_commissions")
+}
+
+model LedgerEntry {
+  id                   String          @id @default(uuid())
+  journalId            String          @default(uuid())
+  walletId             String?
+  shopId               String?
+  orderId              String?
+  paymentTransactionId String?
+  paymentRefundId      String?
+  merchantPayoutId     String?
+  type                 LedgerEntryType
+  account              LedgerAccount
+  direction            LedgerDirection
+  amount               Decimal         @db.Decimal(14, 2)
+  currency             String          @default("XOF")
+  idempotencyKey       String          @unique
+  referenceEntryId     String?
+  metadata             Json?
+  createdAt            DateTime        @default(now())
+
+  wallet             MerchantWallet?     @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  shop               Shop?               @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  order              Order?              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+  paymentRefund      PaymentRefund?      @relation(fields: [paymentRefundId], references: [id], onDelete: Restrict)
+  merchantPayout     MerchantPayout?     @relation(fields: [merchantPayoutId], references: [id], onDelete: Restrict)
+
+  @@index([journalId])
+  @@index([walletId, createdAt])
+  @@index([shopId, createdAt])
+  @@index([orderId])
+  @@index([account, createdAt])
+  @@map("ledger_entries")
+}
+
+model PaymentRefund {
+  id                   String              @id @default(uuid())
+  orderId              String
+  paymentTransactionId String
+  amount               Decimal             @db.Decimal(14, 2)
+  productAmount        Decimal             @default(0) @db.Decimal(14, 2)
+  deliveryAmount       Decimal             @default(0) @db.Decimal(14, 2)
+  currency             String              @default("XOF")
+  status               PaymentRefundStatus @default(PENDING)
+  externalRefundId     String?
+  idempotencyKey       String              @unique
+  reason               String?
+  processedAt          DateTime?
+  createdAt            DateTime            @default(now())
+  updatedAt            DateTime            @updatedAt
+
+  order              Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  paymentTransaction PaymentTransaction @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+  ledgerEntries      LedgerEntry[]
+
+  @@unique([paymentTransactionId, externalRefundId])
+  @@index([orderId, status])
+  @@map("payment_refunds")
+}
+
+model PaymentWebhookEvent {
+  id                   String             @id @default(uuid())
+  provider             PaymentProvider
+  deduplicationKey     String
+  paymentTransactionId String?
+  status               WebhookEventStatus @default(RECEIVED)
+  payloadHash          String
+  receivedAt           DateTime           @default(now())
+  processedAt          DateTime?
+
+  paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, deduplicationKey])
+  @@index([status, receivedAt])
+  @@map("payment_webhook_events")
+}
+
+model MerchantPayout {
+  id                String               @id @default(uuid())
+  walletId          String
+  shopId            String
+  mode              MerchantPayoutMode
+  provider          PaymentProvider?
+  amount            Decimal              @db.Decimal(14, 2)
+  currency          String               @default("XOF")
+  destinationPhone  String
+  status            MerchantPayoutStatus @default(REQUESTED)
+  idempotencyKey    String               @unique
+  providerReference String?
+  externalPayoutId  String?
+  requestedById     String?
+  processedAt       DateTime?
+  failureReason     String?
+  createdAt         DateTime             @default(now())
+  updatedAt         DateTime             @updatedAt
+
+  wallet        MerchantWallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
+  shop          Shop           @relation(fields: [shopId], references: [id], onDelete: Restrict)
+  ledgerEntries LedgerEntry[]
+
+  @@unique([provider, externalPayoutId])
+  @@index([shopId, status, createdAt])
+  @@map("merchant_payouts")
 }

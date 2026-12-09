@@ -3,6 +3,9 @@
   IsEmail,
   IsEnum,
   IsNumber,
+  IsInt,
+  Min,
+  Max,
   IsOptional,
   IsString,
   Matches,
@@ -12,6 +15,11 @@
 import { SellerType } from '@prisma/client';
 
 export class UpdateShopDto {
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(1000000)
+  lowStockThreshold?: number;
   @IsOptional()
   @IsString()
   @MinLength(2)

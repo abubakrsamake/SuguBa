@@ -72,9 +72,18 @@ class AuthController extends StateNotifier<AsyncValue<AuthMeResponse?>> {
       parser: (data) =>
           AuthMeResponse.fromJson(Map<String, dynamic>.from(data as Map)),
     );
+    final current = _ref.read(activeShopIdProvider);
     _ref.read(activeShopIdProvider.notifier).state =
-        me.activeShopId ?? me.accessibleShops.firstOrNull?.shopId;
+        current != null &&
+            me.accessibleShops.any((shop) => shop.shopId == current)
+        ? current
+        : me.activeShopId ?? me.accessibleShops.firstOrNull?.shopId;
     return me;
+  }
+
+  Future<void> refreshProfile() async {
+    final me = await loadMe();
+    state = AsyncData(me);
   }
 
   Future<void> logout() async {
@@ -99,23 +108,30 @@ final activeShopProvider = Provider<AccessibleShop?>((ref) {
   return null;
 });
 
-final merchantProductsProvider = FutureProvider.autoDispose<List<Product>>((
-  ref,
-) async {
-  final shopId = ref.watch(activeShopIdProvider);
-  final items = await ref
-      .watch(apiClientProvider)
-      .request<List<Product>>(
-        path: '/products/merchant',
-        parser: (data) => ((data as Map<String, dynamic>)['items'] as List)
-            .map(
-              (item) =>
-                  Product.fromJson(Map<String, dynamic>.from(item as Map)),
-            )
-            .toList(),
-      );
-  return items.where((product) => product.shopId == shopId).toList();
-});
+final merchantProductsProvider = FutureProvider.autoDispose
+    .family<({List<Product> items, int total}), int>((ref, page) {
+      final shopId = ref.watch(activeShopIdProvider);
+      if (shopId == null) return Future.value((items: <Product>[], total: 0));
+      return ref
+          .watch(apiClientProvider)
+          .request(
+            path: '/products/merchant',
+            queryParameters: {'shopId': shopId, 'page': page, 'limit': 20},
+            parser: (data) {
+              final result = Map<String, dynamic>.from(data as Map);
+              return (
+                items: (result['items'] as List)
+                    .map(
+                      (item) => Product.fromJson(
+                        Map<String, dynamic>.from(item as Map),
+                      ),
+                    )
+                    .toList(),
+                total: (result['total'] as num).toInt(),
+              );
+            },
+          );
+    });
 
 final merchantOrdersProvider = FutureProvider.autoDispose<List<Order>>((
   ref,

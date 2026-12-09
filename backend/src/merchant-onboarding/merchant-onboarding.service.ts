@@ -51,25 +51,10 @@ export class MerchantOnboardingService {
       },
     });
 
-    const trialEndsAt = new Date();
-    trialEndsAt.setDate(trialEndsAt.getDate() + 30);
-
-    const subscription = await this.prisma.merchantSubscription.create({
-      data: {
-        shopId: shop.id,
-        plan: 'STANDARD',
-        status: SubscriptionStatus.TRIAL,
-        startedAt: new Date(),
-        endsAt: trialEndsAt,
-        maxProducts: 50,
-        maxAgents: 1,
-      },
-    });
-
     return {
       shop,
-      subscription,
-      message: 'Boutique créée avec un essai gratuit de 30 jours.',
+      subscription: null, // legacy response field; no subscription is created
+      message: 'Boutique créée. Aucun abonnement mensuel obligatoire.',
     };
   }
 

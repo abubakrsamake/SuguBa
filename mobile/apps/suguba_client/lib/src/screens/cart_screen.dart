@@ -4,6 +4,7 @@ import 'package:suguba_shared/suguba_shared.dart';
 
 import '../cart_controller.dart';
 import '../providers.dart';
+import '../session.dart';
 
 class CartScreen extends ConsumerStatefulWidget {
   const CartScreen({super.key});
@@ -33,7 +34,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
                     child: ListTile(
                       title: Text(line.product.name),
                       subtitle: Text(
-                        '${line.variant.size ?? ''} ${line.variant.color ?? ''} • ${formatFcfa(line.variant.price)}',
+                        '${line.variant.size ?? ''} ${line.variant.color ?? ''} • ${formatFcfa(line.total)}',
                       ),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
@@ -126,10 +127,7 @@ class _CartScreenState extends ConsumerState<CartScreen> {
 
   Future<void> _checkout(List<CartLine> cart) async {
     final client = ref.read(apiClientProvider);
-    if (await client.readToken() == null) {
-      final loggedIn = await _showLoginDialog(client);
-      if (!loggedIn || !mounted) return;
-    }
+    if (!await requireClientSession(context, ref) || !mounted) return;
     setState(() => _submitting = true);
     try {
       final grouped = <String, List<CartLine>>{};
@@ -145,7 +143,11 @@ class _CartScreenState extends ConsumerState<CartScreen> {
             'paymentMethod': _paymentMethod,
             'items': [
               for (final line in entry.value)
-                {'variantId': line.variant.id, 'quantity': line.quantity},
+                {
+                  'variantId': line.variant.id,
+                  'quantity': line.quantity,
+                  'expectedTotalPrice': line.total,
+                },
             ],
           },
           parser: (_) {},
@@ -174,73 +176,5 @@ class _CartScreenState extends ConsumerState<CartScreen> {
     } finally {
       if (mounted) setState(() => _submitting = false);
     }
-  }
-
-  Future<bool> _showLoginDialog(ApiClient client) async {
-    final id = TextEditingController();
-    final phone = TextEditingController();
-    final password = TextEditingController();
-    final result = await showDialog<bool>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Connexion acheteur'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: id,
-              decoration: const InputDecoration(
-                labelText: 'Identifiant utilisateur',
-              ),
-            ),
-            TextField(
-              controller: phone,
-              decoration: const InputDecoration(labelText: 'Téléphone'),
-            ),
-            TextField(
-              controller: password,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Mot de passe'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                final token = await client.request<String>(
-                  method: 'POST',
-                  path: '/auth/login',
-                  data: {
-                    if (id.text.trim().isNotEmpty) 'id': id.text.trim(),
-                    if (phone.text.trim().isNotEmpty)
-                      'phone': phone.text.trim(),
-                    'password': password.text,
-                  },
-                  parser: (data) =>
-                      (data as Map<String, dynamic>)['access_token'] as String,
-                );
-                await client.saveToken(token);
-                if (context.mounted) Navigator.pop(context, true);
-              } on ApiException catch (error) {
-                if (context.mounted) {
-                  ScaffoldMessenger.of(context)
-                      .showSnackBar(SnackBar(content: Text(error.message)));
-                }
-              }
-            },
-            child: const Text('Se connecter'),
-          ),
-        ],
-      ),
-    );
-    id.dispose();
-    phone.dispose();
-    password.dispose();
-    return result ?? false;
   }
 }

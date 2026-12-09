@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -12,7 +13,13 @@ import {
   UpdateUserInput,
   UserListQueryInput,
 } from '../common/validation/schemas';
-import { ROLE_PERMISSIONS } from '../lib/permissions';
+import { resolvePermissions } from '../lib/permissions';
+import { RequestUser } from '../common/types/request-user.type';
+
+const unavailablePermissions = new Set([
+  'subscriptions.view_subscription',
+  'subscriptions.manage_subscription',
+]);
 
 @Injectable()
 export class UsersService {
@@ -26,6 +33,7 @@ export class UsersService {
         { name: { contains: query.q, mode: 'insensitive' } },
         { phone: { contains: query.q, mode: 'insensitive' } },
         { username: { contains: query.q, mode: 'insensitive' } },
+        { email: { contains: query.q, mode: 'insensitive' } },
       ];
     }
     if (query.role) where.role = query.role;
@@ -37,7 +45,11 @@ export class UsersService {
         select: {
           id: true,
           phone: true,
+          email: true,
           username: true,
+          isSuperAdmin: true,
+          accessRole: { select: { permissions: { select: { permissionCode: true } } } },
+          permissionOverrides: { select: { permissionCode: true, allowed: true } },
           name: true,
           photoUrl: true,
           role: true,
@@ -55,9 +67,9 @@ export class UsersService {
     ]);
 
     return {
-      items: items.map((user) => ({
+      items: items.map(({ accessRole, permissionOverrides, ...user }) => ({
         ...user,
-        permissions: [...(ROLE_PERMISSIONS[user.role] ?? [])],
+        permissions: resolvePermissions(accessRole.permissions.map((item) => item.permissionCode), permissionOverrides, user.isSuperAdmin),
       })),
       total,
       page: query.page,
@@ -71,7 +83,11 @@ export class UsersService {
       select: {
         id: true,
         phone: true,
+        email: true,
         username: true,
+        isSuperAdmin: true,
+        accessRole: { select: { permissions: { select: { permissionCode: true } } } },
+        permissionOverrides: { select: { permissionCode: true, allowed: true } },
         name: true,
         photoUrl: true,
         role: true,
@@ -95,77 +111,112 @@ export class UsersService {
     });
     if (!user) throw new NotFoundException('Utilisateur introuvable.');
 
-    return { ...user, permissions: [...(ROLE_PERMISSIONS[user.role] ?? [])] };
+    const { accessRole, permissionOverrides, ...details } = user;
+    return {
+      ...details,
+      permissions: resolvePermissions(accessRole.permissions.map((item) => item.permissionCode), permissionOverrides, user.isSuperAdmin),
+    };
   }
 
-  async create(dto: CreateUserInput) {
-    await this.assertUniqueIdentity(dto.phone, dto.username);
+  async create(dto: CreateUserInput, actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Seul le superadmin peut attribuer un rôle global.');
+    await this.assertUniqueIdentity(dto.phone, dto.username, dto.email);
     const passwordHash = await bcrypt.hash(dto.password, 12);
 
-    return this.prisma.user.create({
-      data: {
-        phone: dto.phone,
-        username: dto.username || null,
-        passwordHash,
-        name: dto.name,
-        role: dto.role,
-        status: dto.status as UserStatus,
-        photoUrl: dto.photoUrl || null,
-        isMock: false,
-      },
-      select: {
-        id: true,
-        phone: true,
-        username: true,
-        name: true,
-        role: true,
-        status: true,
-        createdAt: true,
-      },
-    });
+    try {
+      return await this.prisma.user.create({
+        data: {
+          phone: dto.phone,
+          username: dto.username || null,
+          email: dto.email || null,
+          passwordHash,
+          name: dto.name,
+          role: dto.role,
+          status: dto.status as UserStatus,
+          photoUrl: dto.photoUrl || null,
+          isMock: false,
+        },
+        select: {
+          id: true,
+          phone: true,
+          email: true,
+          username: true,
+          name: true,
+          role: true,
+          status: true,
+          createdAt: true,
+        },
+      });
+    } catch (error) {
+      this.throwIdentityConflict(error);
+    }
   }
 
-  async update(id: string, dto: UpdateUserInput) {
+  async update(id: string, dto: UpdateUserInput, actor: RequestUser) {
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException('Utilisateur introuvable.');
 
-    if (dto.phone || dto.username !== undefined) {
-      await this.assertUniqueIdentity(dto.phone, dto.username, id);
+    if (user.isSuperAdmin && (
+      (dto.role !== undefined && dto.role !== Role.ADMIN) ||
+      (dto.status !== undefined && dto.status !== UserStatus.ACTIVE)
+    )) {
+      throw new ForbiddenException('Le compte superadmin doit rester administrateur actif.');
+    }
+    if (!actor.isSuperAdmin && (
+      user.isSuperAdmin ||
+      (dto.role !== undefined && dto.role !== user.role) ||
+      (user.role === Role.ADMIN && user.id !== actor.id) ||
+      (dto.password !== undefined && user.id !== actor.id)
+    )) {
+      throw new ForbiddenException('Seul le superadmin peut modifier ces accès.');
     }
 
-    return this.prisma.user.update({
-      where: { id },
-      data: {
-        phone: dto.phone,
-        username:
-          dto.username === undefined ? undefined : dto.username || null,
-        name: dto.name,
-        role: dto.role,
-        status: dto.status as UserStatus | undefined,
-        photoUrl:
-          dto.photoUrl === undefined ? undefined : dto.photoUrl || null,
-        passwordHash: dto.password
-          ? await bcrypt.hash(dto.password, 12)
-          : undefined,
-      },
-      select: {
-        id: true,
-        phone: true,
-        username: true,
-        name: true,
-        role: true,
-        status: true,
-        updatedAt: true,
-      },
-    });
+    if (dto.phone || dto.username !== undefined || dto.email !== undefined) {
+      await this.assertUniqueIdentity(dto.phone, dto.username, dto.email, id);
+    }
+
+    try {
+      return await this.prisma.user.update({
+        where: { id },
+        data: {
+          phone: dto.phone,
+          username:
+            dto.username === undefined ? undefined : dto.username || null,
+          email: dto.email === undefined ? undefined : dto.email || null,
+          name: dto.name,
+          role: dto.role,
+          status: dto.status as UserStatus | undefined,
+          photoUrl:
+            dto.photoUrl === undefined ? undefined : dto.photoUrl || null,
+          passwordHash: dto.password
+            ? await bcrypt.hash(dto.password, 12)
+            : undefined,
+        },
+        select: {
+          id: true,
+          phone: true,
+          email: true,
+          username: true,
+          name: true,
+          role: true,
+          status: true,
+          updatedAt: true,
+        },
+      });
+    } catch (error) {
+      this.throwIdentityConflict(error);
+    }
   }
 
-  async deactivate(id: string, currentUserId: string) {
-    if (id === currentUserId) {
+  async deactivate(id: string, actor: RequestUser) {
+    if (id === actor.id) {
       throw new BadRequestException('Vous ne pouvez pas désactiver votre propre compte.');
     }
     const user = await this.prisma.user.findUnique({ where: { id } });
     if (!user) throw new NotFoundException('Utilisateur introuvable.');
+    if (user.isSuperAdmin || (!actor.isSuperAdmin && user.role === Role.ADMIN)) {
+      throw new ForbiddenException('Seul le superadmin peut désactiver ce compte.');
+    }
 
     return this.prisma.user.update({
       where: { id },
@@ -174,27 +225,82 @@ export class UsersService {
     });
   }
 
+  async permissionCatalog(actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    const permissions = await this.prisma.accessPermission.findMany({ select: { code: true }, orderBy: { code: 'asc' } });
+    return permissions.map((permission) => ({
+      ...permission,
+      editable: !unavailablePermissions.has(permission.code),
+    }));
+  }
+
+  async setPermissions(id: string, permissions: string[], actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    const selected = new Set(permissions);
+    if (selected.size !== permissions.length) throw new BadRequestException('Permissions en double.');
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT "id" FROM "users" WHERE "id" = ${id} FOR UPDATE`;
+      const user = await tx.user.findUnique({
+        where: { id },
+        select: {
+          isSuperAdmin: true,
+          accessRole: { select: { permissions: { select: { permissionCode: true } } } },
+          permissionOverrides: { select: { permissionCode: true, allowed: true } },
+        },
+      });
+      if (!user) throw new NotFoundException('Utilisateur introuvable.');
+      if (user.isSuperAdmin) throw new ForbiddenException('Les permissions du superadmin ne peuvent pas être modifiées.');
+      const catalog = await tx.accessPermission.findMany({ select: { code: true } });
+      if (permissions.some((code) => !catalog.some((entry) => entry.code === code))) {
+        throw new BadRequestException('Permission inconnue.');
+      }
+      const base = new Set(user.accessRole.permissions.map((item) => item.permissionCode));
+      const current = new Set(resolvePermissions([...base], user.permissionOverrides, false));
+      if ([...unavailablePermissions].some((code) => selected.has(code) !== current.has(code))) {
+        throw new BadRequestException('La gestion des permissions d’abonnement n’est pas encore disponible.');
+      }
+      const overrides = catalog
+        .filter((entry) => selected.has(entry.code) !== base.has(entry.code))
+        .map((entry) => ({ userId: id, permissionCode: entry.code, allowed: selected.has(entry.code) }));
+      await tx.userPermission.deleteMany({ where: { userId: id } });
+      if (overrides.length) await tx.userPermission.createMany({ data: overrides });
+      return { permissions: [...selected] };
+    });
+  }
+
   private async assertUniqueIdentity(
     phone?: string,
     username?: string | null,
+    email?: string | null,
     exceptId?: string,
   ) {
-    if (!phone && !username) return;
+    if (!phone && !username && !email) return;
     const existing = await this.prisma.user.findFirst({
       where: {
         OR: [
           ...(phone ? [{ phone }] : []),
           ...(username ? [{ username }] : []),
+          ...(email ? [{ email: { equals: email, mode: 'insensitive' as const } }] : []),
         ],
         ...(exceptId ? { id: { not: exceptId } } : {}),
       },
-      select: { phone: true, username: true },
+      select: { phone: true, username: true, email: true },
     });
-    if (existing?.phone === phone) {
+    if (phone && existing?.phone === phone) {
       throw new ConflictException('Ce téléphone est déjà utilisé.');
     }
     if (username && existing?.username === username) {
       throw new ConflictException('Ce pseudo est déjà utilisé.');
     }
+    if (email && existing?.email?.toLowerCase() === email.toLowerCase()) {
+      throw new ConflictException('Cette adresse e-mail est déjà utilisée.');
+    }
+  }
+
+  private throwIdentityConflict(error: unknown): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw new ConflictException('Ce téléphone, pseudo ou e-mail est déjà utilisé.');
+    }
+    throw error;
   }
 }

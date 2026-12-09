@@ -26,6 +26,9 @@ export async function apiRequest<T>(
   const text = await response.text();
   const data = text ? JSON.parse(text) : null;
   if (!response.ok) {
+    if (isLogin && Array.isArray(data?.errors) && data.errors.every((item: unknown) => typeof item === 'string')) {
+      throw new Error(data.errors.map((item: string) => item.replace(/^(identifier|password|body): /, '')).join(' '));
+    }
     const message = Array.isArray(data?.message)
       ? data.message.join(', ')
       : data?.message ?? data?.error ?? 'La requête a échoué.';

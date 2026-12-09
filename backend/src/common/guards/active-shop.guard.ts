@@ -11,7 +11,6 @@ import { Reflector } from "@nestjs/core";
 import { Role, SubscriptionStatus } from "@prisma/client";
 import { PrismaService } from "../../prisma/prisma.service";
 import {
-  ALL_PERMISSIONS,
   getUserPermissions,
   normalizePermissions,
   Permission,
@@ -31,7 +30,7 @@ export class ActiveShopGuard implements CanActivate {
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
     const request = context.switchToHttp().getRequest();
-    const user = request.user as { id?: string; role?: Role } | undefined;
+    const user = request.user as { id?: string; role?: Role; permissions?: string[] } | undefined;
 
     if (!user?.id || !user?.role) {
       throw new UnauthorizedException("Utilisateur non authentifié.");
@@ -103,10 +102,10 @@ export class ActiveShopGuard implements CanActivate {
 
     if (user.role === Role.ADMIN) {
       accessRole = "ADMIN";
-      effectivePermissions = [...ALL_PERMISSIONS];
+      effectivePermissions = Array.from(getUserPermissions(user)) as Permission[];
     } else if (shop.userId === user.id) {
       accessRole = "OWNER";
-      effectivePermissions = Array.from(ROLE_PERMISSIONS_SAFE(user.role));
+      effectivePermissions = Array.from(getUserPermissions(user)) as Permission[];
     } else {
       const member = ((shop.members ?? []) as Array<{
         role: string;
@@ -162,8 +161,4 @@ export class ActiveShopGuard implements CanActivate {
 
     return true;
   }
-}
-
-function ROLE_PERMISSIONS_SAFE(role: Role): Set<Permission> {
-  return new Set(getUserPermissions({ role }) as Permission[]);
 }

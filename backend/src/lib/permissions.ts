@@ -31,6 +31,10 @@ export const PERMISSIONS = {
     view_user: 'users.view_user',
     manage_user_status: 'users.manage_user_status',
   },
+  messages: {
+    view_message: 'messages.view_message',
+    reply_message: 'messages.reply_message',
+  },
 } as const;
 
 export const ALL_PERMISSIONS = [
@@ -50,6 +54,8 @@ export const ALL_PERMISSIONS = [
   PERMISSIONS.orders.cancel_order,
   PERMISSIONS.users.view_user,
   PERMISSIONS.users.manage_user_status,
+  PERMISSIONS.messages.view_message,
+  PERMISSIONS.messages.reply_message,
 ] as const;
 
 export type Permission = (typeof ALL_PERMISSIONS)[number];
@@ -65,6 +71,8 @@ export const SHOP_MEMBER_PERMISSIONS: Record<ShopMemberRole, readonly Permission
     PERMISSIONS.orders.change_order_status,
     PERMISSIONS.orders.cancel_order,
     PERMISSIONS.subscriptions.view_subscription,
+    PERMISSIONS.messages.view_message,
+    PERMISSIONS.messages.reply_message,
   ],
   [ShopMemberRole.SALES_AGENT]: [
     PERMISSIONS.shops.view_shop,
@@ -72,6 +80,8 @@ export const SHOP_MEMBER_PERMISSIONS: Record<ShopMemberRole, readonly Permission
     PERMISSIONS.orders.view_order,
     PERMISSIONS.orders.change_order_status,
     PERMISSIONS.orders.cancel_order,
+    PERMISSIONS.messages.view_message,
+    PERMISSIONS.messages.reply_message,
   ],
   [ShopMemberRole.CATALOG_AGENT]: [
     PERMISSIONS.shops.view_shop,
@@ -99,6 +109,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     PERMISSIONS.orders.change_order_status,
     PERMISSIONS.orders.cancel_order,
     PERMISSIONS.users.view_user,
+    PERMISSIONS.messages.view_message,
+    PERMISSIONS.messages.reply_message,
   ],
   [Role.CLIENT]: [
     PERMISSIONS.shops.view_shop,
@@ -106,6 +118,8 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     PERMISSIONS.orders.view_order,
     PERMISSIONS.orders.add_order,
     PERMISSIONS.orders.cancel_order,
+    PERMISSIONS.messages.view_message,
+    PERMISSIONS.messages.reply_message,
   ],
   [Role.DRIVER]: [
     PERMISSIONS.orders.view_order,
@@ -117,7 +131,22 @@ export type RequestUserLike = {
   id: string;
   role: Role | string;
   permissions?: string[] | string | null;
+  isSuperAdmin?: boolean;
 };
+
+export function resolvePermissions(
+  base: readonly string[],
+  overrides: ReadonlyArray<{ permissionCode: string; allowed: boolean }>,
+  isSuperAdmin: boolean,
+): string[] {
+  if (isSuperAdmin) return [...ALL_PERMISSIONS];
+  const permissions = new Set(base);
+  for (const override of overrides) {
+    if (override.allowed) permissions.add(override.permissionCode);
+    else permissions.delete(override.permissionCode);
+  }
+  return [...permissions];
+}
 
 export function normalizePermissions(value?: string[] | string | null): string[] {
   if (!value) {
@@ -188,7 +217,7 @@ export async function assertShopPermission(
     throw new ForbiddenException(`Permission requise: ${requiredPermission}`);
   }
 
-  if (user.role === Role.ADMIN) {
+  if (user.role === Role.ADMIN && hasPermission(user, requiredPermission)) {
     return;
   }
 
@@ -208,7 +237,7 @@ export async function assertShopPermission(
     throw new NotFoundException('Boutique introuvable.');
   }
 
-  if (shop.userId === user.id) {
+  if (shop.userId === user.id && hasPermission(user, requiredPermission)) {
     return;
   }
 
@@ -223,10 +252,9 @@ export function getUserPermissions(user?: Partial<RequestUserLike> | null): stri
     return [];
   }
 
+  if (user.permissions != null) return normalizePermissions(user.permissions);
   const role = user.role as Role;
-  const basePermissions = [...(ROLE_PERMISSIONS[role] ?? [])];
-  const explicit = normalizePermissions(user.permissions);
-  return [...new Set([...basePermissions, ...explicit])];
+  return [...(ROLE_PERMISSIONS[role] ?? [])];
 }
 
 export function hasPermission(user?: Partial<RequestUserLike> | null, permission?: Permission | string): boolean {
@@ -283,12 +311,12 @@ export function hasObjectPermission(
     return false;
   }
 
-  if (user.role === Role.ADMIN) {
-    return true;
-  }
-
   if (!hasPermission(user, permission)) {
     return false;
+  }
+
+  if (user.role === Role.ADMIN) {
+    return true;
   }
 
   return Boolean(ownerId) && user.id === ownerId;

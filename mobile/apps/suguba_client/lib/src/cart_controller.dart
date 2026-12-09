@@ -12,7 +12,7 @@ class CartLine {
   final ProductVariant variant;
   final int quantity;
 
-  double get total => variant.price * quantity;
+  double get total => variant.totalFor(quantity);
 
   CartLine withQuantity(int value) =>
       CartLine(product: product, variant: variant, quantity: value);

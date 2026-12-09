@@ -18,3 +18,4 @@ backend/uploads/
 **/*.keystore
 npm-debug.log*
 .DS_Store
+prompt.txt

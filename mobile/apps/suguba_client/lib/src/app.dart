@@ -6,11 +6,23 @@ import 'screens/cart_screen.dart';
 import 'screens/catalog_screen.dart';
 import 'screens/orders_screen.dart';
 import 'screens/product_screen.dart';
+import 'screens/shop_screen.dart';
+import 'screens/shop_list_screen.dart';
+import 'screens/account_screen.dart';
+import 'screens/favorites_screen.dart';
+import 'screens/messages_screen.dart';
 
 final routerProvider = Provider<GoRouter>(
   (ref) => GoRouter(
     initialLocation: '/',
     routes: [
+      GoRoute(path: '/account', builder: (_, __) => const AccountScreen()),
+      GoRoute(path: '/favorites', builder: (_, __) => const FavoritesScreen()),
+      GoRoute(
+        path: '/messages',
+        builder: (_, state) =>
+            MessagesScreen(shopId: state.uri.queryParameters['shopId']),
+      ),
       StatefulShellRoute.indexedStack(
         builder: (_, __, child) => Scaffold(
           body: child,
@@ -27,6 +39,21 @@ final routerProvider = Provider<GoRouter>(
                     path: 'products/:id',
                     builder: (_, state) =>
                         ProductScreen(productId: state.pathParameters['id']!),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: '/shops',
+                builder: (_, __) => const ShopListScreen(),
+                routes: [
+                  GoRoute(
+                    path: ':id',
+                    builder: (_, state) =>
+                        ShopScreen(shopId: state.pathParameters['id']!),
                   ),
                 ],
               ),
@@ -74,17 +101,28 @@ class _ClientNavigation extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final location = GoRouterState.of(context).uri.path;
-    final selected = location.startsWith('/cart')
+    final selected = location.startsWith('/shops')
         ? 1
-        : location.startsWith('/orders')
+        : location.startsWith('/cart')
         ? 2
+        : location.startsWith('/orders')
+        ? 3
         : 0;
     return NavigationBar(
       selectedIndex: selected,
-      onDestinationSelected: (index) =>
-          context.go(['/', '/cart', '/orders'][index]),
+      onDestinationSelected: (index) {
+        if (index == 4) {
+          context.push('/account');
+        } else {
+          context.go(['/', '/shops', '/cart', '/orders'][index]);
+        }
+      },
       destinations: const [
         NavigationDestination(icon: Icon(Icons.storefront), label: 'Catalogue'),
+        NavigationDestination(
+          icon: Icon(Icons.store_outlined),
+          label: 'Boutiques',
+        ),
         NavigationDestination(
           icon: Icon(Icons.shopping_bag_outlined),
           label: 'Panier',
@@ -92,6 +130,10 @@ class _ClientNavigation extends StatelessWidget {
         NavigationDestination(
           icon: Icon(Icons.receipt_long),
           label: 'Commandes',
+        ),
+        NavigationDestination(
+          icon: Icon(Icons.person_outline),
+          label: 'Compte',
         ),
       ],
     );

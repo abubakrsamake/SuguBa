@@ -8,6 +8,9 @@ export class CatalogQueryDto {
   categoryId?: string;
 
   @IsOptional() @IsString()
+  shopId?: string;
+
+  @IsOptional() @IsString()
   neighborhood?: string;
 
   @IsOptional() @IsInt() @Min(1)

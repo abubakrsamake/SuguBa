@@ -5,14 +5,14 @@
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
-import { Prisma, Role, SellerType, SubscriptionStatus, UserStatus } from '@prisma/client';
+import { Prisma, Role, SellerType, UserStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { CreateShopDto } from './dto/create-shop.dto';
 import { UpdateShopDto } from './dto/update-shop.dto';
 import { RequestUser } from '../common/types/request-user.type';
-import { PERMISSIONS, assertShopPermission } from '../lib/permissions';
+import { PERMISSIONS, assertShopPermission, hasPermission } from '../lib/permissions';
 import { CreateShopMemberDto, UpdateShopMemberDto } from './dto/shop-member.dto';
-import { isShopPublic, isSubscriptionActive, publicShopWhere } from '../common/shop-availability';
+import { isShopPublic, publicShopWhere } from '../common/shop-availability';
 
 @Injectable()
 export class ShopsService {
@@ -29,12 +29,15 @@ export class ShopsService {
       isVerified?: boolean;
       onlyPublished?: boolean;
     },
-    user?: { id?: string; role?: string },
+    user?: RequestUser,
   ) {
     const page = Number(query.page ?? 1);
     const limit = Number(query.limit ?? 20);
     const search = query.q?.trim();
     const isAdmin = user?.role === Role.ADMIN;
+    if (isAdmin && query.onlyPublished === false && !hasPermission(user, PERMISSIONS.shops.view_shop)) {
+      throw new ForbiddenException('Permission manquante pour consulter les boutiques.');
+    }
 
     const where: Prisma.ShopWhereInput = publicShopWhere();
 
@@ -130,6 +133,39 @@ export class ShopsService {
     return shop;
   }
 
+  async stockAlerts(user: RequestUser, shopId: string, page: number, limit: number) {
+    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.products.view_product);
+    const shop = await this.prisma.shop.findUnique({ where: { id: shopId }, select: { lowStockThreshold: true } });
+    if (!shop) throw new NotFoundException('Boutique introuvable.');
+    const where: Prisma.ProductVariantWhereInput = {
+      product: { shopId },
+      stockQty: { lte: shop.lowStockThreshold },
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.productVariant.findMany({
+        where,
+        select: { id: true, productId: true, size: true, color: true, sku: true, stockQty: true, product: { select: { name: true } } },
+        orderBy: [{ stockQty: 'asc' }, { id: 'asc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.productVariant.count({ where }),
+    ]);
+    return { threshold: shop.lowStockThreshold, items, total, page, limit };
+  }
+
+  async managementProfile(user: RequestUser, shopId: string) {
+    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.change_shop);
+    return this.prisma.shop.findUniqueOrThrow({
+      where: { id: shopId },
+      select: {
+        id: true, name: true, description: true, region: true, neighborhood: true,
+        shopPhone: true, whatsappPhone: true, openingHours: true, returnPolicy: true,
+        lowStockThreshold: true,
+      },
+    });
+  }
+
   async create(userId: string, dto: CreateShopDto) {
     const owner = await this.prisma.user.findUnique({
       where: { id: userId },
@@ -176,17 +212,6 @@ export class ShopsService {
           payoutPhone: dto.payoutPhone ?? null,
         },
       });
-      const endsAt = new Date();
-      endsAt.setDate(endsAt.getDate() + 30);
-      await tx.merchantSubscription.create({
-        data: {
-          shopId: shop.id,
-          status: SubscriptionStatus.TRIAL,
-          endsAt,
-          maxProducts: 50,
-          maxAgents: 1,
-        },
-      });
       return tx.shop.findUniqueOrThrow({
         where: { id: shop.id },
         include: { subscription: true },
@@ -203,7 +228,7 @@ export class ShopsService {
     const isAdmin = currentUser.role === Role.ADMIN;
     await assertShopPermission(this.prisma, currentUser, shopId, PERMISSIONS.shops.change_shop);
 
-    if (dto.isVerified !== undefined && !isAdmin) {
+    if (dto.isVerified !== undefined && (!isAdmin || !hasPermission(currentUser, PERMISSIONS.shops.verify_shop))) {
       throw new ForbiddenException('Seul un administrateur peut valider une boutique.');
     }
 
@@ -236,6 +261,7 @@ export class ShopsService {
       returnPolicy: dto.returnPolicy,
       payoutProvider: dto.payoutProvider,
       payoutPhone: dto.payoutPhone,
+      lowStockThreshold: dto.lowStockThreshold,
     };
 
     return this.prisma.shop.update({
@@ -282,14 +308,6 @@ export class ShopsService {
     await this.assertOwnerOrAdmin(currentUser, shopId);
 
     return this.prisma.$transaction(async (tx) => {
-      await tx.$queryRaw<Array<{ id: string }>>`
-        SELECT "id" FROM "merchant_subscriptions" WHERE "shopId" = ${shopId} FOR UPDATE
-      `;
-
-      const subscription = this.assertActiveSubscription(
-        await tx.merchantSubscription.findUnique({ where: { shopId } }),
-      );
-
       let memberUser = dto.userId
         ? await tx.user.findUnique({ where: { id: dto.userId } })
         : await tx.user.findUnique({ where: { phone: dto.phone! } });
@@ -324,16 +342,6 @@ export class ShopsService {
       const existingMember = await tx.shopMember.findUnique({
         where: { shopId_userId: { shopId, userId: memberUser.id } },
       });
-
-      if (!existingMember || !existingMember.isActive) {
-        const activeCount = await tx.shopMember.count({ where: { shopId, isActive: true } });
-        if (activeCount >= subscription.maxAgents) {
-          throw new ForbiddenException({
-            code: 'AGENT_LIMIT_REACHED',
-            message: `La limite de ${subscription.maxAgents} agent(s) est atteinte.`,
-          });
-        }
-      }
 
       return tx.shopMember.upsert({
         where: { shopId_userId: { shopId, userId: memberUser.id } },
@@ -372,22 +380,6 @@ export class ShopsService {
         throw new NotFoundException('Agent introuvable dans cette boutique.');
       }
 
-      if (dto.isActive === true && !member.isActive) {
-        await tx.$queryRaw<Array<{ id: string }>>`
-          SELECT "id" FROM "merchant_subscriptions" WHERE "shopId" = ${shopId} FOR UPDATE
-        `;
-        const subscription = this.assertActiveSubscription(
-          await tx.merchantSubscription.findUnique({ where: { shopId } }),
-        );
-        const activeCount = await tx.shopMember.count({ where: { shopId, isActive: true } });
-        if (activeCount >= subscription.maxAgents) {
-          throw new ForbiddenException({
-            code: 'AGENT_LIMIT_REACHED',
-            message: `La limite de ${subscription.maxAgents} agent(s) est atteinte.`,
-          });
-        }
-      }
-
       return tx.shopMember.update({
         where: { id: member.id },
         data: dto,
@@ -419,28 +411,9 @@ export class ShopsService {
     if (!shop) {
       throw new NotFoundException('Boutique introuvable.');
     }
-    if (currentUser.role !== Role.ADMIN && shop.userId !== currentUser.id) {
-      throw new ForbiddenException('Seul le propriétaire ou un administrateur peut gérer les agents.');
+    if (!currentUser.isSuperAdmin && shop.userId !== currentUser.id) {
+      throw new ForbiddenException('Seul le propriétaire ou le superadmin peut gérer les agents.');
     }
-  }
-
-  private assertActiveSubscription<T extends { status: SubscriptionStatus; endsAt: Date | null }>(
-    subscription: T | null,
-  ): T {
-    if (!subscription) {
-      throw new ForbiddenException('SUBSCRIPTION_INACTIVE');
-    }
-    if (
-      (subscription.status !== SubscriptionStatus.TRIAL && subscription.status !== SubscriptionStatus.ACTIVE) ||
-      (subscription.endsAt && subscription.endsAt <= new Date())
-    ) {
-      throw new ForbiddenException('SUBSCRIPTION_INACTIVE');
-    }
-    return subscription;
-  }
-
-  private isActiveSubscription(subscription: { status: SubscriptionStatus; endsAt: Date | null } | null): boolean {
-    return isSubscriptionActive(subscription);
   }
 
   private generateSlug(name: string): string {

@@ -5,14 +5,15 @@ import {
   ConflictException,
   BadRequestException,
 } from '@nestjs/common';
-import { Prisma, Role, SubscriptionStatus } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestUser } from '../common/types/request-user.type';
 import { CreateProductDto } from './dto/create-product.dto';
 import { UpdateProductDto } from './dto/update-product.dto';
 import { CreateProductVariantDto } from './dto/create-product-variant.dto';
 import { PERMISSIONS, assertShopPermission } from '../lib/permissions';
-import { isShopPublic, isSubscriptionActive, publicShopWhere } from '../common/shop-availability';
+import { isShopPublic, publicShopWhere } from '../common/shop-availability';
+import { validatePriceTiers } from '../common/bulk-pricing';
 
 @Injectable()
 export class ProductsService {
@@ -49,6 +50,7 @@ export class ProductsService {
           variants: true,
           images: { orderBy: { position: 'asc' } },
           shop: { include: { subscription: true } },
+          shopCategory: { select: { id: true, name: true } },
         },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
@@ -60,7 +62,7 @@ export class ProductsService {
     return { items, total, page, limit };
   }
 
-  async listMerchantProducts(user: RequestUser, query: { q?: string; categoryId?: string; page?: number; limit?: number; onlyPublished?: boolean }) {
+  async listMerchantProducts(user: RequestUser, query: { q?: string; categoryId?: string; page?: number; limit?: number; onlyPublished?: boolean; shopId?: string }) {
     const shops = await this.prisma.shop.findMany({
       where: user.role === Role.ADMIN
         ? {}
@@ -85,11 +87,14 @@ export class ProductsService {
     if (!allowedShopIds.length) {
       throw new ForbiddenException('Vous ne pouvez consulter les produits d’aucune boutique.');
     }
+    if (query.shopId && !allowedShopIds.includes(query.shopId)) {
+      throw new ForbiddenException('Vous ne pouvez consulter les produits de cette boutique.');
+    }
 
     const page = Number(query.page ?? 1);
     const limit = Number(query.limit ?? 20);
     const where: Prisma.ProductWhereInput = {
-      shopId: { in: allowedShopIds },
+      shopId: query.shopId ? query.shopId : { in: allowedShopIds },
     };
 
     if (query.categoryId) {
@@ -176,8 +181,6 @@ export class ProductsService {
     });
 
     if (!shopWithProducts) throw new NotFoundException('Boutique introuvable.');
-    this.assertActiveSubscription(shopWithProducts.subscription);
-    this.ensureProductQuota(shopWithProducts);
 
     const slugExists = await this.prisma.product.findFirst({
       where: { shopId: shop.id, slug: dto.slug },
@@ -215,6 +218,8 @@ export class ProductsService {
             sku: variant.sku || null,
             price: new Prisma.Decimal(Number(variant.price)),
             stockQty: variant.stockQty,
+            pricingMode: variant.pricingMode,
+            priceTiers: validatePriceTiers(new Prisma.Decimal(variant.price), variant.priceTiers ?? []),
           })),
         },
         images: {
@@ -240,12 +245,6 @@ export class ProductsService {
     if (!product) throw new NotFoundException('Produit introuvable.');
     await assertShopPermission(this.prisma, user, product.shopId, PERMISSIONS.products.change_product);
 
-    const nextPublishedState = dto.isPublished ?? product.isPublished;
-    if (nextPublishedState && !isSubscriptionActive(product.shop.subscription)) {
-      throw new ForbiddenException(
-        'Cette boutique doit disposer d’un abonnement actif avant de publier le produit.',
-      );
-    }
 
     if (dto.slug) {
       const slugExists = await this.prisma.product.findFirst({
@@ -253,14 +252,6 @@ export class ProductsService {
       });
       if (slugExists && slugExists.id !== productId) {
         throw new ConflictException('Ce slug de produit est déjà utilisé dans cette boutique.');
-      }
-    }
-
-    if (nextPublishedState) {
-      const productCount = await this.prisma.product.count({ where: { shopId: product.shopId, isPublished: true } });
-      const maxProducts = product.shop.subscription?.maxProducts ?? 0;
-      if (productCount >= maxProducts && !product.isPublished) {
-        throw new ForbiddenException('PRODUCT_LIMIT_REACHED');
       }
     }
 
@@ -299,7 +290,6 @@ export class ProductsService {
 
     if (!product) throw new NotFoundException('Produit introuvable.');
     await assertShopPermission(this.prisma, user, product.shopId, PERMISSIONS.products.change_product);
-    this.assertActiveSubscription(product.shop.subscription);
 
     if (dto.sku) {
       const existingSku = await this.prisma.productVariant.findUnique({ where: { sku: dto.sku } });
@@ -316,6 +306,8 @@ export class ProductsService {
         sku: dto.sku || null,
         price: new Prisma.Decimal(Number(dto.price)),
         stockQty: dto.stockQty,
+        pricingMode: dto.pricingMode,
+        priceTiers: validatePriceTiers(new Prisma.Decimal(dto.price), dto.priceTiers ?? []),
       },
     });
   }
@@ -341,14 +333,18 @@ export class ProductsService {
       }
     }
 
+    const price = dto.price !== undefined ? new Prisma.Decimal(dto.price) : variant.price;
+    const priceTiers = validatePriceTiers(price, dto.priceTiers ?? variant.priceTiers);
     return this.prisma.productVariant.update({
       where: { id: variantId },
       data: {
         size: dto.size ?? variant.size,
         color: dto.color ?? variant.color,
         sku: dto.sku ?? variant.sku,
-        price: dto.price !== undefined ? new Prisma.Decimal(Number(dto.price)) : variant.price,
+        price,
         stockQty: dto.stockQty ?? variant.stockQty,
+        pricingMode: dto.pricingMode,
+        priceTiers,
       },
     });
   }
@@ -428,15 +424,7 @@ export class ProductsService {
     return { ok: true };
   }
 
-  private ensureProductQuota(shop: { products: unknown[]; subscription: { maxProducts: number } | null }) {
-    if (!shop.subscription) {
-      throw new ForbiddenException('La boutique n’a pas d’abonnement actif.');
-    }
 
-    if (shop.products.length >= shop.subscription.maxProducts) {
-      throw new ForbiddenException('PRODUCT_LIMIT_REACHED');
-    }
-  }
 
   private async findAccessibleShop(user: RequestUser, permission: string) {
       const ownedShop = user.role === Role.ADMIN
@@ -464,17 +452,4 @@ export class ProductsService {
       throw new ForbiddenException('Vous n’avez accès à aucune boutique pour cette action.');
   }
 
-  private assertActiveSubscription(subscription: { status: SubscriptionStatus; endsAt: Date | null } | null) {
-    if (!subscription) {
-      throw new ForbiddenException('SUBSCRIPTION_INACTIVE');
-    }
-
-    if (!this.isActiveSubscription(subscription)) {
-      throw new ForbiddenException('SUBSCRIPTION_INACTIVE');
-    }
-  }
-
-  private isActiveSubscription(subscription: { status: SubscriptionStatus; endsAt: Date | null } | null): boolean {
-    return isSubscriptionActive(subscription);
-  }
 }

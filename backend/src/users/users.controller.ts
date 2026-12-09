@@ -5,6 +5,7 @@ import {
   Get,
   Param,
   ParseUUIDPipe,
+  ForbiddenException,
   Patch,
   Post,
   Query,
@@ -26,6 +27,8 @@ import {
   UserListQueryInput,
 } from '../common/validation/schemas';
 import { UsersService } from './users.service';
+import { z } from 'zod';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
 
 @Controller('users')
 @SetMetadata(ROLES_KEY, [Role.ADMIN])
@@ -35,27 +38,46 @@ export class UsersController {
 
   @Get()
   list(
+    @CurrentUser() user: RequestUser,
     @Query(new ZodValidationPipe(userListQuerySchema)) query: UserListQueryInput,
   ) {
+    if (!hasPermission(user, PERMISSIONS.users.view_user)) throw new ForbiddenException('Permission manquante pour consulter les utilisateurs.');
     return this.usersService.list(query);
   }
 
   @Post()
-  create(@Body(new ZodValidationPipe(createUserSchema)) dto: CreateUserInput) {
-    return this.usersService.create(dto);
+  create(@CurrentUser() user: RequestUser, @Body(new ZodValidationPipe(createUserSchema)) dto: CreateUserInput) {
+    return this.usersService.create(dto, user);
+  }
+
+  @Get('permission-catalog')
+  permissionCatalog(@CurrentUser() user: RequestUser) {
+    return this.usersService.permissionCatalog(user);
+  }
+
+  @Post(':id/permissions')
+  setPermissions(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({ permissions: z.array(z.string().min(1).max(100)).max(100) }))) body: { permissions: string[] },
+  ) {
+    return this.usersService.setPermissions(id, body.permissions, user);
   }
 
   @Get(':id')
-  findOne(@Param('id', ParseUUIDPipe) id: string) {
+  findOne(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
+    if (!hasPermission(user, PERMISSIONS.users.view_user)) throw new ForbiddenException('Permission manquante pour consulter les utilisateurs.');
     return this.usersService.findOne(id);
   }
 
   @Patch(':id')
   update(
+    @CurrentUser() user: RequestUser,
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(updateUserSchema)) dto: UpdateUserInput,
   ) {
-    return this.usersService.update(id, dto);
+    if (dto.status !== undefined && !hasPermission(user, PERMISSIONS.users.manage_user_status)) throw new ForbiddenException('Permission manquante pour modifier le statut.');
+    return this.usersService.update(id, dto, user);
   }
 
   @Delete(':id')
@@ -63,6 +85,7 @@ export class UsersController {
     @CurrentUser() user: RequestUser,
     @Param('id', ParseUUIDPipe) id: string,
   ) {
-    return this.usersService.deactivate(id, user.id);
+    if (!hasPermission(user, PERMISSIONS.users.manage_user_status)) throw new ForbiddenException('Permission manquante pour modifier le statut.');
+    return this.usersService.deactivate(id, user);
   }
 }

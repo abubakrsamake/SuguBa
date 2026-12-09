@@ -9,6 +9,7 @@ import {
   Order,
   Paginated,
   Product,
+  PaymentInstructionSettings,
   Role,
   Shop,
   User,
@@ -23,7 +24,8 @@ type Section =
   | 'members'
   | 'orders'
   | 'users'
-  | 'finance';
+  | 'finance'
+  | 'payment-settings';
 type ModalState =
   | { kind: 'detail'; title: string; content: ReactNode }
   | { kind: 'form'; title: string; content: ReactNode }
@@ -413,6 +415,7 @@ function App() {
     { id: 'orders', label: 'Commandes' },
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('finance.view_global')? [{ id: 'finance' as const, label: 'Finances' }]: []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payment-settings' as const, label: 'Paiements Mobile Money' }] : []),
   ];
 
   if (loading) {
@@ -789,6 +792,10 @@ function App() {
           </section>
         )}
 
+        {section === 'payment-settings' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (
+          <PaymentSettingsPanel />
+        )}
+
         {section === 'users' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
           <section className="panel content-panel">
             <PanelHeader
@@ -833,6 +840,103 @@ function App() {
         </Modal>
       )}
     </div>
+  );
+}
+
+
+function PaymentSettingsPanel() {
+  const [settings, setSettings] = useState<PaymentInstructionSettings | null>(null);
+  const [reason, setReason] = useState('');
+  const [loadingSettings, setLoadingSettings] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const load = useCallback(async () => {
+    setLoadingSettings(true);
+    setError('');
+    try {
+      setSettings(await apiRequest<PaymentInstructionSettings>('/payment-instructions/admin'));
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Chargement impossible.');
+    } finally {
+      setLoadingSettings(false);
+    }
+  }, []);
+
+  useEffect(() => { void load(); }, [load]);
+
+  const updateField = <K extends keyof PaymentInstructionSettings>(key: K, value: PaymentInstructionSettings[K]) => {
+    setSettings((current) => current ? { ...current, [key]: value } : current);
+  };
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!settings || reason.trim().length < 5) {
+      setError('Indiquez un motif de modification d’au moins 5 caractères.');
+      return;
+    }
+    if (!window.confirm('Confirmer la modification des numéros et instructions de paiement ?')) return;
+    setSaving(true);
+    setError('');
+    setNotice('');
+    try {
+      const updated = await apiRequest<PaymentInstructionSettings>(
+        '/payment-instructions/admin',
+        jsonOptions('PATCH', { ...settings, reason: reason.trim() }),
+      );
+      setSettings(updated);
+      setReason('');
+      setNotice('Paramètres de paiement enregistrés. Les nouvelles instructions seront affichées aux prochains clients.');
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : 'Enregistrement impossible.');
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  if (loadingSettings) return <section className="panel content-panel"><p>Chargement des paramètres de paiement…</p></section>;
+  if (!settings) return <section className="panel content-panel"><PanelHeader label="Configuration financière" title="Paiements Mobile Money" /><div className="error-box">{error || 'Paramètres indisponibles.'}</div><button className="table-action" onClick={() => void load()}>Réessayer</button></section>;
+
+  return (
+    <section className="panel content-panel">
+      <PanelHeader label="Configuration financière" title="Numéros de réception SuguBa" />
+      <p className="notice-box">Ces coordonnées sont affichées aux clients pour les paiements manuels. Vérifiez que les comptes appartiennent bien à SuguBa avant d’activer un opérateur.</p>
+      <form className="crud-form" onSubmit={submit}>
+        <label>
+          Numéro Orange Money
+          <input required inputMode="numeric" pattern="[0-9]{8,15}" maxLength={15} value={settings.orangePhone} onChange={(event) => updateField('orangePhone', event.target.value.replace(/\D/g, ''))} />
+        </label>
+        <label>
+          Titulaire du compte Orange
+          <input maxLength={120} value={settings.orangeHolderName} onChange={(event) => updateField('orangeHolderName', event.target.value)} />
+        </label>
+        <label className="checkbox-field"><input type="checkbox" checked={settings.orangeEnabled} onChange={(event) => updateField('orangeEnabled', event.target.checked)} /> Orange Money disponible</label>
+        <label>
+          Numéro Moov Money
+          <input required inputMode="numeric" pattern="[0-9]{8,15}" maxLength={15} value={settings.moovPhone} onChange={(event) => updateField('moovPhone', event.target.value.replace(/\D/g, ''))} />
+        </label>
+        <label>
+          Titulaire du compte Moov
+          <input maxLength={120} value={settings.moovHolderName} onChange={(event) => updateField('moovHolderName', event.target.value)} />
+        </label>
+        <label className="checkbox-field"><input type="checkbox" checked={settings.moovEnabled} onChange={(event) => updateField('moovEnabled', event.target.checked)} /> Moov Money disponible</label>
+        <label className="form-wide">
+          Instructions affichées au client
+          <textarea required minLength={10} maxLength={1000} rows={4} value={settings.instructions} onChange={(event) => updateField('instructions', event.target.value)} />
+        </label>
+        <label className="form-wide">
+          Motif obligatoire de la modification
+          <input required minLength={5} maxLength={500} value={reason} onChange={(event) => setReason(event.target.value)} placeholder="Ex. Changement du numéro officiel Orange Money" />
+        </label>
+        {error && <div className="error-box form-wide">{error}</div>}
+        {notice && <div className="success-box form-wide">{notice}</div>}
+        <div className="form-wide">
+          <p className="small-label">Dernière modification : {new Date(settings.updatedAt).toLocaleString('fr-FR')} {settings.updatedBy?.name ? `par ${settings.updatedBy.name}` : ''}</p>
+          <button className="primary-btn" disabled={saving}>{saving ? 'Enregistrement…' : 'Enregistrer les paramètres'}</button>
+        </div>
+      </form>
+    </section>
   );
 }
 

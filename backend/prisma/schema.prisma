@@ -27,11 +27,14 @@ model User {
   favorites           Favorite[]
   customerOrders      Order[]            @relation("CustomerOrders")
   processedOrders     Order[]            @relation("ProcessedOrders")
+  assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
   conversations       ShopConversation[]
   shopMemberships     ShopMember[]
   messages            ShopMessage[]
   shops               Shop[]
   permissionOverrides UserPermission[]
+  paymentInstructionUpdates PaymentInstructionSettings[]
+  paymentInstructionAudits PaymentInstructionAudit[]
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])
@@ -260,12 +263,15 @@ model Order {
   refundedAt                 DateTime?
   deliveryOtpHash            String?
   deliveryOtpExpiresAt       DateTime?
+  deliveryOtpRequestedAt     DateTime?
+  deliveryOtpAttempts        Int                         @default(0)
   deliveryOtpVerifiedAt      DateTime?
   deliveryConfirmationMethod DeliveryConfirmationMethod?
   notes                      String?
   createdAt                  DateTime                    @default(now())
   updatedAt                  DateTime                    @updatedAt
   processedById              String?
+  driverId                   String?
   items                      OrderItem[]
   payments                   PaymentTransaction[]
   commission                 OrderCommission?
@@ -273,10 +279,12 @@ model Order {
   ledgerEntries              LedgerEntry[]
   customer                   User                        @relation("CustomerOrders", fields: [customerId], references: [id])
   processedBy                User?                       @relation("ProcessedOrders", fields: [processedById], references: [id])
+  driver                      User?                       @relation("AssignedDriverOrders", fields: [driverId], references: [id], onDelete: SetNull)
   shop                       Shop                        @relation(fields: [shopId], references: [id])
 
   @@index([customerId, status])
   @@index([shopId, status])
+  @@index([driverId, status])
   @@index([createdAt])
   @@index([shopId, createdAt])
   @@map("orders")
@@ -606,6 +614,9 @@ model PaymentRefund {
   amount               Decimal             @db.Decimal(14, 2)
   productAmount        Decimal             @default(0) @db.Decimal(14, 2)
   deliveryAmount       Decimal             @default(0) @db.Decimal(14, 2)
+  platformProductAmount Decimal            @default(0) @db.Decimal(14, 2)
+  merchantProductAmount Decimal            @default(0) @db.Decimal(14, 2)
+  merchantDeliveryAmount Decimal           @default(0) @db.Decimal(14, 2)
   currency             String              @default("XOF")
   status               PaymentRefundStatus @default(PENDING)
   externalRefundId     String?
@@ -667,4 +678,38 @@ model MerchantPayout {
   @@unique([provider, externalPayoutId])
   @@index([shopId, status, createdAt])
   @@map("merchant_payouts")
+}
+
+
+model PaymentInstructionSettings {
+  id                String   @id @default("default")
+  orangePhone       String
+  moovPhone         String
+  orangeHolderName  String   @default("")
+  moovHolderName    String   @default("")
+  orangeEnabled     Boolean  @default(true)
+  moovEnabled       Boolean  @default(true)
+  instructions      String   @default("Effectuez le transfert, puis conservez la référence de transaction.")
+  updatedById       String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  updatedBy User? @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("payment_instruction_settings")
+}
+
+model PaymentInstructionAudit {
+  id           String   @id @default(uuid())
+  actorId      String
+  previousData Json
+  nextData     Json
+  reason       String
+  createdAt    DateTime @default(now())
+
+  actor User @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@map("payment_instruction_audits")
 }

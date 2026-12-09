@@ -34,8 +34,15 @@ export class WalletsService {
       where: { idempotencyKey: input.idempotencyKey },
     });
     if (existing) {
-      if (existing.shopId !== input.shopId || Number(existing.amount.toFixed(0)) !== input.amount) {
-        throw new ConflictException('Clé idempotente déjà utilisée pour un autre reversement.');
+      const sameRequest =
+        existing.shopId === input.shopId &&
+        Number(existing.amount.toFixed(0)) === input.amount &&
+        existing.mode === input.mode &&
+        existing.provider === (input.provider ?? null) &&
+        existing.destinationPhone === input.destinationPhone &&
+        existing.requestedById === input.requestedById;
+      if (!sameRequest) {
+        throw new ConflictException('Clé idempotente déjà utilisée pour une demande de reversement différente.');
       }
       return existing;
     }

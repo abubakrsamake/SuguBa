@@ -1,0 +1,142 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { RequestUser } from '../common/types/request-user.type';
+
+export type UpdatePaymentInstructionsInput = {
+  orangePhone: string;
+  moovPhone: string;
+  orangeHolderName: string;
+  moovHolderName: string;
+  orangeEnabled: boolean;
+  moovEnabled: boolean;
+  instructions: string;
+  reason: string;
+};
+
+@Injectable()
+export class PaymentInstructionsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async getPublicInstructions() {
+    const settings = await this.prisma.paymentInstructionSettings.findUnique({
+      where: { id: 'default' },
+      select: {
+        orangePhone: true,
+        moovPhone: true,
+        orangeHolderName: true,
+        moovHolderName: true,
+        orangeEnabled: true,
+        moovEnabled: true,
+        instructions: true,
+        updatedAt: true,
+      },
+    });
+    if (!settings) throw new NotFoundException('Les instructions de paiement ne sont pas encore configurées.');
+    return {
+      currency: 'XOF',
+      operators: [
+        {
+          code: 'ORANGE_MONEY',
+          label: 'Orange Money',
+          phone: settings.orangePhone,
+          holderName: settings.orangeHolderName,
+          enabled: settings.orangeEnabled,
+        },
+        {
+          code: 'MOOV_MONEY',
+          label: 'Moov Money',
+          phone: settings.moovPhone,
+          holderName: settings.moovHolderName,
+          enabled: settings.moovEnabled,
+        },
+      ],
+      instructions: settings.instructions,
+      updatedAt: settings.updatedAt,
+    };
+  }
+
+  async getAdminSettings() {
+    const settings = await this.prisma.paymentInstructionSettings.findUnique({
+      where: { id: 'default' },
+      select: {
+        orangePhone: true,
+        moovPhone: true,
+        orangeHolderName: true,
+        moovHolderName: true,
+        orangeEnabled: true,
+        moovEnabled: true,
+        instructions: true,
+        updatedAt: true,
+        updatedBy: { select: { id: true, name: true } },
+      },
+    });
+    if (!settings) throw new NotFoundException('Les paramètres de paiement ne sont pas initialisés.');
+    return settings;
+  }
+
+  async updateSettings(input: UpdatePaymentInstructionsInput, actor: RequestUser) {
+    if (!/^\d{8,15}$/.test(input.orangePhone) || !/^\d{8,15}$/.test(input.moovPhone)) {
+      throw new BadRequestException('Les numéros doivent contenir uniquement 8 à 15 chiffres.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const previous = await tx.paymentInstructionSettings.findUnique({ where: { id: 'default' } });
+      if (!previous) throw new NotFoundException('Les paramètres de paiement ne sont pas initialisés.');
+
+      const next = await tx.paymentInstructionSettings.update({
+        where: { id: 'default' },
+        data: {
+          orangePhone: input.orangePhone,
+          moovPhone: input.moovPhone,
+          orangeHolderName: input.orangeHolderName.trim(),
+          moovHolderName: input.moovHolderName.trim(),
+          orangeEnabled: input.orangeEnabled,
+          moovEnabled: input.moovEnabled,
+          instructions: input.instructions.trim(),
+          updatedById: actor.id,
+        },
+        select: {
+          orangePhone: true,
+          moovPhone: true,
+          orangeHolderName: true,
+          moovHolderName: true,
+          orangeEnabled: true,
+          moovEnabled: true,
+          instructions: true,
+          updatedAt: true,
+          updatedBy: { select: { id: true, name: true } },
+        },
+      });
+
+      const previousData = {
+        orangePhone: previous.orangePhone,
+        moovPhone: previous.moovPhone,
+        orangeHolderName: previous.orangeHolderName,
+        moovHolderName: previous.moovHolderName,
+        orangeEnabled: previous.orangeEnabled,
+        moovEnabled: previous.moovEnabled,
+        instructions: previous.instructions,
+      };
+      const nextData = {
+        orangePhone: next.orangePhone,
+        moovPhone: next.moovPhone,
+        orangeHolderName: next.orangeHolderName,
+        moovHolderName: next.moovHolderName,
+        orangeEnabled: next.orangeEnabled,
+        moovEnabled: next.moovEnabled,
+        instructions: next.instructions,
+      };
+
+      await tx.paymentInstructionAudit.create({
+        data: {
+          actorId: actor.id,
+          previousData: previousData as Prisma.InputJsonValue,
+          nextData: nextData as Prisma.InputJsonValue,
+          reason: input.reason.trim(),
+        },
+      });
+      return next;
+    });
+  }
+}

@@ -26,6 +26,17 @@ export const PERMISSIONS = {
     add_order: 'orders.add_order',
     change_order_status: 'orders.change_order_status',
     cancel_order: 'orders.cancel_order',
+    assign_driver: 'orders.assign_driver',
+  },
+  payments: {
+    manage_instructions: 'payments.manage_instructions',
+  },
+  wallets: {
+    view_balance: 'wallets.view_balance',
+    view_transactions: 'wallets.view_transactions',
+    request_payout: 'wallets.request_payout',
+    approve_payout: 'wallets.approve_payout',
+    manage_payout: 'wallets.manage_payout',
   },
   users: {
     view_user: 'users.view_user',
@@ -52,6 +63,13 @@ export const ALL_PERMISSIONS = [
   PERMISSIONS.orders.add_order,
   PERMISSIONS.orders.change_order_status,
   PERMISSIONS.orders.cancel_order,
+  PERMISSIONS.orders.assign_driver,
+  PERMISSIONS.payments.manage_instructions,
+  PERMISSIONS.wallets.view_balance,
+  PERMISSIONS.wallets.view_transactions,
+  PERMISSIONS.wallets.request_payout,
+  PERMISSIONS.wallets.approve_payout,
+  PERMISSIONS.wallets.manage_payout,
   PERMISSIONS.users.view_user,
   PERMISSIONS.users.manage_user_status,
   PERMISSIONS.messages.view_message,
@@ -70,6 +88,7 @@ export const SHOP_MEMBER_PERMISSIONS: Record<ShopMemberRole, readonly Permission
     PERMISSIONS.orders.view_order,
     PERMISSIONS.orders.change_order_status,
     PERMISSIONS.orders.cancel_order,
+    PERMISSIONS.orders.assign_driver,
     PERMISSIONS.subscriptions.view_subscription,
     PERMISSIONS.messages.view_message,
     PERMISSIONS.messages.reply_message,
@@ -108,6 +127,10 @@ export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
     PERMISSIONS.orders.add_order,
     PERMISSIONS.orders.change_order_status,
     PERMISSIONS.orders.cancel_order,
+    PERMISSIONS.orders.assign_driver,
+    PERMISSIONS.wallets.view_balance,
+    PERMISSIONS.wallets.view_transactions,
+    PERMISSIONS.wallets.request_payout,
     PERMISSIONS.users.view_user,
     PERMISSIONS.messages.view_message,
     PERMISSIONS.messages.reply_message,
@@ -203,7 +226,8 @@ export function getEffectiveShopPermissions(
   customPermissions: string[] = [],
 ): string[] {
   const rolePermissions = getShopRolePermissions(role);
-  const normalizedCustomPermissions = normalizePermissions(customPermissions);
+  // Financial wallet capabilities are owner/admin-only; shop agents cannot acquire them through custom grants.
+  const normalizedCustomPermissions = normalizePermissions(customPermissions).filter((permission) => !permission.startsWith('wallets.'));
   return [...new Set([...rolePermissions, ...normalizedCustomPermissions])];
 }
 

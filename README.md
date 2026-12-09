@@ -86,6 +86,7 @@ CORS_ORIGINS="http://localhost:5173,http://localhost:5174,http://127.0.0.1:5173,
 PORT=3000
 PUBLIC_API_URL="http://localhost:3000"
 GOOGLE_CLIENT_IDS=""
+DELIVERY_OTP_SECRET="remplacer-par-au-moins-32-caracteres-aleatoires"
 ```
 
 Créer le schéma et charger les données de démonstration :
@@ -114,6 +115,28 @@ npm run start:dev
 ```
 
 L'API écoute par défaut sur `http://localhost:3000/api/v1`.
+
+### Affectation et confirmation des livraisons
+
+Les commandes confirmées peuvent être affectées à un compte `DRIVER` actif via
+`PATCH /api/v1/orders/:id/driver` avec `{ "driverId": "<uuid>" }`.
+La permission dédiée `orders.assign_driver` est accordée au propriétaire
+marchand, à l'administrateur et au rôle de gestionnaire de boutique ; elle
+n'est pas accordée aux agents commerciaux par défaut.
+
+Le client (ou le marchand lorsqu'il est le client de la commande) demande le
+code via `POST /api/v1/delivery/orders/:id/otp`. Le livreur affecté le saisit
+via `POST /api/v1/delivery/orders/:id/confirm` avec `{ "otp": "123456" }`.
+Le code est haché avec HMAC-SHA256, expire après 5 minutes, est limité à cinq
+tentatives et les renvois sont espacés d'au moins 60 secondes. En
+développement, l'API retourne `developmentOtp` pour permettre les tests.
+
+**Prérequis production :** l'envoi SMS/WhatsApp n'est pas encore intégré.
+L'émission du code est donc désactivée en production tant qu'un fournisseur
+de notification n'est pas configuré. Définir `DELIVERY_OTP_SECRET` avec au
+moins 32 caractères aléatoires dans l'environnement backend ; ne jamais
+committer cette valeur. Ne pas activer les livraisons réelles avant
+l'intégration et le test du canal de notification.
 
 ## Interfaces React
 
@@ -331,6 +354,7 @@ Les variables attendues sont documentées dans `backend/.env.example`. Pour un d
 | `GET` | `/api/v1/products/merchant` | Produits accessibles à l'opérateur |
 | `GET` | `/api/v1/orders` | Commandes accessibles |
 | `POST` | `/api/v1/uploads/images` | Upload d'images |
+| `POST` | `/api/v1/admin/orders/:orderId/refunds` | Remboursement Mobile Money (ADMIN uniquement) |
 | `GET` | `/api/v1/users` | Gestion utilisateurs, réservée aux admins |
 
 ## Déploiement
@@ -345,3 +369,10 @@ Avant un déploiement de production :
 6. utiliser HTTPS ;
 7. configurer une sauvegarde de la base et des médias ;
 8. exécuter les tests et builds ci-dessus.
+
+
+### Remboursements Mobile Money
+
+Le endpoint d'administration accepte `productAmount`, `deliveryAmount`, `reason` et une `idempotencyKey` unique (montants en FCFA entiers). Les remboursements déjà en traitement sont réservés dans le plafond remboursable afin d'empêcher les demandes concurrentes de dépasser le montant payé. La répartition plateforme/commerçant est enregistrée avant l'appel fournisseur ; le journal comptable et les soldes sont mis à jour uniquement après confirmation du fournisseur.
+
+**Limitation de déploiement :** les adaptateurs Orange Money, Wave et Moov Money ne sont pas encore configurés dans `PaymentsModule`. En leur absence, le endpoint refuse de démarrer un remboursement. Un résultat fournisseur incertain reste en `PROCESSING` et nécessite un rapprochement auprès du fournisseur avant toute nouvelle opération. Ne pas activer ce flux en production avant l'intégration et les tests réels de l'adaptateur.

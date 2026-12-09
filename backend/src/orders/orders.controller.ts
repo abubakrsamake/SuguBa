@@ -64,6 +64,14 @@ export class OrdersController {
     return this.ordersService.findOne(user, id);
   }
 
+  @Patch(':id/driver')
+  async assignDriver(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({ driverId: z.string().uuid().nullable() }))) dto: { driverId: string | null },
+  ) {
+    return this.ordersService.assignDriver(user, id, dto.driverId);
+  }
   @Patch(':id/status')
   async updateStatus(
     @CurrentUser() user: RequestUser,

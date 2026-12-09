@@ -10,5 +10,5 @@ ALTER TABLE "payment_refunds"
     "platformProductAmount" >= 0 AND
     "merchantProductAmount" >= 0 AND
     "merchantDeliveryAmount" >= 0 AND
-    "amount" = "platformProductAmount" + "merchantProductAmount" + "merchantDeliveryAmount"
+    "platformProductAmount" + "merchantProductAmount" + "merchantDeliveryAmount" <= "amount"
   );

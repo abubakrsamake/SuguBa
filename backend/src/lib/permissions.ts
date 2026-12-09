@@ -218,7 +218,8 @@ export function getEffectiveShopPermissions(
   customPermissions: string[] = [],
 ): string[] {
   const rolePermissions = getShopRolePermissions(role);
-  const normalizedCustomPermissions = normalizePermissions(customPermissions);
+  // Financial wallet capabilities are owner/admin-only; shop agents cannot acquire them through custom grants.
+  const normalizedCustomPermissions = normalizePermissions(customPermissions).filter((permission) => !permission.startsWith('wallets.'));
   return [...new Set([...rolePermissions, ...normalizedCustomPermissions])];
 }
 

@@ -47,7 +47,7 @@ export class DriversController {
     @Body(new ZodValidationPipe(z.object({
       status: z.enum(['ACTIVE', 'SUSPENDED']),
       reason: z.string().trim().min(5).max(500),
-    }))) body: { status: UserStatus.ACTIVE | UserStatus.SUSPENDED; reason: string },
+    }))) body: { status: UserStatus; reason: string },
   ) {
     return this.driversService.setAdminStatus(user, id, body.status, body.reason);
   }

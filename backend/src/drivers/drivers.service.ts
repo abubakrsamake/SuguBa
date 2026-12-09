@@ -1,0 +1,106 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { Role, UserStatus } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { RequestUser } from '../common/types/request-user.type';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
+
+@Injectable()
+export class DriversService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async list(actor: RequestUser, query: { page: number; limit: number; q?: string; status?: UserStatus }) {
+    this.assertAdminPermission(actor, PERMISSIONS.users.view_user);
+    const where = {
+      role: Role.DRIVER,
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.q ? {
+        OR: [
+          { name: { contains: query.q, mode: 'insensitive' as const } },
+          { phone: { contains: query.q, mode: 'insensitive' as const } },
+          { username: { contains: query.q, mode: 'insensitive' as const } },
+        ],
+      } : {}),
+    };
+    const [items, total] = await Promise.all([
+      this.prisma.user.findMany({
+        where,
+        select: {
+          id: true, name: true, phone: true, email: true, username: true,
+          status: true, driverAvailable: true, driverLastLatitude: true,
+          driverLastLongitude: true, driverLocationUpdatedAt: true,
+          createdAt: true, updatedAt: true,
+          _count: { select: { assignedDeliveries: true } },
+        },
+        orderBy: { createdAt: 'desc' },
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      this.prisma.user.count({ where }),
+    ]);
+    return { items, total, page: query.page, limit: query.limit };
+  }
+
+  async findOne(actor: RequestUser, id: string) {
+    this.assertAdminPermission(actor, PERMISSIONS.users.view_user);
+    const driver = await this.prisma.user.findFirst({
+      where: { id, role: Role.DRIVER },
+      select: {
+        id: true, name: true, phone: true, email: true, username: true,
+        status: true, driverAvailable: true, driverLastLatitude: true,
+        driverLastLongitude: true, driverLocationUpdatedAt: true,
+        createdAt: true, updatedAt: true,
+        assignedDeliveries: {
+          select: { id: true, status: true, createdAt: true, deliveredAt: true, shop: { select: { name: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 30,
+        },
+        driverAudits: {
+          select: { id: true, action: true, details: true, createdAt: true, actor: { select: { id: true, name: true } } },
+          orderBy: { createdAt: 'desc' },
+          take: 50,
+        },
+      },
+    });
+    if (!driver) throw new NotFoundException('Livreur introuvable.');
+    return driver;
+  }
+
+  async setAvailability(actor: RequestUser, available: boolean) {
+    if (actor.role !== Role.DRIVER) throw new ForbiddenException('Cette action est réservée au livreur connecté.');
+    const user = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { id: true, role: true, status: true, driverAvailable: true } });
+    if (!user || user.role !== Role.DRIVER) throw new NotFoundException('Compte livreur introuvable.');
+    if (user.status !== UserStatus.ACTIVE && available) throw new ForbiddenException('Un compte non actif ne peut pas passer disponible.');
+    if (user.driverAvailable === available) return { driverAvailable: available };
+    const updated = await this.prisma.user.update({ where: { id: actor.id }, data: { driverAvailable: available } });
+    await this.prisma.driverAudit.create({
+      data: { driverId: actor.id, actorId: actor.id, action: 'AVAILABILITY_CHANGED', details: { available } },
+    });
+    return { driverAvailable: updated.driverAvailable };
+  }
+
+  async updateLocation(actor: RequestUser, latitude: number, longitude: number) {
+    if (actor.role !== Role.DRIVER) throw new ForbiddenException('Cette action est réservée au livreur connecté.');
+    if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 || !Number.isFinite(longitude) || longitude < -180 || longitude > 180) {
+      throw new BadRequestException('Coordonnées GPS invalides.');
+    }
+    const user = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { id: true, role: true, status: true } });
+    if (!user || user.role !== Role.DRIVER) throw new NotFoundException('Compte livreur introuvable.');
+    if (user.status !== UserStatus.ACTIVE) throw new ForbiddenException('Un compte non actif ne peut pas transmettre sa position.');
+    await this.prisma.user.update({
+      where: { id: actor.id },
+      data: { driverLastLatitude: latitude, driverLastLongitude: longitude, driverLocationUpdatedAt: new Date() },
+    });
+    return { received: true };
+  }
+
+  private assertAdminPermission(actor: RequestUser, permission: string) {
+    if (actor.role !== Role.ADMIN || !hasPermission(actor, permission)) {
+      throw new ForbiddenException('Permission insuffisante pour gérer les livreurs.');
+    }
+  }
+}

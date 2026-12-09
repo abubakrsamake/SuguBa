@@ -47,10 +47,10 @@ export class ShopsController {
   }
 
   @Post()
-  @RequireRoles(Role.ADMIN, Role.MERCHANT)
+  @RequireRoles(Role.ADMIN)
   async create(@CurrentUser() user: RequestUser, @Body(new ZodValidationPipe(createShopSchema)) dto: CreateShopDto) {
     if (!hasPermission(user, PERMISSIONS.shops.add_shop)) throw new ForbiddenException('Permission manquante pour créer une boutique.');
-    const ownerId = user.role === Role.ADMIN ? dto.ownerId : user.id;
+    const ownerId = dto.ownerId;
     if (!ownerId) {
       throw new ForbiddenException('Le propriétaire de la boutique est requis.');
     }

@@ -40,6 +40,18 @@ export class DriversController {
     return this.driversService.findOne(user, id);
   }
 
+  @Patch(':id/status')
+  setAdminStatus(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({
+      status: z.enum(['ACTIVE', 'SUSPENDED']),
+      reason: z.string().trim().min(5).max(500),
+    }))) body: { status: UserStatus.ACTIVE | UserStatus.SUSPENDED; reason: string },
+  ) {
+    return this.driversService.setAdminStatus(user, id, body.status, body.reason);
+  }
+
   @Patch(':id/availability')
   setAdminAvailability(
     @CurrentUser() user: RequestUser,

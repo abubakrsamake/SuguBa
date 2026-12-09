@@ -273,7 +273,7 @@ export class OrdersService {
       select: { id: true, shopId: true, status: true },
     });
     if (!order) throw new NotFoundException('Commande introuvable.');
-    await assertShopPermission(this.prisma, user, order.shopId, PERMISSIONS.orders.change_order_status);
+    await assertShopPermission(this.prisma, user, order.shopId, PERMISSIONS.orders.assign_driver);
 
     if ([OrderStatus.DELIVERED, OrderStatus.CANCELLED, OrderStatus.PARTIALLY_REFUNDED, OrderStatus.REFUNDED].includes(order.status)) {
       throw new ConflictException('Une commande terminée ou annulée ne peut pas être réaffectée.');

@@ -152,24 +152,28 @@ export class DeliveryService {
     const matches = expected.length === supplied.length && timingSafeEqual(expected, supplied);
     if (!matches) throw new BadRequestException('Code de livraison incorrect.');
 
-    const verified = await this.prisma.order.updateMany({
-      where: {
-        id: orderId,
-        driverId: user.id,
-        deliveryOtpVerifiedAt: null,
-        deliveryOtpHash: order.deliveryOtpHash,
-        deliveryOtpExpiresAt: { gt: new Date() },
-        status: OrderStatus.DELIVERING,
-      },
-      data: { deliveryOtpVerifiedAt: new Date() },
-    });
-    if (verified.count !== 1) throw new ConflictException('Le code a expiré ou a déjà été validé.');
-
-    return this.confirmDelivery(orderId, DeliveryConfirmationMethod.CUSTOMER_OTP);
+    return this.prisma.$transaction(async (tx) => {
+      const verified = await tx.order.updateMany({
+        where: {
+          id: orderId,
+          driverId: user.id,
+          deliveryOtpVerifiedAt: null,
+          deliveryOtpHash: order.deliveryOtpHash,
+          deliveryOtpExpiresAt: { gt: new Date() },
+          status: OrderStatus.DELIVERING,
+        },
+        data: { deliveryOtpVerifiedAt: new Date() },
+      });
+      if (verified.count !== 1) throw new ConflictException('Le code a expiré ou a déjà été validé.');
+      return this.settleDelivery(tx, orderId, DeliveryConfirmationMethod.CUSTOMER_OTP);
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
-  private async confirmDelivery(orderId: string, method: DeliveryConfirmationMethod) {
-    return this.prisma.$transaction(async (tx) => {
+  private async settleDelivery(
+    tx: Prisma.TransactionClient,
+    orderId: string,
+    method: DeliveryConfirmationMethod,
+  ) {
       const order = await tx.order.findUnique({ where: { id: orderId } });
       if (!order) throw new NotFoundException('Commande introuvable.');
       if (order.status !== OrderStatus.DELIVERING) {
@@ -231,6 +235,5 @@ export class DeliveryService {
           deliveryOtpHash: null,
         },
       });
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 }

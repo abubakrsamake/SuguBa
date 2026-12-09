@@ -22,6 +22,7 @@ import {
 type Section =
   | 'dashboard'
   | 'shops'
+  | 'my-shop'
   | 'categories'
   | 'products'
   | 'members'
@@ -98,6 +99,7 @@ function App() {
   const [shopPublicationFilter, setShopPublicationFilter] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
   const [selectedShopId, setSelectedShopId] = useState('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
 
   const showError = (reason: unknown) => {
@@ -436,19 +438,19 @@ function App() {
     });
   };
 
-  const navItems: Array<{ id: Section; label: string }> = [
-    { id: 'dashboard', label: 'Tableau de bord' },
-    { id: 'shops', label: 'Commerçants' },
-    { id: 'categories', label: 'Catégories' },
-    { id: 'products', label: 'Produits' },
-    { id: 'members', label: 'Agents & permissions' },
-    { id: 'orders', label: 'Commandes' },
-    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs' }] : []),
-    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs' }] : []),
-    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances' }] : []),
-    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payment-settings' as const, label: 'Paiements Mobile Money' }] : []),
-    { id: 'profile', label: 'Mon profil' },
-    { id: 'settings', label: 'Paramètres' },
+  const navItems: Array<{ id: Section; label: string; icon: string }> = [
+    { id: 'dashboard', label: 'Tableau de bord', icon: '▦' },
+    ...(currentUser?.role === 'ADMIN' ? [{ id: 'shops' as const, label: 'Commerçants', icon: '▣' }] : []),
+    ...(currentUser?.role === 'MERCHANT' ? [{ id: 'my-shop' as const, label: 'Ma boutique', icon: '⌂' }] : []),
+    { id: 'categories', label: 'Catégories', icon: '▤' },
+    { id: 'products', label: 'Produits', icon: '◇' },
+    { id: 'members', label: 'Agents & permissions', icon: '♙' },
+    { id: 'orders', label: 'Commandes', icon: '▱' },
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs', icon: '♧' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs', icon: '➤' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances', icon: '▥' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payment-settings' as const, label: 'Paiements Mobile Money', icon: '▣' }] : []),
+
   ];
 
   if (loading) {
@@ -489,8 +491,8 @@ function App() {
 
   return (
     <div className="admin-shell">
-      <aside className="sidebar">
-        <Brand />
+      <aside className={`sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+        <div className="sidebar-heading"><Brand /><button type="button" className="sidebar-toggle" aria-label={sidebarCollapsed ? 'Développer le menu' : 'Réduire le menu'} onClick={() => setSidebarCollapsed((value) => !value)}>{sidebarCollapsed ? '☰' : '‹'}</button></div>
         <nav className="nav-links" aria-label="Navigation administration">
           {navItems.map((item) => (
             <button
@@ -501,25 +503,17 @@ function App() {
                 setSearch('');
               }}
             >
-              {item.label}
+              <span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-label">{item.label}</span>
             </button>
           ))}
         </nav>
-        <div className="sidebar-card">
-          <p className="small-label">Session</p>
-          <strong>{currentUser.name}</strong>
-          <span>{currentUser.role}</span>
-          <button
-            className="ghost-btn logout-btn"
-            onClick={() => {
-              localStorage.removeItem('suguba-admin-token');
-              setCurrentUser(null);
-              setProfile(null);
-              setSection('dashboard');
-            }}
-          >
-            Déconnexion
+        <div className="sidebar-account">
+          <button type="button" className={`account-profile ${section === 'profile' ? 'active' : ''}`} onClick={() => setSection('profile')} title="Mon profil">
+            {currentUser.photoUrl ? <img className="account-avatar" src={currentUser.photoUrl} alt="Photo de profil" /> : <span className="account-avatar avatar-fallback">{currentUser.name.trim().charAt(0).toUpperCase()}</span>}
+            <span className="account-meta"><strong>{currentUser.name}</strong><small>{currentUser.role}</small></span>
           </button>
+          <button type="button" className={`account-link ${section === 'settings' ? 'active' : ''}`} onClick={() => setSection('settings')}><span className="nav-icon">⚙</span><span className="nav-label">Paramètres</span></button>
+          <button type="button" className="account-link logout-btn" onClick={() => { localStorage.removeItem('suguba-admin-token'); setCurrentUser(null); setProfile(null); setSection('dashboard'); }}><span className="nav-icon">↪</span><span className="nav-label">Déconnexion</span></button>
         </div>
       </aside>
 
@@ -559,7 +553,14 @@ function App() {
           <AnalyticsDashboard user={currentUser} profile={profile} refresh={dashboardRefresh} />
         )}
 
-        {section === 'shops' && (
+        {section === 'my-shop' && currentUser.role === 'MERCHANT' && (
+          <section className="panel content-panel">
+            <PanelHeader label="Espace commerçant" title="Ma boutique" action={shops[0] ? <button className="primary-btn" onClick={() => openShopForm(shops[0])}>Modifier ma boutique</button> : undefined} />
+            {shops[0] ? <><div className="shop-owner-summary"><div><h3>{shops[0].name}</h3><p>{shops[0].region} · {shops[0].neighborhood}</p></div><Status active={isShopAvailable(shops[0])} label={isShopAvailable(shops[0]) ? 'Active' : 'En attente de validation'} /></div><p className="helper-text">Vous gérez uniquement votre boutique et les agents autorisés. La création et l’administration des comptes commerçants sont réservées à l’administration.</p></> : <div className="empty-state"><h3>Aucune boutique associée</h3><p>Contactez l’administration pour créer ou rattacher votre boutique à votre compte.</p></div>}
+          </section>
+        )}
+
+        {section === 'shops' && currentUser.role === 'ADMIN' && (
           <section className="panel content-panel">
             <PanelHeader
               label="Catalogue boutique"
@@ -781,11 +782,11 @@ function App() {
             <PanelHeader
               label="Equipe et droits"
               title="Agents de boutique"
-              action={<button className="primary-btn" disabled={!selectedShopId} onClick={() => openMemberForm()}>Ajouter</button>}
+              action={<button className="primary-btn" disabled={!selectedShopId || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MERCHANT')} onClick={() => openMemberForm()}>Ajouter un agent</button>}
             />
             <label className="inline-field shop-selector">
               Boutique
-              <select value={selectedShopId} onChange={(event) => setSelectedShopId(event.target.value)}>
+              <select value={selectedShopId} disabled={currentUser.role === 'MERCHANT'} onChange={(event) => setSelectedShopId(event.target.value)}>
                 {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
               </select>
             </label>
@@ -915,6 +916,7 @@ function ProfilePanel({ user, profile }: { user: AuthUser; profile: AuthProfileR
   return (
     <section className="panel content-panel">
       <PanelHeader label="Compte personnel" title="Mon profil" />
+      <div className="profile-hero">{user.photoUrl ? <img src={user.photoUrl} alt={`Photo de ${user.name}`} /> : <span className="profile-avatar-fallback">{user.name.trim().charAt(0).toUpperCase()}</span>}<div><h3>{user.name}</h3><p>{user.role} · {user.status}</p></div></div>
       <div className="detail-grid">
         <strong>Nom complet</strong><span>{user.name}</span>
         <strong>Identifiant</strong><span>{user.username || user.id}</span>

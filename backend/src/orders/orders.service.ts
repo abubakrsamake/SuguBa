@@ -22,8 +22,17 @@ export class OrdersService {
     const where: any = {};
 
     if (query.shopId) {
-      await assertShopPermission(this.prisma, user, query.shopId, PERMISSIONS.orders.view_order);
-      where.shopId = query.shopId;
+      if (user.role === Role.DRIVER) {
+        where.shopId = query.shopId;
+      } else {
+        await assertShopPermission(this.prisma, user, query.shopId, PERMISSIONS.orders.view_order);
+        where.shopId = query.shopId;
+      }
+    }
+
+    // Drivers only see orders explicitly assigned to their account.
+    if (user.role === Role.DRIVER) {
+      where.driverId = user.id;
     }
 
     if (query.customerOnly) {
@@ -247,8 +256,11 @@ export class OrdersService {
     });
 
     if (!order) throw new NotFoundException('Commande introuvable.');
-    if (!((order.customerId === user.id || user.role === Role.DRIVER) &&
-      hasPermission(user, PERMISSIONS.orders.view_order))) {
+    if (user.role === Role.DRIVER) {
+      if (order.driverId !== user.id || !hasPermission(user, PERMISSIONS.orders.view_order)) {
+        throw new ForbiddenException('Cette commande ne vous est pas affectée.');
+      }
+    } else if (!(order.customerId === user.id && hasPermission(user, PERMISSIONS.orders.view_order))) {
       await assertShopPermission(this.prisma, user, order.shopId, PERMISSIONS.orders.view_order);
     }
 
@@ -317,9 +329,11 @@ export class OrdersService {
     let allowed: boolean;
     if (order.customerId === user.id && status === OrderStatus.CANCELLED && hasPermission(user, PERMISSIONS.orders.cancel_order)) {
       allowed = canTransitionOrderStatus({ ...user, role: Role.CLIENT }, order.status, status);
-    } else if (user.role === Role.DRIVER && order.customerId !== user.id) {
-      if (!hasPermission(user, PERMISSIONS.orders.change_order_status)) throw new ForbiddenException('Permission manquante pour modifier le statut.');
-      allowed = canTransitionOrderStatus(user, order.status, status);
+    } else if (user.role === Role.DRIVER) {
+      if (order.driverId !== user.id) {
+        throw new ForbiddenException('Cette commande ne vous est pas affectée.');
+      }
+      throw new BadRequestException('Le livreur doit utiliser le processus sécurisé de confirmation de livraison.');
     } else {
       const permission = status === OrderStatus.CANCELLED
         ? PERMISSIONS.orders.cancel_order

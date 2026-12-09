@@ -77,6 +77,16 @@ export class WalletsController {
         updatedAt: true,
         shop: { select: { name: true } },
         wallet: { select: { currency: true } },
+        audits: {
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: {
+            action: true,
+            reason: true,
+            createdAt: true,
+            actor: { select: { name: true } },
+          },
+        },
       },
     });
   }

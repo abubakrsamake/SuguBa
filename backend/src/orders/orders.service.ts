@@ -284,10 +284,10 @@ export class OrdersService {
     if (driverId) {
       const driver = await this.prisma.user.findUnique({
         where: { id: driverId },
-        select: { id: true, role: true, status: true },
+        select: { id: true, role: true, status: true, driverAvailable: true },
       });
-      if (!driver || driver.role !== Role.DRIVER || driver.status !== 'ACTIVE') {
-        throw new BadRequestException('Le livreur doit être un compte DRIVER actif.');
+      if (!driver || driver.role !== Role.DRIVER || driver.status !== 'ACTIVE' || !driver.driverAvailable) {
+        throw new BadRequestException('Le livreur doit avoir un compte actif et être disponible.');
       }
     }
     const updated = await this.prisma.order.updateMany({
@@ -351,7 +351,7 @@ export class OrdersService {
     return order;
   }
 
-  async updateStatus(user: RequestUser, orderId: string, status: OrderStatus) {
+  async updateStatus(user: RequestUser, orderId: string, status: OrderStatus, reason?: string) {
     if (status === OrderStatus.DELIVERED) {
       throw new BadRequestException('La livraison doit être confirmée via DeliveryService et son contrôle OTP/autorisation.');
     }
@@ -387,6 +387,9 @@ export class OrdersService {
     }
 
     if (status === OrderStatus.CANCELLED) {
+      if (!reason || reason.trim().length < 5) {
+        throw new BadRequestException('Un motif d’annulation d’au moins 5 caractères est obligatoire.');
+      }
       if (order.paidAt) {
         throw new BadRequestException('Cette commande est déjà payée. Utilisez le processus de remboursement.');
       }
@@ -403,7 +406,7 @@ export class OrdersService {
             id: orderId,
             status: order.status,
           },
-          data: { status: OrderStatus.CANCELLED, processedById: user.id },
+          data: { status: OrderStatus.CANCELLED, processedById: user.id, cancellationReason: reason.trim() },
         });
         if (transition.count !== 1) {
           throw new ConflictException('Le statut de la commande a changé. Rechargez puis réessayez.');

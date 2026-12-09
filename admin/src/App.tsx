@@ -46,6 +46,7 @@ const PERMISSIONS = [
   'orders.view_order',
   'orders.change_order_status',
   'orders.cancel_order',
+  'orders.assign_driver',
   'subscriptions.view_subscription',
 ];
 const ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'DELIVERING', 'DELIVERED', 'CANCELLED'];

@@ -1,0 +1,136 @@
+import { ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { LedgerAccount, LedgerDirection, LedgerEntryType, MerchantPayoutMode, MerchantPayoutStatus, PaymentProvider, Prisma } from '@prisma/client';
+import { randomUUID } from 'crypto';
+import { PrismaService } from '../prisma/prisma.service';
+import { PAYMENT_ADAPTERS, PaymentProviderAdapter } from '../payments/payment-provider.port';
+
+@Injectable()
+export class WalletsService {
+  private readonly adapters: Map<PaymentProvider, PaymentProviderAdapter>;
+
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(PAYMENT_ADAPTERS) adapters: PaymentProviderAdapter[],
+  ) {
+    this.adapters = new Map(adapters.map((adapter) => [adapter.provider, adapter]));
+  }
+
+  async requestPayout(input: {
+    shopId: string; amount: number; mode: MerchantPayoutMode;
+    destinationPhone: string; requestedById: string;
+    provider?: PaymentProvider; idempotencyKey: string;
+  }) {
+    if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
+      throw new ConflictException('Le montant du reversement doit être un entier FCFA positif.');
+    }
+    const adapter = input.mode === MerchantPayoutMode.AUTOMATIC
+      ? this.adapters.get(input.provider!)
+      : undefined;
+    if (input.mode === MerchantPayoutMode.AUTOMATIC && !adapter) {
+      throw new ServiceUnavailableException('Le connecteur de reversement automatique n’est pas configuré.');
+    }
+
+    const existing = await this.prisma.merchantPayout.findUnique({
+      where: { idempotencyKey: input.idempotencyKey },
+    });
+    if (existing) {
+      if (existing.shopId !== input.shopId || Number(existing.amount.toFixed(0)) !== input.amount) {
+        throw new ConflictException('Clé idempotente déjà utilisée pour un autre reversement.');
+      }
+      return existing;
+    }
+
+    const payout = await this.prisma.$transaction(async (tx) => {
+      const wallet = await tx.merchantWallet.findUnique({ where: { shopId: input.shopId } });
+      if (!wallet) throw new NotFoundException('Portefeuille introuvable.');
+      const reserved = await tx.merchantWallet.updateMany({
+        where: { id: wallet.id, availableBalance: { gte: new Prisma.Decimal(input.amount) } },
+        data: { availableBalance: { decrement: new Prisma.Decimal(input.amount) } },
+      });
+      if (reserved.count !== 1) throw new ConflictException('Solde disponible insuffisant.');
+
+      const created = await tx.merchantPayout.create({
+        data: {
+          walletId: wallet.id, shopId: input.shopId,
+          mode: input.mode, provider: input.provider ?? null,
+          amount: new Prisma.Decimal(input.amount),
+          destinationPhone: input.destinationPhone,
+          requestedById: input.requestedById,
+          idempotencyKey: input.idempotencyKey,
+          status: input.mode === MerchantPayoutMode.AUTOMATIC
+            ? MerchantPayoutStatus.PROCESSING : MerchantPayoutStatus.REQUESTED,
+        },
+      });
+      const journalId = randomUUID();
+      for (const entry of [
+        { account: LedgerAccount.MERCHANT_AVAILABLE, direction: LedgerDirection.DEBIT, suffix: 'available' },
+        { account: LedgerAccount.PAYOUT_CLEARING, direction: LedgerDirection.CREDIT, suffix: 'clearing' },
+      ]) {
+        await tx.ledgerEntry.create({
+          data: {
+            journalId, walletId: wallet.id, shopId: input.shopId,
+            merchantPayoutId: created.id, type: LedgerEntryType.MERCHANT_PAYOUT,
+            account: entry.account, direction: entry.direction,
+            amount: new Prisma.Decimal(input.amount),
+            idempotencyKey: `payout:${created.id}:${entry.suffix}`,
+          },
+        });
+      }
+      return created;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    if (input.mode === MerchantPayoutMode.AUTOMATIC && adapter) {
+      // Keep PROCESSING on transport ambiguity; reconcile with provider status before retrying.
+      const result = await adapter.payout({
+        phone: input.destinationPhone, amount: input.amount, idempotencyKey: input.idempotencyKey,
+      });
+      return this.prisma.merchantPayout.update({
+        where: { id: payout.id },
+        data: { externalPayoutId: result.externalPayoutId, processedAt: new Date() },
+      });
+    }
+    return payout;
+  }
+
+  /** ADMIN/SUPERADMIN confirms a manual transfer or records its failure. */
+  async resolveManualPayout(payoutId: string, succeeded: boolean, failureReason?: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const payout = await tx.merchantPayout.findUnique({ where: { id: payoutId } });
+      if (!payout) throw new NotFoundException('Reversement introuvable.');
+      if (payout.mode !== MerchantPayoutMode.MANUAL || payout.status !== MerchantPayoutStatus.REQUESTED) {
+        throw new ConflictException('Ce reversement ne peut pas être traité manuellement.');
+      }
+      if (succeeded) {
+        return tx.merchantPayout.update({
+          where: { id: payoutId },
+          data: { status: MerchantPayoutStatus.SUCCEEDED, processedAt: new Date() },
+        });
+      }
+
+      const wallet = await tx.merchantWallet.findUniqueOrThrow({ where: { id: payout.walletId } });
+      await tx.merchantWallet.update({
+        where: { id: wallet.id },
+        data: { availableBalance: { increment: payout.amount } },
+      });
+      const journalId = randomUUID();
+      for (const entry of [
+        { account: LedgerAccount.PAYOUT_CLEARING, direction: LedgerDirection.DEBIT, suffix: 'clearing-reversal' },
+        { account: LedgerAccount.MERCHANT_AVAILABLE, direction: LedgerDirection.CREDIT, suffix: 'available-reversal' },
+      ]) {
+        await tx.ledgerEntry.create({
+          data: {
+            journalId, walletId: wallet.id, shopId: payout.shopId,
+            merchantPayoutId: payout.id, type: LedgerEntryType.PAYOUT_REVERSAL,
+            account: entry.account, direction: entry.direction,
+            amount: payout.amount,
+            idempotencyKey: `payout:${payout.id}:${entry.suffix}`,
+          },
+        });
+      }
+      return tx.merchantPayout.update({
+        where: { id: payoutId },
+        data: { status: MerchantPayoutStatus.FAILED, failureReason: failureReason ?? 'Reversement manuel échoué', processedAt: new Date() },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+}

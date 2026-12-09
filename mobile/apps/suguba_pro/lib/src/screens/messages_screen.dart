@@ -1,0 +1,215 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:suguba_shared/suguba_shared.dart';
+
+import '../providers.dart';
+
+class MessagesScreen extends ConsumerStatefulWidget {
+  const MessagesScreen({
+    required this.shopId,
+    required this.canReply,
+    super.key,
+  });
+
+  final String shopId;
+  final bool canReply;
+
+  @override
+  ConsumerState<MessagesScreen> createState() => _MessagesScreenState();
+}
+
+class _MessagesScreenState extends ConsumerState<MessagesScreen> {
+  final _message = TextEditingController();
+  List<Map<String, dynamic>> _conversations = [];
+  List<Map<String, dynamic>> _messages = [];
+  String? _selected;
+  String? _error;
+  int _conversationPage = 1;
+  int _conversationTotal = 0;
+  int _messagePage = 1;
+  int _messageTotal = 0;
+  bool _loading = false;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_load);
+  }
+
+  @override
+  void dispose() {
+    _message.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final client = ref.read(apiClientProvider);
+      final conversations = await client.request<Map<String, dynamic>>(
+        path: '/conversations',
+        queryParameters: {
+          'shopId': widget.shopId,
+          'page': _conversationPage,
+          'limit': 20,
+        },
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      Map<String, dynamic>? messages;
+      if (_selected != null) {
+        messages = await client.request<Map<String, dynamic>>(
+          path: '/conversations/$_selected/messages',
+          queryParameters: {'page': _messagePage, 'limit': 20},
+          parser: (data) => Map<String, dynamic>.from(data as Map),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _conversations = (conversations['items'] as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+        _conversationTotal = (conversations['total'] as num).toInt();
+        if (messages != null) {
+          _messages = (messages['items'] as List)
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
+          _messageTotal = (messages['total'] as num).toInt();
+        }
+      });
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _send() async {
+    if (_selected == null || _message.text.trim().isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await ref
+          .read(apiClientProvider)
+          .request<void>(
+            path: '/conversations/$_selected/messages',
+            method: 'POST',
+            data: {'body': _message.text.trim()},
+            parser: (_) {},
+          );
+      _message.clear();
+      _messagePage = 1;
+      await _load();
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => ListView(
+    padding: const EdgeInsets.all(16),
+    children: [
+      Row(
+        children: [
+          Text('Discussions', style: Theme.of(context).textTheme.titleLarge),
+          const Spacer(),
+          IconButton(
+            onPressed: _loading ? null : _load,
+            icon: const Icon(Icons.refresh),
+            tooltip: 'Actualiser',
+          ),
+        ],
+      ),
+      if (_error != null)
+        Text(
+          _error!,
+          style: TextStyle(color: Theme.of(context).colorScheme.error),
+        ),
+      if (_loading) const LinearProgressIndicator(),
+      if (!_loading && _conversations.isEmpty) const Text('Aucune discussion.'),
+      for (final conversation in _conversations)
+        ListTile(
+          title: Text((conversation['customer'] as Map)['name'] as String),
+          selected: conversation['id'] == _selected,
+          onTap: _loading
+              ? null
+              : () {
+                  setState(() {
+                    _selected = conversation['id'] as String;
+                    _messagePage = 1;
+                    _messages = [];
+                  });
+                  _load();
+                },
+        ),
+      Row(
+        children: [
+          TextButton(
+            onPressed: _loading || _conversationPage <= 1
+                ? null
+                : () {
+                    setState(() => _conversationPage--);
+                    _load();
+                  },
+            child: const Text('Précédent'),
+          ),
+          Text('Page $_conversationPage'),
+          TextButton(
+            onPressed: _loading || _conversationPage * 20 >= _conversationTotal
+                ? null
+                : () {
+                    setState(() => _conversationPage++);
+                    _load();
+                  },
+            child: const Text('Suivant'),
+          ),
+        ],
+      ),
+      if (_selected != null) ...[
+        const Divider(),
+        for (final message in _messages)
+          ListTile(
+            title: Text((message['sender'] as Map)['name'] as String),
+            subtitle: Text(message['body'] as String),
+          ),
+        Row(
+          children: [
+            TextButton(
+              onPressed: _loading || _messagePage <= 1
+                  ? null
+                  : () {
+                      setState(() => _messagePage--);
+                      _load();
+                    },
+              child: const Text('Plus récents'),
+            ),
+            TextButton(
+              onPressed: _loading || _messagePage * 20 >= _messageTotal
+                  ? null
+                  : () {
+                      setState(() => _messagePage++);
+                      _load();
+                    },
+              child: const Text('Plus anciens'),
+            ),
+          ],
+        ),
+        if (widget.canReply) ...[
+          TextField(
+            controller: _message,
+            maxLength: 2000,
+            decoration: const InputDecoration(labelText: 'Votre réponse'),
+          ),
+          FilledButton(
+            onPressed: _sending ? null : _send,
+            child: const Text('Envoyer'),
+          ),
+        ],
+      ],
+    ],
+  );
+}

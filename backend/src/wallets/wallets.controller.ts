@@ -1,0 +1,58 @@
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { MerchantPayoutMode, PaymentProvider, Role } from '@prisma/client';
+import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { CurrentUser } from '../common/decorators/current-user.decorator';
+import { RequestUser } from '../common/types/request-user.type';
+import { PrismaService } from '../prisma/prisma.service';
+import { assertShopPermission, PERMISSIONS } from '../lib/permissions';
+import { WalletsService } from './wallets.service';
+
+class CreatePayoutDto {
+  @IsInt() @Min(1) amount!: number;
+  @IsEnum(MerchantPayoutMode) mode!: MerchantPayoutMode;
+  @IsString() destinationPhone!: string;
+  @IsOptional() @IsEnum(PaymentProvider) provider?: PaymentProvider;
+  @IsString() @MinLength(12) idempotencyKey!: string;
+}
+
+class ResolvePayoutDto {
+  @IsBoolean() succeeded!: boolean;
+  @IsOptional() @IsString() failureReason?: string;
+}
+
+@Controller()
+@UseGuards(JwtAuthGuard)
+export class WalletsController {
+  constructor(private readonly wallets: WalletsService, private readonly prisma: PrismaService) {}
+
+  @Post('merchant/:shopId/payouts')
+  async createPayout(
+    @CurrentUser() user: RequestUser,
+    @Param('shopId') shopId: string,
+    @Body() dto: CreatePayoutDto,
+  ) {
+    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.change_shop);
+    return this.wallets.requestPayout({ ...dto, shopId, requestedById: user.id });
+  }
+
+  @Get('merchant/:shopId/payouts')
+  async listPayouts(@CurrentUser() user: RequestUser, @Param('shopId') shopId: string) {
+    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.view_shop);
+    return this.prisma.merchantPayout.findMany({
+      where: { shopId }, orderBy: { createdAt: 'desc' }, take: 100,
+    });
+  }
+
+  @Patch('admin/payouts/:payoutId/resolve')
+  async resolvePayout(
+    @CurrentUser() user: RequestUser,
+    @Param('payoutId') payoutId: string,
+    @Body() dto: ResolvePayoutDto,
+  ) {
+    if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
+      throw new ForbiddenException('Accès réservé à ADMIN/SUPERADMIN.');
+    }
+    return this.wallets.resolveManualPayout(payoutId, dto.succeeded, dto.failureReason);
+  }
+}

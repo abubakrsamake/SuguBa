@@ -1,0 +1,239 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:suguba_shared/suguba_shared.dart';
+
+import '../providers.dart';
+import '../session.dart';
+
+class MessagesScreen extends ConsumerStatefulWidget {
+  const MessagesScreen({this.shopId, super.key});
+  final String? shopId;
+  @override
+  ConsumerState<MessagesScreen> createState() => _MessagesScreenState();
+}
+
+class _MessagesScreenState extends ConsumerState<MessagesScreen> {
+  final _text = TextEditingController();
+  List<Map<String, dynamic>> _conversations = [];
+  List<Map<String, dynamic>> _messages = [];
+  String? _selected;
+  String? _error;
+  int _page = 1, _total = 0, _messagePage = 1, _messageTotal = 0;
+  bool _loading = false, _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    Future.microtask(_start);
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  void _showError(ApiException error) {
+    if (!mounted) return;
+    setState(() {
+      _error = error.message;
+      if (error.code == ApiErrorCode.unauthorized) {
+        _conversations = [];
+        _messages = [];
+        _selected = null;
+      }
+    });
+  }
+
+  Future<void> _start() async {
+    if (!await requireClientSession(context, ref)) {
+      if (mounted) {
+        setState(() {
+          _conversations = [];
+          _messages = [];
+          _selected = null;
+        });
+      }
+      return;
+    }
+    if (!mounted) return;
+    if (widget.shopId != null && _selected == null) {
+      try {
+        final result = await ref
+            .read(apiClientProvider)
+            .request<Map<String, dynamic>>(
+              path: '/conversations',
+              method: 'POST',
+              data: {'shopId': widget.shopId},
+              parser: (data) => Map<String, dynamic>.from(data as Map),
+            );
+        _selected = result['id'] as String;
+      } on ApiException catch (error) {
+        _showError(error);
+        return;
+      }
+    }
+    if (mounted) await _load();
+  }
+
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final client = ref.read(apiClientProvider);
+      final conversations = await client.request<Map<String, dynamic>>(
+        path: '/conversations',
+        queryParameters: {'page': _page, 'limit': 20},
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      Map<String, dynamic>? messages;
+      if (_selected != null) {
+        messages = await client.request<Map<String, dynamic>>(
+          path: '/conversations/$_selected/messages',
+          queryParameters: {'page': _messagePage, 'limit': 20},
+          parser: (data) => Map<String, dynamic>.from(data as Map),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _conversations = (conversations['items'] as List)
+            .map((e) => Map<String, dynamic>.from(e as Map))
+            .toList();
+        _total = (conversations['total'] as num).toInt();
+        if (messages != null) {
+          _messages = (messages['items'] as List)
+              .map((e) => Map<String, dynamic>.from(e as Map))
+              .toList();
+          _messageTotal = (messages['total'] as num).toInt();
+        }
+      });
+    } on ApiException catch (error) {
+      _showError(error);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _send() async {
+    if (_selected == null || _text.text.trim().isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await ref
+          .read(apiClientProvider)
+          .request<void>(
+            path: '/conversations/$_selected/messages',
+            method: 'POST',
+            data: {'body': _text.text.trim()},
+            parser: (_) {},
+          );
+      _text.clear();
+      _messagePage = 1;
+      await _load();
+    } on ApiException catch (error) {
+      _showError(error);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(
+      title: const Text('Discussions'),
+      actions: [
+        IconButton(
+          onPressed: _loading ? null : _start,
+          icon: const Icon(Icons.refresh),
+        ),
+      ],
+    ),
+    body: ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        if (_loading) const LinearProgressIndicator(),
+        if (_error != null) Text(_error!),
+        if (!_loading && _conversations.isEmpty)
+          const Text('Aucune discussion.'),
+        for (final conversation in _conversations)
+          ListTile(
+            title: Text((conversation['shop'] as Map)['name'] as String),
+            selected: conversation['id'] == _selected,
+            onTap: _loading
+                ? null
+                : () {
+                    setState(() {
+                      _selected = conversation['id'] as String;
+                      _messagePage = 1;
+                      _messages = [];
+                    });
+                    _load();
+                  },
+          ),
+        Row(
+          children: [
+            TextButton(
+              onPressed: _loading || _page <= 1
+                  ? null
+                  : () {
+                      setState(() => _page--);
+                      _load();
+                    },
+              child: const Text('Précédent'),
+            ),
+            Text('Page $_page'),
+            TextButton(
+              onPressed: _loading || _page * 20 >= _total
+                  ? null
+                  : () {
+                      setState(() => _page++);
+                      _load();
+                    },
+              child: const Text('Suivant'),
+            ),
+          ],
+        ),
+        if (_selected != null) ...[
+          const Divider(),
+          for (final message in _messages)
+            ListTile(
+              title: Text((message['sender'] as Map)['name'] as String),
+              subtitle: Text(message['body'] as String),
+            ),
+          Row(
+            children: [
+              TextButton(
+                onPressed: _loading || _messagePage <= 1
+                    ? null
+                    : () {
+                        setState(() => _messagePage--);
+                        _load();
+                      },
+                child: const Text('Plus récents'),
+              ),
+              TextButton(
+                onPressed: _loading || _messagePage * 20 >= _messageTotal
+                    ? null
+                    : () {
+                        setState(() => _messagePage++);
+                        _load();
+                      },
+                child: const Text('Plus anciens'),
+              ),
+            ],
+          ),
+          TextField(
+            controller: _text,
+            maxLength: 2000,
+            decoration: const InputDecoration(labelText: 'Votre message'),
+          ),
+          FilledButton(
+            onPressed: _sending ? null : _send,
+            child: const Text('Envoyer'),
+          ),
+        ],
+      ],
+    ),
+  );
+}

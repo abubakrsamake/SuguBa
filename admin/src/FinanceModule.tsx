@@ -19,7 +19,8 @@ type AdminPayout = {
   processedAt: string | null;
   failureReason: string | null;
   createdAt: string;
-  shop: { name: string };\n  audits: Array<{ action: string; reason: string; createdAt: string; actor: { name: string } }>; 
+  shop: { name: string };
+  audits: Array<{ action: string; reason: string; createdAt: string; actor: { name: string } }>;
 };
 
 type FinanceSummary = {
@@ -150,7 +151,8 @@ export default function FinanceModule() {
                         <td>{payout.destinationPhone || '—'}</td>
                         <td>{payout.mode === 'MANUAL' ? 'Manuel' : 'Automatique'}</td>
                         <td>{payout.status}</td>
-                        <td>{new Date(payout.createdAt).toLocaleString('fr-FR')}</td>\n                        <td>{payout.audits.length ? payout.audits.map((audit, index) => <div key={`${audit.action}-${audit.createdAt}-${index}`}><strong>{audit.action}</strong><br />{audit.reason} · {audit.actor.name}<br /><small>{new Date(audit.createdAt).toLocaleString('fr-FR')}</small></div>) : '—'}</td>
+                        <td>{new Date(payout.createdAt).toLocaleString('fr-FR')}</td>
+                        <td>{payout.audits.length ? payout.audits.map((audit, index) => <div key={`${audit.action}-${audit.createdAt}-${index}`}><strong>{audit.action}</strong><br />{audit.reason} · {audit.actor.name}<br /><small>{new Date(audit.createdAt).toLocaleString('fr-FR')}</small></div>) : '—'}</td>
                       </tr>
                     ))}
                   </tbody>

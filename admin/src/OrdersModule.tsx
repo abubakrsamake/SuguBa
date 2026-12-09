@@ -123,7 +123,7 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
         <div className="order-history">
           {selected.audits?.length ? selected.audits.map((event) => <div className="order-history-event" key={event.id}>
             <span className="order-history-dot" />
-            <div><strong>{event.action === 'STATUS_CHANGED' ? `Statut : ${labels[event.fromStatus ?? ''] ?? event.fromStatus ?? '—'} → ${labels[event.toStatus ?? ''] ?? event.toStatus ?? '—'}` : event.action === 'DRIVER_ASSIGNED' ? 'Livreur affecté' : event.action === 'DRIVER_REASSIGNED' ? 'Livreur réaffecté' : event.action === 'DRIVER_UNASSIGNED' ? 'Livreur retiré' : event.action}</strong>
+            <div><strong>{event.action === 'STATUS_CHANGED' ? `Statut : ${labels[event.fromStatus ?? ''] ?? event.fromStatus ?? '—'} → ${labels[event.toStatus ?? ''] ?? event.toStatus ?? '—'}` : event.action === 'DRIVER_ASSIGNED' ? 'Livreur affecté' : event.action === 'DRIVER_REASSIGNED' ? 'Livreur réaffecté' : event.action === 'DRIVER_UNASSIGNED' ? 'Livreur retiré' : event.action === 'DELIVERY_CONFIRMED' ? 'Livraison confirmée' : event.action}</strong>
               <small>{event.actor?.name ?? 'Compte inconnu'} · {date(event.createdAt)}</small>
               {event.reason && <p>Motif : {event.reason}</p>}
               {event.previousDriverId && <small>Ancien livreur : {event.previousDriverId.slice(0, 8)}</small>}

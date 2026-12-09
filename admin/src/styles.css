@@ -1,7 +1,7 @@
 :root {
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-  color: #0f172a;
-  background: #eff4ff;
+  color: #111827;
+  background: #F3F4F6;
   line-height: 1.5;
   font-weight: 400;
 }
@@ -17,7 +17,7 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  background: linear-gradient(180deg, #eef4ff 0%, #f8fafc 100%);
+  background: linear-gradient(180deg, #F3F4F6 0%, #f8fafc 100%);
 }
 
 button,
@@ -41,7 +41,7 @@ button {
   display: grid;
   place-items: center;
   padding: 24px;
-  background: linear-gradient(180deg, #eef4ff 0%, #f8fafc 100%);
+  background: linear-gradient(180deg, #F3F4F6 0%, #f8fafc 100%);
 }
 
 .auth-panel {
@@ -90,7 +90,7 @@ button {
   top: 0;
   align-self: start;
   height: 100vh;
-  background: #0f172a;
+  background: #111827;
   color: white;
   padding: 28px 20px;
   display: flex;
@@ -109,7 +109,7 @@ button {
   width: 42px;
   height: 42px;
   border-radius: 14px;
-  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
+  background: linear-gradient(135deg, #3B82F6, #2563EB);
   display: grid;
   place-items: center;
   font-weight: 800;
@@ -146,7 +146,7 @@ button {
 }
 
 .nav-item.active {
-  background: linear-gradient(135deg, #7c3aed, #5b21b6);
+  background: linear-gradient(135deg, #2563EB, #1D4ED8);
 }
 
 .nav-item:hover {
@@ -214,13 +214,13 @@ button {
 }
 
 .primary-btn {
-  background: linear-gradient(135deg, #7c3aed, #4f46e5);
+  background: linear-gradient(135deg, #2563EB, #1D4ED8);
   color: white;
 }
 
 .ghost-btn {
   background: #f1f5f9;
-  color: #0f172a;
+  color: #111827;
 }
 
 .logout-btn {
@@ -343,7 +343,7 @@ button {
 
 .chart-bars span {
   flex: 1;
-  background: linear-gradient(180deg, #c4b5fd, #7c3aed);
+  background: linear-gradient(180deg, #93C5FD, #2563EB);
   border-radius: 10px 10px 0 0;
 }
 
@@ -359,7 +359,7 @@ button {
   width: 120px;
   height: 120px;
   border-radius: 50%;
-  background: conic-gradient(#7c3aed 0 76%, #cbd5e1 76% 100%);
+  background: conic-gradient(#2563EB 0 76%, #cbd5e1 76% 100%);
   display: grid;
   place-items: center;
   position: relative;
@@ -476,7 +476,7 @@ button {
 }
 
 .dot-purple {
-  background: #7c3aed;
+  background: #2563EB;
 }
 
 .table-wrap {
@@ -502,8 +502,8 @@ button {
 .table-action {
   padding: 6px 9px;
   border-radius: 8px;
-  color: #4338ca;
-  background: #eef2ff;
+  color: #1D4ED8;
+  background: #EFF6FF;
 }
 
 .table-action.danger {
@@ -596,7 +596,7 @@ th {
   width: 36px;
   height: 36px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #dbeafe, #c4b5fd);
+  background: linear-gradient(135deg, #dbeafe, #93C5FD);
   display: grid;
   place-items: center;
   font-weight: 700;
@@ -660,8 +660,8 @@ select {
 }
 
 .filter-button.active {
-  background: #e0e7ff;
-  color: #4338ca;
+  background: #DBEAFE;
+  color: #1D4ED8;
 }
 
 .payment-list {
@@ -723,8 +723,8 @@ select {
 .permission-chip {
   display: inline-flex;
   border-radius: 999px;
-  background: #eef2ff;
-  color: #4338ca;
+  background: #EFF6FF;
+  color: #1D4ED8;
   padding: 6px 10px;
   font-size: 0.78rem;
 }

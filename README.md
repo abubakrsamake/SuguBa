@@ -116,6 +116,28 @@ npm run start:dev
 
 L'API écoute par défaut sur `http://localhost:3000/api/v1`.
 
+### Affectation et confirmation des livraisons
+
+Les commandes confirmées peuvent être affectées à un compte `DRIVER` actif via
+`PATCH /api/v1/orders/:id/driver` avec `{ "driverId": "<uuid>" }`.
+La permission dédiée `orders.assign_driver` est accordée au propriétaire
+marchand, à l'administrateur et au rôle de gestionnaire de boutique ; elle
+n'est pas accordée aux agents commerciaux par défaut.
+
+Le client (ou le marchand lorsqu'il est le client de la commande) demande le
+code via `POST /api/v1/delivery/orders/:id/otp`. Le livreur affecté le saisit
+via `POST /api/v1/delivery/orders/:id/confirm` avec `{ "otp": "123456" }`.
+Le code est haché avec HMAC-SHA256, expire après 5 minutes, est limité à cinq
+tentatives et les renvois sont espacés d'au moins 60 secondes. En
+développement, l'API retourne `developmentOtp` pour permettre les tests.
+
+**Prérequis production :** l'envoi SMS/WhatsApp n'est pas encore intégré.
+L'émission du code est donc désactivée en production tant qu'un fournisseur
+de notification n'est pas configuré. Définir `DELIVERY_OTP_SECRET` avec au
+moins 32 caractères aléatoires dans l'environnement backend ; ne jamais
+committer cette valeur. Ne pas activer les livraisons réelles avant
+l'intégration et le test du canal de notification.
+
 ## Interfaces React
 
 ### Administration

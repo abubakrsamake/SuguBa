@@ -45,7 +45,7 @@ export class DeliveryService {
   }
 
   async requestDeliveryOtp(user: RequestUser, orderId: string) {
-    if (user.role !== Role.CLIENT) {
+    if (user.role !== Role.CLIENT && user.role !== Role.MERCHANT) {
       throw new ForbiddenException('Seul le client de la commande peut demander le code.');
     }
 

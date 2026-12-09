@@ -68,7 +68,7 @@ export class RefundsService {
         throw new ConflictException('Le paiement a changé. Rechargez la commande.');
       }
       const commission = payment.order.commission;
-      if (!commission || ![CommissionStatus.HELD, CommissionStatus.EARNED, CommissionStatus.ADJUSTED].includes(commission.status)) {
+      if (!commission || !([CommissionStatus.HELD, CommissionStatus.EARNED, CommissionStatus.ADJUSTED] as CommissionStatus[]).includes(commission.status)) {
         throw new ConflictException('Les données de commission ne permettent pas un remboursement.');
       }
       const reserved = await tx.paymentRefund.aggregate({

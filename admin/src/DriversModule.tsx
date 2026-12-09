@@ -12,7 +12,7 @@ type Driver = {
 };
 type PaginatedDrivers = { items: Driver[]; total: number; page: number; limit: number };
 
-type Props = { search: string };
+type Props = { search: string; canManageAvailability: boolean };
 
 const statusLabels: Record<string, string> = {
   ACTIVE: 'Actif',
@@ -31,7 +31,7 @@ function formatDate(value?: string) {
   }).format(date);
 }
 
-export default function DriversModule({ search }: Props) {
+export default function DriversModule({ search, canManageAvailability }: Props) {
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -75,6 +75,30 @@ export default function DriversModule({ search }: Props) {
       setSelected(detail);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Détails indisponibles.');
+    }
+  };
+
+  const overrideAvailability = async () => {
+    if (!selected) return;
+    const available = !selected.driverAvailable;
+    const reason = window.prompt(
+      available ? 'Motif de la remise en disponibilité :' : 'Motif de la mise en indisponibilité :',
+    )?.trim();
+    if (!reason) return;
+    if (reason.length < 5) {
+      setError('Le motif doit contenir au moins 5 caractères.');
+      return;
+    }
+    try {
+      await apiRequest(`/drivers/${selected.id}/availability`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ available, reason }),
+      });
+      await openDetails(selected);
+      await loadDrivers();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Modification de disponibilité impossible.');
     }
   };
 
@@ -126,6 +150,15 @@ export default function DriversModule({ search }: Props) {
             <div className="panel-header">
               <div><p className="small-label">Fiche livreur</p><h3>{selected.name}</h3></div>
               <Status active={selected.status === 'ACTIVE'} label={statusLabels[selected.status] || selected.status} />
+              {canManageAvailability && (
+                <button
+                  className="ghost-btn"
+                  onClick={() => void overrideAvailability()}
+                  disabled={selected.status !== 'ACTIVE' && !selected.driverAvailable}
+                >
+                  {selected.driverAvailable ? 'Forcer indisponible' : 'Forcer disponible'}
+                </button>
+              )}
             </div>
             <dl className="detail-grid">
               <div><dt>Identifiant</dt><dd>{selected.id}</dd></div>

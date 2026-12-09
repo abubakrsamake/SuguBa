@@ -42,8 +42,13 @@ export class PaymentsService {
       },
       update: {},
     });
-    if (transaction.orderId !== orderId || transaction.provider !== provider) {
-      throw new ConflictException('Clé idempotente déjà utilisée pour une autre opération.');
+    if (
+      transaction.orderId !== orderId ||
+      transaction.provider !== provider ||
+      transaction.phone !== phone ||
+      Number(transaction.amount.toFixed(0)) !== amount
+    ) {
+      throw new ConflictException('Clé idempotente déjà utilisée pour une demande de paiement différente.');
     }
     if (transaction.checkoutUrl) return transaction;
 
@@ -68,17 +73,24 @@ export class PaymentsService {
     if (!event.externalTransactionId || !event.deduplicationKey || event.mobileMoneyFee > event.amount) {
       throw new BadRequestException('Identifiants ou frais du webhook invalides.');
     }
+    const payloadHash = createHash('sha256').update(JSON.stringify(event)).digest('hex');
     const alreadySeen = await this.prisma.paymentWebhookEvent.findUnique({
       where: { provider_deduplicationKey: { provider, deduplicationKey: event.deduplicationKey } },
     });
-    if (alreadySeen) return { accepted: true, duplicate: true };
-
-    const payloadHash = createHash('sha256').update(JSON.stringify(event)).digest('hex');
+    if (alreadySeen) {
+      if (alreadySeen.payloadHash !== payloadHash) {
+        throw new ConflictException('Identifiant de webhook déjà utilisé avec un contenu différent.');
+      }
+      return { accepted: true, duplicate: true };
+    }
 
     if (!event.paid) {
       return this.prisma.$transaction(async (tx) => {
         const payment = await tx.paymentTransaction.findUnique({ where: { id: event.transactionId } });
         if (!payment || payment.provider !== provider) throw new NotFoundException('Transaction de paiement introuvable.');
+        if (Number(payment.amount.toFixed(0)) !== event.amount || event.currency !== 'XOF') {
+          throw new BadRequestException('Le montant ou la devise du webhook ne correspond pas à la transaction.');
+        }
         await tx.paymentWebhookEvent.create({
           data: { provider, deduplicationKey: event.deduplicationKey, paymentTransactionId: payment.id, payloadHash },
         });

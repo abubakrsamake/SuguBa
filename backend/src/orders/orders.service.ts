@@ -267,6 +267,33 @@ export class OrdersService {
     return order;
   }
 
+  async assignDriver(user: RequestUser, orderId: string, driverId: string | null) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, shopId: true, status: true },
+    });
+    if (!order) throw new NotFoundException('Commande introuvable.');
+    await assertShopPermission(this.prisma, user, order.shopId, PERMISSIONS.orders.change_order_status);
+
+    if ([OrderStatus.DELIVERED, OrderStatus.CANCELLED, OrderStatus.REFUNDED].includes(order.status)) {
+      throw new ConflictException('Une commande terminée ou annulée ne peut pas être réaffectée.');
+    }
+    if (driverId) {
+      const driver = await this.prisma.user.findUnique({
+        where: { id: driverId },
+        select: { id: true, role: true, status: true },
+      });
+      if (!driver || driver.role !== Role.DRIVER || driver.status !== 'ACTIVE') {
+        throw new BadRequestException('Le livreur doit être un compte DRIVER actif.');
+      }
+    }
+    const updated = await this.prisma.order.updateMany({
+      where: { id: orderId, status: order.status },
+      data: { driverId },
+    });
+    if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
+    return this.prisma.order.findUnique({ where: { id: orderId } });
+  }
   async exportCsv(user: RequestUser, shopId?: string) {
     if (shopId) {
       await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.orders.view_order);
@@ -330,10 +357,13 @@ export class OrdersService {
     if (order.customerId === user.id && status === OrderStatus.CANCELLED && hasPermission(user, PERMISSIONS.orders.cancel_order)) {
       allowed = canTransitionOrderStatus({ ...user, role: Role.CLIENT }, order.status, status);
     } else if (user.role === Role.DRIVER) {
-      if (order.driverId !== user.id) {
+      if (order.driverId !== user.id || !hasPermission(user, PERMISSIONS.orders.change_order_status)) {
         throw new ForbiddenException('Cette commande ne vous est pas affectée.');
       }
-      throw new BadRequestException('Le livreur doit utiliser le processus sécurisé de confirmation de livraison.');
+      if (status !== OrderStatus.DELIVERING || order.status !== OrderStatus.CONFIRMED) {
+        throw new BadRequestException('Le livreur peut démarrer uniquement une commande confirmée qui lui est affectée. La confirmation de livraison reste sécurisée séparément.');
+      }
+      allowed = true;
     } else {
       const permission = status === OrderStatus.CANCELLED
         ? PERMISSIONS.orders.cancel_order

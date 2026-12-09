@@ -40,6 +40,14 @@ Le périmètre provisoire est strictement limité à **Orange Money** et **Moov 
 
 **Décision prise : option A.** Le client envoie le paiement sur le compte officiel SuguBa ; SuguBa centralise les fonds, vérifie l'encaissement dans le compte destinataire, puis comptabilise séparément la somme due au commerçant et la commission SuguBa avant le reversement. Le numéro officiel, le nom du titulaire et les instructions exactes doivent provenir de la configuration opérationnelle validée ; ils ne doivent pas être codés en dur ni inventés. Le rapprochement doit être effectué par un administrateur disposant d'une permission financière dédiée. Le commerçant ne peut pas confirmer lui-même qu'un paiement a été reçu sur le compte central SuguBa.
 
+**Coordonnées initiales communiquées pour la configuration de lancement (Mali) :**
+- Orange Money : `84507563`
+- Moov Money : `62025994`
+
+Ces valeurs sont des valeurs initiales, pas des constantes applicatives. Elles doivent être enregistrées dans une configuration persistée en base et modifiables depuis une page « Paramètres de paiement » du panneau admin. Un administrateur habilité doit pouvoir modifier séparément le numéro Orange Money et le numéro Moov Money, activer/désactiver temporairement un opérateur, et enregistrer le nom du titulaire ainsi que les instructions client. Chaque modification doit être validée côté serveur et journalisée (ancienne valeur, nouvelle valeur, auteur, date/heure et motif). Prévoir une confirmation renforcée avant enregistrement et ne jamais autoriser les rôles commerçant, client ou livreur à modifier ces paramètres.
+
+Le backend doit fournir une lecture publique limitée aux seules instructions nécessaires au paiement (opérateur disponible, numéro, titulaire et texte d'instruction), sans exposer l'historique d'audit ni les données internes. La modification doit passer par une route admin protégée par une permission dédiée, par exemple `payments.manage_instructions`. Les applications Flutter, web et admin consomment les valeurs depuis l'API ; aucun numéro ne doit être compilé dans leurs sources. Les commandes déjà créées doivent conserver un instantané du numéro et des instructions présentés au moment de la commande, afin qu'une modification ultérieure ne change pas rétroactivement les coordonnées d'un paiement en cours.
+
 ### C. CinetPay (phase ultérieure)
 
 - L'intégration doit être exclusivement côté NestJS ; aucune clé API ou mot de passe CinetPay ne doit être embarqué dans Flutter, web ou admin.

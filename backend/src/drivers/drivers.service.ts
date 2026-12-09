@@ -54,6 +54,7 @@ export class DriversService {
         status: true, driverAvailable: true, driverLastLatitude: true,
         driverLastLongitude: true, driverLocationUpdatedAt: true,
         createdAt: true, updatedAt: true,
+        _count: { select: { assignedDeliveries: true } },
         assignedDeliveries: {
           select: { id: true, status: true, createdAt: true, deliveredAt: true, shop: { select: { name: true } } },
           orderBy: { createdAt: 'desc' },

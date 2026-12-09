@@ -612,6 +612,9 @@ model PaymentRefund {
   amount               Decimal             @db.Decimal(14, 2)
   productAmount        Decimal             @default(0) @db.Decimal(14, 2)
   deliveryAmount       Decimal             @default(0) @db.Decimal(14, 2)
+  platformProductAmount Decimal            @default(0) @db.Decimal(14, 2)
+  merchantProductAmount Decimal            @default(0) @db.Decimal(14, 2)
+  merchantDeliveryAmount Decimal           @default(0) @db.Decimal(14, 2)
   currency             String              @default("XOF")
   status               PaymentRefundStatus @default(PENDING)
   externalRefundId     String?

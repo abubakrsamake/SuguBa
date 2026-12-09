@@ -261,6 +261,8 @@ model Order {
   refundedAt                 DateTime?
   deliveryOtpHash            String?
   deliveryOtpExpiresAt       DateTime?
+  deliveryOtpRequestedAt     DateTime?
+  deliveryOtpAttempts        Int                         @default(0)
   deliveryOtpVerifiedAt      DateTime?
   deliveryConfirmationMethod DeliveryConfirmationMethod?
   notes                      String?

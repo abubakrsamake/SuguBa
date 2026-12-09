@@ -1103,3 +1103,6 @@ select {
 .order-control small, .order-note { color: #64748b; font-size: 0.82rem; font-weight: 400; }
 .order-action { margin: 8px 8px 0 0; }
 .order-detail-panel h4 { margin: 18px 0 8px; color: #111827; }
+
+.orders-module .danger-btn { background: #fff; color: #b91c1c; border: 1px solid #fecaca; border-radius: 9px; padding: 10px 14px; font-weight: 600; }
+.orders-module .danger-btn:disabled { opacity: .55; cursor: not-allowed; }

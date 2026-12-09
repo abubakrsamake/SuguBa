@@ -8,8 +8,8 @@ import { PAYMENT_ADAPTERS } from './payment-provider.port';
   controllers: [PaymentsController, PaymentWebhookController],
   providers: [
     PaymentsService,
-    // Register real Orange Money, Wave and Moov adapters here after implementing
-    // their provider-specific signature, checkout, refund and payout contracts.
+    // Register only the Orange Money and Moov adapters for the initial Mali rollout,
+    // after implementing their provider-specific contracts. Wave is deferred.
     { provide: PAYMENT_ADAPTERS, useValue: [] },
   ],
   exports: [PaymentsService, PAYMENT_ADAPTERS],

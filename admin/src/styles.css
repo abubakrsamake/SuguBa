@@ -1106,3 +1106,10 @@ select {
 
 .orders-module .danger-btn { background: #fff; color: #b91c1c; border: 1px solid #fecaca; border-radius: 9px; padding: 10px 14px; font-weight: 600; }
 .orders-module .danger-btn:disabled { opacity: .55; cursor: not-allowed; }
+
+.order-history { display: flex; flex-direction: column; gap: 0; margin: 10px 0 18px; }
+.order-history-event { display: flex; gap: 12px; padding: 11px 0; border-bottom: 1px solid #e5e7eb; }
+.order-history-dot { width: 9px; height: 9px; flex: 0 0 9px; margin: 5px 0 0 2px; border-radius: 50%; background: #2563eb; }
+.order-history-event > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.order-history-event strong { color: #111827; font-size: .88rem; }
+.order-history-event small, .order-history-event p { color: #64748b; font-size: .78rem; margin: 0; overflow-wrap: anywhere; }

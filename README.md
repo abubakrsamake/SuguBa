@@ -354,6 +354,7 @@ Les variables attendues sont documentées dans `backend/.env.example`. Pour un d
 | `GET` | `/api/v1/products/merchant` | Produits accessibles à l'opérateur |
 | `GET` | `/api/v1/orders` | Commandes accessibles |
 | `POST` | `/api/v1/uploads/images` | Upload d'images |
+| `POST` | `/api/v1/admin/orders/:orderId/refunds` | Remboursement Mobile Money (ADMIN uniquement) |
 | `GET` | `/api/v1/users` | Gestion utilisateurs, réservée aux admins |
 
 ## Déploiement
@@ -368,3 +369,10 @@ Avant un déploiement de production :
 6. utiliser HTTPS ;
 7. configurer une sauvegarde de la base et des médias ;
 8. exécuter les tests et builds ci-dessus.
+
+
+### Remboursements Mobile Money
+
+Le endpoint d'administration accepte `productAmount`, `deliveryAmount`, `reason` et une `idempotencyKey` unique (montants en FCFA entiers). Les remboursements déjà en traitement sont réservés dans le plafond remboursable afin d'empêcher les demandes concurrentes de dépasser le montant payé. La répartition plateforme/commerçant est enregistrée avant l'appel fournisseur ; le journal comptable et les soldes sont mis à jour uniquement après confirmation du fournisseur.
+
+**Limitation de déploiement :** les adaptateurs Orange Money, Wave et Moov Money ne sont pas encore configurés dans `PaymentsModule`. En leur absence, le endpoint refuse de démarrer un remboursement. Un résultat fournisseur incertain reste en `PROCESSING` et nécessite un rapprochement auprès du fournisseur avant toute nouvelle opération. Ne pas activer ce flux en production avant l'intégration et les tests réels de l'adaptateur.

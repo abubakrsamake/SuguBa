@@ -78,6 +78,30 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
     }
   };
 
+  const changeDriverStatus = async () => {
+    if (!selected) return;
+    const status = selected.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+    const reason = window.prompt(
+      status === 'SUSPENDED' ? 'Motif obligatoire de suspension :' : 'Motif obligatoire de réactivation :',
+    )?.trim();
+    if (!reason) return;
+    if (reason.length < 5) {
+      setError('Le motif doit contenir au moins 5 caractères.');
+      return;
+    }
+    try {
+      await apiRequest(`/drivers/${selected.id}/status`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, reason }),
+      });
+      await openDetails(selected);
+      await loadDrivers();
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Modification du statut impossible.');
+    }
+  };
+
   const overrideAvailability = async () => {
     if (!selected) return;
     const available = !selected.driverAvailable;
@@ -157,6 +181,15 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
                   disabled={selected.status !== 'ACTIVE' && !selected.driverAvailable}
                 >
                   {selected.driverAvailable ? 'Forcer indisponible' : 'Forcer disponible'}
+                </button>
+              )}
+              {canManageAvailability && (
+                <button
+                  className="ghost-btn"
+                  onClick={() => void changeDriverStatus()}
+                  disabled={selected.status !== 'ACTIVE' && selected.status !== 'SUSPENDED'}
+                >
+                  {selected.status === 'SUSPENDED' ? 'Réactiver le compte' : 'Suspendre le compte'}
                 </button>
               )}
             </div>

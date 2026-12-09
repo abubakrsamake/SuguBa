@@ -8,6 +8,7 @@ type Order = {
   cancellationReason?: string | null; notes?: string | null; createdAt: string; updatedAt?: string;
   shop?: { id: string; name: string }; customer?: { id: string; name: string };
   driver?: { id: string; name: string; phone: string | null } | null;
+  audits?: Array<{ id: string; action: string; fromStatus?: string | null; toStatus?: string | null; previousDriverId?: string | null; newDriverId?: string | null; reason?: string | null; createdAt: string; actor: { id: string; name: string; role: string } }>;
   items: Array<{ id: string; quantity: number; unitPrice: number | string; totalPrice: number | string; product?: { name: string }; variant?: { sku?: string | null; size?: string | null; color?: string | null } }>;
 };
 type Props = { search: string; canAssignDriver: boolean; canChangeStatus: boolean; canCancel: boolean };
@@ -118,6 +119,18 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
           {selected.notes && <div><dt>Note client</dt><dd>{selected.notes}</dd></div>}
         </dl>
         <h4>Articles</h4><div className="order-items">{selected.items?.map((item) => <div key={item.id}><span>{item.product?.name ?? 'Article'} · Qté {item.quantity}</span><strong>{money.format(Number(item.totalPrice))}</strong></div>)}</div>
+        <h4>Historique des opérations</h4>
+        <div className="order-history">
+          {selected.audits?.length ? selected.audits.map((event) => <div className="order-history-event" key={event.id}>
+            <span className="order-history-dot" />
+            <div><strong>{event.action === 'STATUS_CHANGED' ? `Statut : ${labels[event.fromStatus ?? ''] ?? event.fromStatus ?? '—'} → ${labels[event.toStatus ?? ''] ?? event.toStatus ?? '—'}` : event.action === 'DRIVER_ASSIGNED' ? 'Livreur affecté' : event.action === 'DRIVER_REASSIGNED' ? 'Livreur réaffecté' : event.action === 'DRIVER_UNASSIGNED' ? 'Livreur retiré' : event.action}</strong>
+              <small>{event.actor?.name ?? 'Compte inconnu'} · {date(event.createdAt)}</small>
+              {event.reason && <p>Motif : {event.reason}</p>}
+              {event.previousDriverId && <small>Ancien livreur : {event.previousDriverId.slice(0, 8)}</small>}
+              {event.newDriverId && <small>Nouveau livreur : {event.newDriverId.slice(0, 8)}</small>}
+            </div>
+          </div>) : <p className="order-note">Aucun événement enregistré pour cette commande.</p>}
+        </div>
         {canAssignDriver && ['CONFIRMED', 'DELIVERING'].includes(selected.status) && !['CANCELLED', 'DELIVERED', 'REFUNDED', 'PARTIALLY_REFUNDED'].includes(selected.status) && <label className="order-control">Affecter un livreur disponible<select disabled={busy} value={selected.driver?.id ?? ''} onChange={(e) => void assign(e.target.value)}><option value="">Non affecté</option>{drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.name} · {driver.phone ?? '—'}</option>)}</select><small>Seuls les comptes actifs déclarés disponibles sont proposés.</small></label>}
         {canChangeStatus && selected.status === 'PENDING' && <button className="primary-btn order-action" disabled={busy || !selected.paidAt} onClick={() => void changeStatus('CONFIRMED')}>Confirmer la commande payée</button>}
         {canChangeStatus && selected.status === 'CONFIRMED' && selected.driver && <button className="primary-btn order-action" disabled={busy} onClick={() => void changeStatus('DELIVERING')}>Démarrer la livraison</button>}

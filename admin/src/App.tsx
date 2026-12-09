@@ -340,6 +340,8 @@ function App() {
       content: (
         <UserForm
           user={user}
+          canManageRole={currentUser.isSuperAdmin}
+          canManageStatus={currentUser.permissions.includes('users.manage_user_status')}
           onCancel={() => setModal(null)}
           onSubmit={(payload) =>
             void mutate(
@@ -1203,8 +1205,12 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   );
 }
 
-function UserForm({ user, onSubmit, onCancel }: {
-  user?: User; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
+function UserForm({ user, canManageRole = true, canManageStatus = true, onSubmit, onCancel }: {
+  user?: User;
+  canManageRole?: boolean;
+  canManageStatus?: boolean;
+  onSubmit: (payload: Record<string, unknown>) => void;
+  onCancel: () => void;
 }) {
   const [form, setForm] = useState({
     name: user?.name ?? '', username: user?.username ?? '', phone: user?.phone ?? '', email: user?.email ?? '',
@@ -1230,8 +1236,8 @@ function UserForm({ user, onSubmit, onCancel }: {
       <label>Pseudo<input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
       <label>Adresse e-mail<input type="email" maxLength={254} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
       <label>Téléphone<input required={!user || Boolean(user.phone)} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
-      <label>Rôle<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map((role) => <option key={role}>{role}</option>)}</select></label>
-      <label>Statut<select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as UserStatus })}>{USER_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+      <label>Rôle<select value={form.role} disabled={Boolean(user) && !canManageRole} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map((role) => <option key={role}>{role}</option>)}</select>{Boolean(user) && !canManageRole && <small>Seul le superadmin peut modifier le rôle.</small>}</label>
+      <label>Statut<select value={form.status} disabled={Boolean(user) && !canManageStatus} onChange={(e) => setForm({ ...form, status: e.target.value as UserStatus })}>{USER_STATUSES.map((status) => <option key={status}>{status}</option>)}</select>{Boolean(user) && !canManageStatus && <small>Permission de gestion du statut requise.</small>}</label>
       <label>{user ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe'}<input type="password" required={!user} minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
       <label>Photo de profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></label>
       {(photo || user?.photoUrl) && <ImagePreviews files={photo ? [photo] : []} urls={user?.photoUrl ? [user.photoUrl] : []} />}

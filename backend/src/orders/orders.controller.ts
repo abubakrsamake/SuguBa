@@ -78,6 +78,6 @@ export class OrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(updateOrderStatusSchema)) dto: UpdateOrderStatusDto,
   ) {
-    return this.ordersService.updateStatus(user, id, dto.status);
+    return this.ordersService.updateStatus(user, id, dto.status, dto.reason);
   }
 }

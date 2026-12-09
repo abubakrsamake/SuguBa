@@ -104,7 +104,8 @@ export default function DriversModule({ search }: Props) {
           rows={drivers.map((driver) => [
             <EntityTitle key="driver" title={driver.name} subtitle={driver.username || driver.id.slice(0, 8)} />,
             driver.phone || '—',
-            <Status key="status" active={driver.status === 'ACTIVE'} label={statusLabels[driver.status] || driver.status} />,\n            <Status key="availability" active={driver.driverAvailable} label={driver.driverAvailable ? 'Disponible' : 'Indisponible'} />,
+            <Status key="status" active={driver.status === 'ACTIVE'} label={statusLabels[driver.status] || driver.status} />,
+            <Status key="availability" active={driver.driverAvailable} label={driver.driverAvailable ? 'Disponible' : 'Indisponible'} />,
             formatDate(driver.createdAt),
             <button key="view" className="ghost-btn" onClick={() => void openDetails(driver)}>Consulter</button>,
           ])}

@@ -18,4 +18,5 @@ backend/uploads/
 **/*.keystore
 npm-debug.log*
 .DS_Store
+*.zip
 prompt.txt

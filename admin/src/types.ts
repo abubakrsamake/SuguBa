@@ -8,6 +8,7 @@ export type AuthUser = {
   isSuperAdmin: boolean;
   username?: string | null;
   name: string;
+  photoUrl?: string | null;
   role: Role;
   status: UserStatus;
   permissions: string[];

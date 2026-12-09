@@ -16,9 +16,15 @@ const client2Phone = '+22360000006';
 const driverPhone = '+22360000007';
 
 async function main() {
-  const seedPassword = process.env.SEED_PASSWORD ?? 'SuguBa@2026';
-  if (seedPassword.length < 8) {
-    throw new Error('SEED_PASSWORD doit contenir au moins 8 caractères.');
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('Le seed de démonstration est interdit en production.');
+  }
+  if (process.env.ALLOW_DEMO_SEED !== 'true') {
+    throw new Error('Définissez explicitement ALLOW_DEMO_SEED=true pour autoriser les données de démonstration.');
+  }
+  const seedPassword = process.env.SEED_PASSWORD;
+  if (!seedPassword || seedPassword.length < 12) {
+    throw new Error('SEED_PASSWORD est obligatoire et doit contenir au moins 12 caractères.');
   }
   const passwordHash = await bcrypt.hash(seedPassword, 10);
 

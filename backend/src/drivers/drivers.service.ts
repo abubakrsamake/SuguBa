@@ -84,7 +84,7 @@ export class DriversService {
     return { driverAvailable: updated.driverAvailable };
   }
 
-  async setAdminStatus(actor: RequestUser, id: string, status: UserStatus.ACTIVE | UserStatus.SUSPENDED, reason: string) {
+  async setAdminStatus(actor: RequestUser, id: string, status: UserStatus, reason: string) {
     this.assertAdminPermission(actor, PERMISSIONS.users.manage_user_status);
     if (id === actor.id) throw new BadRequestException('Vous ne pouvez pas modifier votre propre statut.');
     const driver = await this.prisma.user.findFirst({

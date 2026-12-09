@@ -73,10 +73,11 @@ export class RefundsService {
       }
       const reserved = await tx.paymentRefund.aggregate({
         where: { paymentTransactionId: payment.id, status: { in: [PaymentRefundStatus.PROCESSING, PaymentRefundStatus.SUCCEEDED] } },
-        _sum: { productAmount: true, deliveryAmount: true },
+        _sum: { amount: true, productAmount: true, deliveryAmount: true },
       });
       const alreadyProduct = Number((reserved._sum.productAmount ?? new Prisma.Decimal(0)).toFixed(0));
       const alreadyDelivery = Number((reserved._sum.deliveryAmount ?? new Prisma.Decimal(0)).toFixed(0));
+      const alreadyTotal = Number((reserved._sum.amount ?? new Prisma.Decimal(0)).toFixed(0));
       const commissionBase = Number(commission.commissionBase.toFixed(0));
       const deliveryFee = Number(commission.deliveryFee.toFixed(0));
       if (alreadyDelivery + input.deliveryAmount > deliveryFee) {
@@ -85,7 +86,7 @@ export class RefundsService {
       if (alreadyProduct + input.productAmount > commissionBase) {
         throw new ConflictException('Le remboursement des produits dépasse le montant initial.');
       }
-      if (amount > Number(payment.amount.toFixed(0))) {
+      if (alreadyTotal + amount > Number(payment.amount.toFixed(0))) {
         throw new ConflictException('Le remboursement dépasse le montant payé.');
       }
       const allocation = allocateRefund({

@@ -1,7 +1,16 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { apiRequest } from './api';
-import type { Paginated, User } from './types';
+type Driver = {
+  id: string; name: string; phone: string | null; email?: string | null; username?: string | null;
+  status: string; driverAvailable: boolean; driverLastLatitude: number | null;
+  driverLastLongitude: number | null; driverLocationUpdatedAt: string | null;
+  createdAt: string; updatedAt: string;
+  _count?: { assignedDeliveries: number };
+  assignedDeliveries?: Array<{ id: string; status: string; createdAt: string; deliveredAt: string | null; shop: { name: string } }>;
+  driverAudits?: Array<{ id: string; action: string; details: unknown; createdAt: string; actor: { id: string; name: string } }>;
+};
+type PaginatedDrivers = { items: Driver[]; total: number; page: number; limit: number };
 
 type Props = { search: string };
 
@@ -23,22 +32,22 @@ function formatDate(value?: string) {
 }
 
 export default function DriversModule({ search }: Props) {
-  const [drivers, setDrivers] = useState<User[]>([]);
+  const [drivers, setDrivers] = useState<Driver[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
-  const [selected, setSelected] = useState<User | null>(null);
+  const [selected, setSelected] = useState<Driver | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
   const loadDrivers = useCallback(async () => {
     setLoading(true);
     setError('');
-    const params = new URLSearchParams({ role: 'DRIVER', page: String(page), limit: '20' });
+    const params = new URLSearchParams({ page: String(page), limit: '20' });
     if (status) params.set('status', status);
     if (search.trim()) params.set('q', search.trim());
     try {
-      const result = await apiRequest<Paginated<User>>(`/users?${params.toString()}`);
+      const result = await apiRequest<PaginatedDrivers>(`/drivers?${params.toString()}`);
       setDrivers(result.items);
       setTotal(result.total);
       if (selected) {
@@ -61,7 +70,7 @@ export default function DriversModule({ search }: Props) {
   const openDetails = async (driver: User) => {
     setSelected(driver);
     try {
-      const detail = await apiRequest<User>(`/users/${driver.id}`);
+      const detail = await apiRequest<Driver>(`/drivers/${driver.id}`);
       setSelected(detail);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Détails indisponibles.');
@@ -90,12 +99,12 @@ export default function DriversModule({ search }: Props) {
         </div>
         {error && <div className="error-box">{error}</div>}
         <DataTable
-          columns={['Livreur', 'Téléphone', 'Statut', 'Inscription', 'Actions']}
+          columns={['Livreur', 'Téléphone', 'Compte', 'Disponibilité', 'Inscription', 'Actions']}
           empty={loading ? 'Chargement…' : 'Aucun livreur trouvé.'}
           rows={drivers.map((driver) => [
             <EntityTitle key="driver" title={driver.name} subtitle={driver.username || driver.id.slice(0, 8)} />,
             driver.phone || '—',
-            <Status key="status" active={driver.status === 'ACTIVE'} label={statusLabels[driver.status] || driver.status} />,
+            <Status key="status" active={driver.status === 'ACTIVE'} label={statusLabels[driver.status] || driver.status} />,\n            <Status key="availability" active={driver.driverAvailable} label={driver.driverAvailable ? 'Disponible' : 'Indisponible'} />,
             formatDate(driver.createdAt),
             <button key="view" className="ghost-btn" onClick={() => void openDetails(driver)}>Consulter</button>,
           ])}
@@ -122,13 +131,18 @@ export default function DriversModule({ search }: Props) {
               <div><dt>E-mail</dt><dd>{selected.email || '—'}</dd></div>
               <div><dt>Nom utilisateur</dt><dd>{selected.username || '—'}</dd></div>
               <div><dt>Inscription</dt><dd>{formatDate(selected.createdAt)}</dd></div>
-              <div><dt>Dernière modification</dt><dd>{formatDate(selected.updatedAt)}</dd></div>
+              <div><dt>Dernière modification</dt><dd>{formatDate(selected.updatedAt)}</dd></div>\n              <div><dt>Disponibilité</dt><dd>{selected.driverAvailable ? 'Disponible' : 'Indisponible'}</dd></div>\n              <div><dt>Position GPS</dt><dd>{selected.driverLastLatitude == null || selected.driverLastLongitude == null ? 'Aucune position reçue' : `${selected.driverLastLatitude.toFixed(5)}, ${selected.driverLastLongitude.toFixed(5)}`}</dd></div>\n              <div><dt>Dernière position</dt><dd>{formatDate(selected.driverLocationUpdatedAt ?? undefined)}</dd></div>\n              <div><dt>Livraisons affectées</dt><dd>{selected._count?.assignedDeliveries ?? selected.assignedDeliveries?.length ?? 0}</dd></div>
             </dl>
             <div className="driver-capabilities">
-              <h4>Documents</h4><p>Non disponibles : aucun modèle de document livreur ni endpoint de validation dans le backend actuel.</p>
-              <h4>Disponibilité</h4><p>Non disponible : le compte possède un statut général, mais aucun état « disponible / indisponible » dédié au livreur.</p>
-              <h4>Position GPS</h4><p>Non disponible : aucune position GPS ni date de dernière remontée n’est enregistrée pour les livreurs.</p>
-              <h4>Livraisons</h4><p>Le backend gère l’affectation des commandes, mais ne fournit pas encore de liste dédiée des livraisons par livreur dans sa fiche.</p>
+              <h4>Historique des livraisons récentes</h4>
+              {selected.assignedDeliveries?.length ? selected.assignedDeliveries.map((delivery) => (
+                <p key={delivery.id}>Commande {delivery.id.slice(0, 8)} · {delivery.shop.name} · {delivery.status} · {formatDate(delivery.createdAt)}</p>
+              )) : <p>Aucune livraison affectée enregistrée.</p>}
+              <h4>Historique des actions</h4>
+              {selected.driverAudits?.length ? selected.driverAudits.map((audit) => (
+                <p key={audit.id}>{audit.action} · {audit.actor.name} · {formatDate(audit.createdAt)}</p>
+              )) : <p>Aucune action spécifique enregistrée.</p>}
+              <h4>Documents</h4><p>Le dépôt et la validation des documents nécessitent encore un stockage de fichiers sécurisé ; ils ne sont pas activés dans cette version.</p>
             </div>
           </>
         )}

@@ -1,19 +1,163 @@
-import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { DeliveryConfirmationMethod, LedgerAccount, LedgerDirection, LedgerEntryType, OrderStatus, CommissionStatus, Prisma } from '@prisma/client';
-import { randomUUID } from 'crypto';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import {
+  DeliveryConfirmationMethod,
+  LedgerAccount,
+  LedgerDirection,
+  LedgerEntryType,
+  OrderStatus,
+  CommissionStatus,
+  Prisma,
+  Role,
+} from '@prisma/client';
+import { createHmac, randomInt, timingSafeEqual } from 'crypto';
+import { RequestUser } from '../common/types/request-user.type';
 import { PrismaService } from '../prisma/prisma.service';
+
+const OTP_TTL_MS = 5 * 60 * 1000;
+const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
+const MAX_OTP_ATTEMPTS = 5;
 
 @Injectable()
 export class DeliveryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  /** Call only after OTP/admin/timeout authorization has been validated. */
-  async confirmDelivery(orderId: string, method: DeliveryConfirmationMethod) {
+  private getOtpSecret(): string {
+    const secret = process.env.DELIVERY_OTP_SECRET;
+    if (!secret || Buffer.byteLength(secret, 'utf8') < 32) {
+      throw new ServiceUnavailableException(
+        'DELIVERY_OTP_SECRET doit être configuré avec au moins 32 caractères.',
+      );
+    }
+    return secret;
+  }
+
+  private hashOtp(orderId: string, otp: string): Buffer {
+    return createHmac('sha256', this.getOtpSecret())
+      .update(`${orderId}:${otp}`)
+      .digest();
+  }
+
+  async requestDeliveryOtp(user: RequestUser, orderId: string) {
+    if (user.role !== Role.CLIENT) {
+      throw new ForbiddenException('Seul le client de la commande peut demander le code.');
+    }
+
+    // Until an SMS/WhatsApp provider is configured, never create a production
+    // OTP that cannot actually be delivered to the customer.
+    if (process.env.NODE_ENV === 'production') {
+      throw new ServiceUnavailableException(
+        'Le canal d’envoi du code de livraison (SMS/WhatsApp) n’est pas encore configuré.',
+      );
+    }
+
+    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
+    if (!order) throw new NotFoundException('Commande introuvable.');
+    if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
+    if (order.status !== OrderStatus.DELIVERING || !order.paidAt || !order.driverId) {
+      throw new ConflictException('Le code est disponible uniquement pour une commande payée, affectée et en cours de livraison.');
+    }
+    if (order.deliveryOtpVerifiedAt) {
+      throw new ConflictException('La livraison a déjà été confirmée.');
+    }
+
+    const now = new Date();
+    if (
+      order.deliveryOtpRequestedAt &&
+      now.getTime() - order.deliveryOtpRequestedAt.getTime() < OTP_RESEND_COOLDOWN_MS
+    ) {
+      throw new ConflictException('Veuillez attendre avant de demander un nouveau code.');
+    }
+
+    const otp = randomInt(0, 1_000_000).toString().padStart(6, '0');
+    await this.prisma.order.update({
+      where: { id: orderId },
+      data: {
+        deliveryOtpHash: this.hashOtp(orderId, otp).toString('hex'),
+        deliveryOtpExpiresAt: new Date(now.getTime() + OTP_TTL_MS),
+        deliveryOtpRequestedAt: now,
+        deliveryOtpAttempts: 0,
+        deliveryOtpVerifiedAt: null,
+      },
+    });
+
+    // Development-only response so the end-to-end flow can be tested.
+    // Production must be wired to a real, verified SMS/WhatsApp provider.
+    return {
+      message: 'Code de livraison généré (mode développement uniquement).',
+      ...(process.env.NODE_ENV === 'production' ? {} : { developmentOtp: otp }),
+      expiresAt: new Date(now.getTime() + OTP_TTL_MS).toISOString(),
+    };
+  }
+
+  async confirmDeliveryWithOtp(user: RequestUser, orderId: string, otp: string) {
+    if (user.role !== Role.DRIVER) {
+      throw new ForbiddenException('Seul le livreur affecté peut confirmer la livraison avec le code.');
+    }
+    if (!/^\d{6}$/.test(otp)) throw new BadRequestException('Le code doit contenir 6 chiffres.');
+
+    await this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
+      if (order.status !== OrderStatus.DELIVERING || !order.paidAt) {
+        throw new ConflictException('La commande n’est pas éligible à une confirmation de livraison.');
+      }
+      if (order.deliveryOtpVerifiedAt) throw new ConflictException('Ce code a déjà été utilisé.');
+      if (!order.deliveryOtpHash || !order.deliveryOtpExpiresAt) {
+        throw new BadRequestException('Aucun code de livraison actif.');
+      }
+      if (order.deliveryOtpExpiresAt.getTime() <= Date.now()) {
+        throw new BadRequestException('Le code de livraison a expiré. Le client doit en demander un nouveau.');
+      }
+      if (order.deliveryOtpAttempts >= MAX_OTP_ATTEMPTS) {
+        throw new ForbiddenException('Nombre maximal de tentatives atteint. Demandez un nouveau code au client.');
+      }
+
+      const expected = Buffer.from(order.deliveryOtpHash, 'hex');
+      const supplied = this.hashOtp(orderId, otp);
+      const matches = expected.length === supplied.length && timingSafeEqual(expected, supplied);
+
+      const attempt = await tx.order.updateMany({
+        where: {
+          id: orderId,
+          driverId: user.id,
+          deliveryOtpVerifiedAt: null,
+          deliveryOtpAttempts: { lt: MAX_OTP_ATTEMPTS },
+        },
+        data: { deliveryOtpAttempts: { increment: 1 } },
+      });
+      if (attempt.count !== 1) throw new ConflictException('Le code a déjà été utilisé ou le nombre de tentatives est atteint.');
+      if (!matches) throw new BadRequestException('Code de livraison incorrect.');
+
+      const verified = await tx.order.updateMany({
+        where: { id: orderId, driverId: user.id, deliveryOtpVerifiedAt: null },
+        data: { deliveryOtpVerifiedAt: new Date() },
+      });
+      if (verified.count !== 1) throw new ConflictException('Le code a déjà été validé.');
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    return this.confirmDelivery(orderId, DeliveryConfirmationMethod.CUSTOMER_OTP);
+  }
+
+  private async confirmDelivery(orderId: string, method: DeliveryConfirmationMethod) {
     return this.prisma.$transaction(async (tx) => {
       const order = await tx.order.findUnique({ where: { id: orderId } });
       if (!order) throw new NotFoundException('Commande introuvable.');
       if (order.status !== OrderStatus.DELIVERING) {
         throw new ConflictException('La commande doit être en cours de livraison avant sa confirmation.');
+      }
+      if (
+        method === DeliveryConfirmationMethod.CUSTOMER_OTP &&
+        (!order.deliveryOtpVerifiedAt || !order.deliveryOtpHash)
+      ) {
+        throw new ForbiddenException('La vérification du code client est obligatoire.');
       }
 
       const commission = await tx.orderCommission.findUnique({ where: { orderId } });
@@ -38,7 +182,7 @@ export class DeliveryService {
       });
       if (walletUpdate.count !== 1) throw new ConflictException('Solde en séquestre incohérent.');
 
-      const journalId = randomUUID();
+      const journalId = `delivery:${orderId}`;
       const entries = [
         { account: LedgerAccount.MERCHANT_PENDING, direction: LedgerDirection.DEBIT, amount: merchantAmount, suffix: 'merchant-pending' },
         { account: LedgerAccount.MERCHANT_AVAILABLE, direction: LedgerDirection.CREDIT, amount: merchantAmount, suffix: 'merchant-available' },
@@ -59,9 +203,10 @@ export class DeliveryService {
       return tx.order.update({
         where: { id: orderId },
         data: {
-          status: OrderStatus.DELIVERED, deliveredAt: new Date(),
+          status: OrderStatus.DELIVERED,
+          deliveredAt: new Date(),
           deliveryConfirmationMethod: method,
-          ...(method === DeliveryConfirmationMethod.CUSTOMER_OTP ? { deliveryOtpVerifiedAt: new Date() } : {}),
+          deliveryOtpHash: null,
         },
       });
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });

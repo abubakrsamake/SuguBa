@@ -48,7 +48,8 @@ const providerNames: Record<string, string> = {
 };
 
 export default function FinanceModule() {
-  const [summary, setSummary] = useState<FinanceSummary | null>(null);\n  const [payouts, setPayouts] = useState<AdminPayout[]>([]);
+  const [summary, setSummary] = useState<FinanceSummary | null>(null);
+  const [payouts, setPayouts] = useState<AdminPayout[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 

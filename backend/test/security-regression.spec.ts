@@ -432,4 +432,59 @@ describe('security regressions', () => {
   expect(tx.orderItem.findMany).not.toHaveBeenCalled();
   expect(tx.productVariant.update).not.toHaveBeenCalled();
 });
+
+  it('rejects assigning an unavailable driver before changing the order', async () => {
+    const prisma = {
+      order: { findUnique: jest.fn().mockResolvedValue({
+        id: 'order-1', shopId: 'shop-1', status: OrderStatus.CONFIRMED, driverId: null,
+      }) },
+      user: { findUnique: jest.fn().mockResolvedValue({
+        id: 'driver-1', role: Role.DRIVER, status: UserStatus.ACTIVE, driverAvailable: false,
+      }) },
+      $transaction: jest.fn(),
+    };
+    const service = new OrdersService(prisma as unknown as PrismaService);
+    await expect(service.assignDriver({
+      id: 'admin-1', phone: '+22360000000', role: Role.ADMIN,
+      permissions: ['orders.assign_driver'],
+    }, 'order-1', 'driver-1')).rejects.toThrow('actif et être disponible');
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('records driver assignment in the same transaction as the order update', async () => {
+    const tx = {
+      order: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findUnique: jest.fn().mockResolvedValue({ id: 'order-1', driverId: 'driver-1' }),
+      },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = {
+      order: { findUnique: jest.fn().mockResolvedValue({
+        id: 'order-1', shopId: 'shop-1', status: OrderStatus.CONFIRMED, driverId: null,
+      }) },
+      user: { findUnique: jest.fn().mockResolvedValue({
+        id: 'driver-1', role: Role.DRIVER, status: UserStatus.ACTIVE, driverAvailable: true,
+      }) },
+      $transaction: jest.fn((callback) => callback(tx)),
+    };
+    const service = new OrdersService(prisma as unknown as PrismaService);
+    await service.assignDriver({
+      id: 'admin-1', phone: '+22360000000', role: Role.ADMIN,
+      permissions: ['orders.assign_driver'],
+    }, 'order-1', 'driver-1');
+
+    expect(tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'order-1', status: OrderStatus.CONFIRMED, driverId: null },
+      data: expect.objectContaining({ driverId: 'driver-1', deliveryOtpHash: null }),
+    }));
+    expect(tx.orderAudit.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        orderId: 'order-1', actorId: 'admin-1', action: 'DRIVER_ASSIGNED',
+        previousDriverId: null, newDriverId: 'driver-1',
+      }),
+    }));
+    expect(tx.order.findUnique).toHaveBeenCalled();
+  });
+
 });

@@ -521,7 +521,7 @@ function App() {
         <header className="topbar admin-topbar">
           <div>
             <p className="small-label">Administration</p>
-            <h2>{navItems.find((item) => item.id === section)?.label}</h2>
+            <h2>{section === 'profile' ? 'Mon profil' : section === 'settings' ? 'Paramètres' : navItems.find((item) => item.id === section)?.label}</h2>
           </div>
           {section !== 'dashboard' && (
             <label className="search-box">

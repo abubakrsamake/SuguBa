@@ -254,6 +254,7 @@ export class OrdersService {
         customer: { select: { name: true } },
         shop: { select: { name: true } },
         driver: { select: { id: true, name: true, phone: true } },
+        audits: { orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, name: true, role: true } } } },
       },
     });
 
@@ -292,20 +293,34 @@ export class OrdersService {
         throw new BadRequestException('Le livreur doit avoir un compte actif et être disponible.');
       }
     }
-    const updated = await this.prisma.order.updateMany({
-      where: { id: orderId, status: order.status, driverId: order.driverId },
-      data: {
-        driverId,
-        // A reassignment invalidates any code previously shared with the former driver.
-        deliveryOtpHash: null,
-        deliveryOtpExpiresAt: null,
-        deliveryOtpRequestedAt: null,
-        deliveryOtpAttempts: 0,
-        deliveryOtpVerifiedAt: null,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.order.updateMany({
+        where: { id: orderId, status: order.status, driverId: order.driverId },
+        data: {
+          driverId,
+          // A reassignment invalidates any code previously shared with the former driver.
+          deliveryOtpHash: null,
+          deliveryOtpExpiresAt: null,
+          deliveryOtpRequestedAt: null,
+          deliveryOtpAttempts: 0,
+          deliveryOtpVerifiedAt: null,
+        },
+      });
+      if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
+      if (order.driverId !== driverId) {
+        await tx.orderAudit.create({
+          data: {
+            orderId,
+            actorId: user.id,
+            action: driverId ? (order.driverId ? 'DRIVER_REASSIGNED' : 'DRIVER_ASSIGNED') : 'DRIVER_UNASSIGNED',
+            previousDriverId: order.driverId,
+            newDriverId: driverId,
+            details: { status: order.status },
+          },
+        });
+      }
+      return tx.order.findUnique({ where: { id: orderId }, include: { driver: { select: { id: true, name: true, phone: true } } } });
     });
-    if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
-    return this.prisma.order.findUnique({ where: { id: orderId } });
   }
   async exportCsv(user: RequestUser, shopId?: string) {
     if (shopId) {
@@ -414,6 +429,14 @@ export class OrdersService {
           throw new ConflictException('Le statut de la commande a changé. Rechargez puis réessayez.');
         }
 
+        await tx.orderAudit.create({
+          data: {
+            orderId, actorId: user.id, action: 'STATUS_CHANGED',
+            fromStatus: order.status, toStatus: OrderStatus.CANCELLED,
+            reason: reason.trim(),
+          },
+        });
+
         const items = await tx.orderItem.findMany({ where: { orderId } });
         for (const item of items) {
           await tx.productVariant.update({
@@ -433,13 +456,21 @@ export class OrdersService {
       throw new BadRequestException('Une commande annulée ne peut pas être réactivée.');
     }
 
-    const transition = await this.prisma.order.updateMany({
-      where: { id: orderId, status: order.status },
-      data: { status, processedById: user.id },
+    return this.prisma.$transaction(async (tx) => {
+      const transition = await tx.order.updateMany({
+        where: { id: orderId, status: order.status },
+        data: { status, processedById: user.id },
+      });
+      if (transition.count !== 1) {
+        throw new ConflictException('Le statut de la commande a changé. Rechargez puis réessayez.');
+      }
+      await tx.orderAudit.create({
+        data: {
+          orderId, actorId: user.id, action: 'STATUS_CHANGED',
+          fromStatus: order.status, toStatus: status,
+        },
+      });
+      return tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
     });
-    if (transition.count !== 1) {
-      throw new ConflictException('Le statut de la commande a changé. Rechargez puis réessayez.');
-    }
-    return this.prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
   }
 }

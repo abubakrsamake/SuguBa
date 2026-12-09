@@ -33,6 +33,14 @@ export class WalletsController {
     @Body() dto: CreatePayoutDto,
   ) {
     await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.wallets.request_payout);
+    const shop = await this.prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { payoutPhone: true },
+    });
+    if (!shop) throw new ForbiddenException('Boutique introuvable.');
+    if (!shop.payoutPhone || dto.destinationPhone !== shop.payoutPhone) {
+      throw new ForbiddenException('Le numéro de reversement doit correspondre au numéro Mobile Money enregistré pour la boutique.');
+    }
     return this.wallets.requestPayout({ ...dto, shopId, requestedById: user.id });
   }
 

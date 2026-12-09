@@ -51,7 +51,7 @@ export class DeliveryService {
 
     // Until an SMS/WhatsApp provider is configured, never create a production
     // OTP that cannot actually be delivered to the customer.
-    if (process.env.NODE_ENV === 'production') {
+    if (process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test') {
       throw new ServiceUnavailableException(
         'Le canal d’envoi du code de livraison (SMS/WhatsApp) n’est pas encore configuré.',
       );
@@ -103,7 +103,7 @@ export class DeliveryService {
     // Production must be wired to a real, verified SMS/WhatsApp provider.
     return {
       message: 'Code de livraison généré (mode développement uniquement).',
-      ...(process.env.NODE_ENV === 'production' ? {} : { developmentOtp: otp }),
+      ...(process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test' ? { developmentOtp: otp } : {}),
       expiresAt: new Date(now.getTime() + OTP_TTL_MS).toISOString(),
     };
   }

@@ -125,7 +125,7 @@ export type User = {
     customPermissions: string[];
     shop: { id: string; name: string };
   }>;
-  _count?: { shops: number; shopMemberships: number; customerOrders: number };
+  _count?: { shops?: number; shopMemberships?: number; customerOrders?: number; processedOrders?: number };
 };
 
 export type Category = {

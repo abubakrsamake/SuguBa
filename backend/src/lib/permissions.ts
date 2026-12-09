@@ -28,6 +28,9 @@ export const PERMISSIONS = {
     cancel_order: 'orders.cancel_order',
     assign_driver: 'orders.assign_driver',
   },
+  payments: {
+    manage_instructions: 'payments.manage_instructions',
+  },
   wallets: {
     view_balance: 'wallets.view_balance',
     view_transactions: 'wallets.view_transactions',
@@ -61,6 +64,7 @@ export const ALL_PERMISSIONS = [
   PERMISSIONS.orders.change_order_status,
   PERMISSIONS.orders.cancel_order,
   PERMISSIONS.orders.assign_driver,
+  PERMISSIONS.payments.manage_instructions,
   PERMISSIONS.wallets.view_balance,
   PERMISSIONS.wallets.view_transactions,
   PERMISSIONS.wallets.request_payout,

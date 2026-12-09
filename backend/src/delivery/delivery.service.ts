@@ -112,7 +112,7 @@ export class DeliveryService {
     if (user.role !== Role.DRIVER) {
       throw new ForbiddenException('Seul le livreur affecté peut confirmer la livraison avec le code.');
     }
-    if (!/^\\d{6}$/.test(otp)) throw new BadRequestException('Le code doit contenir 6 chiffres.');
+    if (!/^\d{6}$/.test(otp)) throw new BadRequestException('Le code doit contenir 6 chiffres.');
 
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order) throw new NotFoundException('Commande introuvable.');

@@ -35,7 +35,7 @@ export class DeliveryController {
   confirm(
     @CurrentUser() user: RequestUser,
     @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(z.object({ otp: z.string().regex(/^\\d{6}$/) })))
+    @Body(new ZodValidationPipe(z.object({ otp: z.string().regex(/^\d{6}$/) })))
     body: { otp: string },
   ) {
     return this.deliveryService.confirmDeliveryWithOtp(user, id, body.otp);

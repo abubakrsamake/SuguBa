@@ -2,7 +2,7 @@
 
 **Statut :** décision d'architecture préparatoire — aucune méthode de paiement hors ligne ni aucun connecteur CinetPay n'est activé par ce document.  
 **Branche cible :** `security/backend-hardening`  
-**Décision produit :** espèces à la livraison + Mobile Money manuel ; CinetPay comme passerelle automatisée ultérieure.
+**Décision produit :** espèces à la livraison + Mobile Money manuel limité à Orange Money et Moov Money ; CinetPay comme passerelle automatisée ultérieure, limitée à ces deux opérateurs pour le Mali. Wave est reporté et ne doit pas être proposé.
 
 ## 1. État du backend au moment de cette décision
 
@@ -29,6 +29,8 @@ Mais la création de commande refuse actuellement `CASH_ON_DELIVERY`, et le DTO 
 
 ### B. Mobile Money manuel
 
+Le périmètre provisoire est strictement limité à **Orange Money** et **Moov Money**. Wave est exclu de l'interface, des instructions de paiement et des parcours de confirmation jusqu'à une décision ultérieure. La présence éventuelle de `WAVE` dans l'enum Prisma historique ne vaut pas autorisation de l'exposer.
+
 1. Le client sélectionne `MOBILE_MONEY` et reçoit les instructions de paiement configurées par SuguBa.
 2. Une référence ou une capture fournie par le client est une information de rapprochement, jamais une preuve de paiement.
 3. Un utilisateur autorisé vérifie l'encaissement directement dans le compte/wallet destinataire avant de confirmer.
@@ -52,7 +54,7 @@ Références officielles à contrôler au moment de l'implémentation :
 - SDK Node.js officiel : https://github.com/cinetpay/cinetpay-js
 - Guide d'intégration : https://app.cinetpay.com/downloads/Reussir_l_integration_CinetPay_v1.6.2.pdf
 
-Le tableau de méthodes de paiement du SDK Node.js indique actuellement pour le Mali (`ML`) Orange Money (`OM_ML`) et Moov (`MOOV_ML`). Wave n'y figure pas pour le Mali. Cette disponibilité doit être confirmée avec le compte marchand CinetPay avant de l'exposer dans l'application.
+Pour le futur connecteur CinetPay au Mali (`ML`), le périmètre demandé est Orange Money (`OM_ML`) et Moov (`MOOV_ML`) uniquement. Wave est reporté et ne doit pas être intégré dans cette phase. Les codes et la disponibilité doivent être confirmés avec le compte marchand et la documentation CinetPay applicable avant toute activation.
 
 ## 3. Changements techniques requis avant activation
 

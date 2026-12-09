@@ -291,8 +291,16 @@ export class OrdersService {
       }
     }
     const updated = await this.prisma.order.updateMany({
-      where: { id: orderId, status: order.status },
-      data: { driverId },
+      where: { id: orderId, status: order.status, driverId: order.driverId },
+      data: {
+        driverId,
+        // A reassignment invalidates any code previously shared with the former driver.
+        deliveryOtpHash: null,
+        deliveryOtpExpiresAt: null,
+        deliveryOtpRequestedAt: null,
+        deliveryOtpAttempts: 0,
+        deliveryOtpVerifiedAt: null,
+      },
     });
     if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
     return this.prisma.order.findUnique({ where: { id: orderId } });

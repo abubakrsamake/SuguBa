@@ -50,10 +50,11 @@ export default function DriversModule({ search }: Props) {
       const result = await apiRequest<PaginatedDrivers>(`/drivers?${params.toString()}`);
       setDrivers(result.items);
       setTotal(result.total);
-      if (selected) {
-        const refreshed = result.items.find((item) => item.id === selected.id);
-        if (refreshed) setSelected(refreshed);
-      }
+      setSelected((current) => {
+        if (!current) return current;
+        const refreshed = result.items.find((item) => item.id === current.id);
+        return refreshed ? { ...current, ...refreshed } : current;
+      });
     } catch (reason) {
       setDrivers([]);
       setTotal(0);
@@ -135,8 +136,8 @@ export default function DriversModule({ search }: Props) {
               <div><dt>Dernière modification</dt><dd>{formatDate(selected.updatedAt)}</dd></div>
               <div><dt>Disponibilité</dt><dd>{selected.driverAvailable ? 'Disponible' : 'Indisponible'}</dd></div>
               <div><dt>Position GPS</dt><dd>{selected.driverLastLatitude == null || selected.driverLastLongitude == null ? 'Aucune position reçue' : `${selected.driverLastLatitude.toFixed(5)}, ${selected.driverLastLongitude.toFixed(5)}`}</dd></div>
-              <div><dt>Dernière position</dt><dd>{formatDate(selected.driverLocationUpdatedAt ?? undefined)}</dd></div>
-              <div><dt>Livraisons affectées</dt><dd>{selected._count?.assignedDeliveries ?? selected.assignedDeliveries?.length ?? 0}</dd></div>
+              <div><dt>Dernière position</dt><dd>{formatDate(selected.driverLocationUpdatedAt ?? undefined)}{selected.driverLocationUpdatedAt && Date.now() - new Date(selected.driverLocationUpdatedAt).getTime() > 5 * 60 * 1000 ? ' · Position ancienne' : selected.driverLocationUpdatedAt ? ' · Récente' : ''}</dd></div>
+              <div><dt>Livraisons affectées</dt><dd>{selected._count?.assignedDeliveries ?? '—'}</dd></div>
             </dl>
             <div className="driver-capabilities">
               <h4>Historique des livraisons récentes</h4>

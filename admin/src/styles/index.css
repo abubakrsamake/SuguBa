@@ -1290,3 +1290,12 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 .notification-copy > span { color: #475569; font-size: .82rem; line-height: 1.4; overflow-wrap: anywhere; }
 .notifications-empty { padding: 24px 16px; color: #64748b; text-align: center; font-size: .88rem; }
 @media (max-width: 650px) { .topbar-actions { gap: 7px; } .notifications-popover { right: -48px; } }
+
+
+/* Keep dashboard header actions (notifications and refresh) aligned to the right
+   when the search field is not rendered on the dashboard. */
+.admin-topbar .topbar-actions {
+  margin-left: auto;
+  justify-content: flex-end;
+  flex: 0 0 auto;
+}

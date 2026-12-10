@@ -268,6 +268,142 @@ export class UsersService {
     });
   }
 
+
+  async customerPayments(customerId: string) {
+    const customer = await this.prisma.user.findUnique({
+      where: { id: customerId },
+      select: { id: true, role: true },
+    });
+    if (!customer || customer.role !== Role.CLIENT) throw new NotFoundException('Client introuvable.');
+
+    const payments = await this.prisma.paymentTransaction.findMany({
+      where: { order: { customerId } },
+      select: {
+        id: true,
+        orderId: true,
+        provider: true,
+        status: true,
+        amount: true,
+        mobileMoneyFee: true,
+        currency: true,
+        phone: true,
+        providerReference: true,
+        externalTransactionId: true,
+        paidAt: true,
+        createdAt: true,
+        updatedAt: true,
+        order: { select: { id: true, status: true, totalAmount: true, createdAt: true } },
+        refunds: {
+          select: { id: true, amount: true, currency: true, status: true, reason: true, processedAt: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+
+    return {
+      items: payments.map((payment) => ({
+        ...payment,
+        amount: payment.amount.toString(),
+        mobileMoneyFee: payment.mobileMoneyFee.toString(),
+        order: { ...payment.order, totalAmount: payment.order.totalAmount.toString() },
+        refunds: payment.refunds.map((refund) => ({ ...refund, amount: refund.amount.toString() })),
+      })),
+      total: payments.length,
+    };
+  }
+
+  async customerActivity(customerId: string) {
+    const customer = await this.prisma.user.findUnique({
+      where: { id: customerId },
+      select: { id: true, role: true },
+    });
+    if (!customer || customer.role !== Role.CLIENT) throw new NotFoundException('Client introuvable.');
+
+    const [orders, payments] = await Promise.all([
+      this.prisma.order.findMany({
+        where: { customerId },
+        select: {
+          id: true,
+          createdAt: true,
+          status: true,
+          audits: {
+            select: {
+              id: true,
+              action: true,
+              fromStatus: true,
+              toStatus: true,
+              reason: true,
+              details: true,
+              createdAt: true,
+              actor: { select: { id: true, name: true, role: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 100,
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      this.prisma.paymentTransaction.findMany({
+        where: { order: { customerId } },
+        select: {
+          id: true,
+          orderId: true,
+          status: true,
+          provider: true,
+          amount: true,
+          currency: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+    ]);
+
+    const events = [
+      ...orders.map((order) => ({
+        id: `order-created:${order.id}`,
+        type: 'ORDER_CREATED',
+        occurredAt: order.createdAt,
+        orderId: order.id,
+        metadata: { status: order.status },
+      })),
+      ...orders.flatMap((order) => order.audits.map((audit) => ({
+        id: `order-audit:${audit.id}`,
+        type: audit.action,
+        occurredAt: audit.createdAt,
+        orderId: order.id,
+        actor: audit.actor,
+        metadata: {
+          fromStatus: audit.fromStatus,
+          toStatus: audit.toStatus,
+          reason: audit.reason,
+          details: audit.details,
+        },
+      }))),
+      ...payments.map((payment) => ({
+        id: `payment:${payment.id}`,
+        type: `PAYMENT_${payment.status}`,
+        occurredAt: payment.paidAt ?? payment.updatedAt ?? payment.createdAt,
+        orderId: payment.orderId,
+        metadata: {
+          paymentId: payment.id,
+          provider: payment.provider,
+          amount: payment.amount.toString(),
+          currency: payment.currency,
+          status: payment.status,
+        },
+      })),
+    ];
+
+    events.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+    return { items: events.slice(0, 200), total: events.length };
+  }
+
   private async assertUniqueIdentity(
     phone?: string,
     username?: string | null,

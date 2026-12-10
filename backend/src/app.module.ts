@@ -23,6 +23,7 @@ import { RefundsModule } from './refunds/refunds.module';
 import { PaymentInstructionsModule } from './payment-instructions/payment-instructions.module';
 import { DriversModule } from './drivers/drivers.module';
 import { ClaimsModule } from './claims/claims.module';
+import { ExpensesModule } from './expenses/expenses.module';
 
 @Module({
   imports: [
@@ -49,6 +50,7 @@ import { ClaimsModule } from './claims/claims.module';
     PaymentInstructionsModule,
     DriversModule,
     ClaimsModule,
+    ExpensesModule,
   ],
   controllers: [],
   providers: [RolesGuard],

@@ -1,5 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ExpenseCategory, ExpensePaymentMethod, ExpenseStatus, Role } from '@prisma/client';
+import { ExpenseCategory, ExpensePaymentMethod, ExpenseStatus, LedgerAccount, LedgerDirection, LedgerEntryType } from '@prisma/client';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestUser } from '../common/types/request-user.type';
 
@@ -77,49 +78,61 @@ export class ExpensesService {
   async submit(id: string, actor: RequestUser) {
     const current = await this.findOne(id);
     if (current.status !== ExpenseStatus.DRAFT && current.status !== ExpenseStatus.REJECTED) throw new BadRequestException('Seul un brouillon ou une dépense rejetée peut être soumise.');
-    await this.prisma.$transaction([
-      this.prisma.expense.update({ where: { id }, data: { status: ExpenseStatus.PENDING_APPROVAL, submittedAt: new Date(), rejectionReason: null, approvedById: null, approvedAt: null } }),
-      this.prisma.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'SUBMITTED', fromStatus: current.status, toStatus: ExpenseStatus.PENDING_APPROVAL } }),
-    ]);
+    await this.prisma.$transaction(async tx => {
+      const changed = await tx.expense.updateMany({
+        where: { id, status: { in: [ExpenseStatus.DRAFT, ExpenseStatus.REJECTED] } },
+        data: { status: ExpenseStatus.PENDING_APPROVAL, submittedAt: new Date(), rejectionReason: null, approvedById: null, approvedAt: null },
+      });
+      if (changed.count !== 1) throw new BadRequestException('La dépense a déjà changé de statut.');
+      await tx.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'SUBMITTED', fromStatus: current.status, toStatus: ExpenseStatus.PENDING_APPROVAL } });
+    });
     return this.findOne(id);
   }
-
   async approve(id: string, comment: string | undefined, actor: RequestUser) {
     const current = await this.findOne(id);
     if (current.status !== ExpenseStatus.PENDING_APPROVAL) throw new BadRequestException('Cette dépense n’attend pas une approbation.');
     if (current.createdById === actor.id) throw new BadRequestException('Le créateur ne peut pas approuver sa propre dépense.');
-    await this.prisma.$transaction([
-      this.prisma.expense.update({ where: { id }, data: { status: ExpenseStatus.APPROVED, approvedById: actor.id, approvedAt: new Date() } }),
-      this.prisma.expenseApproval.create({ data: { expenseId: id, actorId: actor.id, decision: 'APPROVED', comment: comment?.trim() || null } }),
-      this.prisma.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'APPROVED', fromStatus: current.status, toStatus: ExpenseStatus.APPROVED, note: comment?.trim() || null } }),
-    ]);
+    await this.prisma.$transaction(async tx => {
+      const changed = await tx.expense.updateMany({ where: { id, status: ExpenseStatus.PENDING_APPROVAL }, data: { status: ExpenseStatus.APPROVED, approvedById: actor.id, approvedAt: new Date() } });
+      if (changed.count !== 1) throw new BadRequestException('La dépense a déjà été traitée.');
+      await tx.expenseApproval.create({ data: { expenseId: id, actorId: actor.id, decision: 'APPROVED', comment: comment?.trim() || null } });
+      await tx.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'APPROVED', fromStatus: current.status, toStatus: ExpenseStatus.APPROVED, note: comment?.trim() || null } });
+    });
     return this.findOne(id);
   }
-
   async reject(id: string, reason: string, actor: RequestUser) {
     const current = await this.findOne(id);
     if (current.status !== ExpenseStatus.PENDING_APPROVAL) throw new BadRequestException('Cette dépense n’attend pas une approbation.');
     if (current.createdById === actor.id) throw new BadRequestException('Le créateur ne peut pas rejeter sa propre dépense.');
     if (!reason.trim()) throw new BadRequestException('Le motif du rejet est obligatoire.');
-    await this.prisma.$transaction([
-      this.prisma.expense.update({ where: { id }, data: { status: ExpenseStatus.REJECTED, rejectionReason: reason.trim(), approvedById: null, approvedAt: null } }),
-      this.prisma.expenseApproval.create({ data: { expenseId: id, actorId: actor.id, decision: 'REJECTED', comment: reason.trim() } }),
-      this.prisma.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'REJECTED', fromStatus: current.status, toStatus: ExpenseStatus.REJECTED, note: reason.trim() } }),
-    ]);
+    await this.prisma.$transaction(async tx => {
+      const changed = await tx.expense.updateMany({ where: { id, status: ExpenseStatus.PENDING_APPROVAL }, data: { status: ExpenseStatus.REJECTED, rejectionReason: reason.trim(), approvedById: null, approvedAt: null } });
+      if (changed.count !== 1) throw new BadRequestException('La dépense a déjà été traitée.');
+      await tx.expenseApproval.create({ data: { expenseId: id, actorId: actor.id, decision: 'REJECTED', comment: reason.trim() } });
+      await tx.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'REJECTED', fromStatus: current.status, toStatus: ExpenseStatus.REJECTED, note: reason.trim() } });
+    });
     return this.findOne(id);
   }
-
   async markPaid(id: string, method: ExpensePaymentMethod, paymentReference: string, actor: RequestUser) {
     const current = await this.findOne(id);
     if (current.status !== ExpenseStatus.APPROVED) throw new BadRequestException('Seule une dépense approuvée peut être marquée comme payée.');
     if (!paymentReference.trim()) throw new BadRequestException('La référence du paiement est obligatoire.');
-    await this.prisma.$transaction([
-      this.prisma.expense.update({ where: { id }, data: { status: ExpenseStatus.PAID, paidById: actor.id, paidAt: new Date(), paymentMethod: method, paymentReference: paymentReference.trim() } }),
-      this.prisma.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'MARKED_PAID', fromStatus: current.status, toStatus: ExpenseStatus.PAID, note: paymentReference.trim(), details: { method } } }),
-    ]);
+    const journalId = randomUUID();
+    const counterAccount = method === ExpensePaymentMethod.MOBILE_MONEY ? LedgerAccount.MOBILE_MONEY_CLEARING : LedgerAccount.CASH_BANK;
+    await this.prisma.$transaction(async tx => {
+      const changed = await tx.expense.updateMany({
+        where: { id, status: ExpenseStatus.APPROVED },
+        data: { status: ExpenseStatus.PAID, paidById: actor.id, paidAt: new Date(), paymentMethod: method, paymentReference: paymentReference.trim() },
+      });
+      if (changed.count !== 1) throw new BadRequestException('La dépense a déjà été payée ou modifiée.');
+      await tx.ledgerEntry.createMany({ data: [
+        { journalId, expenseId: id, type: LedgerEntryType.EXPENSE_PAYMENT, account: LedgerAccount.OPERATING_EXPENSE, direction: LedgerDirection.DEBIT, amount: current.amount, currency: current.currency, idempotencyKey: `expense:${id}:payment:debit`, metadata: { title: current.title, paymentMethod: method, paymentReference: paymentReference.trim() } },
+        { journalId, expenseId: id, type: LedgerEntryType.EXPENSE_PAYMENT, account: counterAccount, direction: LedgerDirection.CREDIT, amount: current.amount, currency: current.currency, idempotencyKey: `expense:${id}:payment:credit`, metadata: { title: current.title, paymentMethod: method, paymentReference: paymentReference.trim() } },
+      ] });
+      await tx.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'MARKED_PAID', fromStatus: current.status, toStatus: ExpenseStatus.PAID, note: paymentReference.trim(), details: { method, journalId } } });
+    });
     return this.findOne(id);
   }
-
   async getAttachment(id: string, attachmentId: string) {
     const attachment = await this.prisma.expenseAttachment.findFirst({ where: { id: attachmentId, expenseId: id } });
     if (!attachment) throw new NotFoundException('Justificatif introuvable.');
@@ -127,12 +140,13 @@ export class ExpensesService {
   }
 
   async addAttachments(id: string, files: Array<{ id: string; url: string; storageKey: string; originalName: string; mimeType: string; size: number }>, actor: RequestUser) {
-    const expense = await this.findOne(id);
-    if (expense.status !== ExpenseStatus.DRAFT && expense.status !== ExpenseStatus.REJECTED) throw new BadRequestException('Les justificatifs ne peuvent être ajoutés qu’à un brouillon ou une dépense rejetée.');
-    await this.prisma.$transaction([
-      this.prisma.expenseAttachment.createMany({ data: files.map(file => ({ expenseId: id, ...file })) }),
-      this.prisma.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'ATTACHMENTS_ADDED', details: { count: files.length } } }),
-    ]);
+    await this.prisma.$transaction(async tx => {
+      const expense = await tx.expense.findUnique({ where: { id }, select: { status: true } });
+      if (!expense) throw new NotFoundException('Dépense introuvable.');
+      if (expense.status !== ExpenseStatus.DRAFT && expense.status !== ExpenseStatus.REJECTED) throw new BadRequestException('Les justificatifs ne peuvent être ajoutés qu’à un brouillon ou une dépense rejetée.');
+      await tx.expenseAttachment.createMany({ data: files.map(file => ({ expenseId: id, ...file })) });
+      await tx.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'ATTACHMENTS_ADDED', details: { count: files.length } } });
+    });
     return this.findOne(id);
   }
 }

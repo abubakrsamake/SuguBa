@@ -32,6 +32,10 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [dashboard, setDashboard] = useState<{
+    periodDays: number; totalOrders: number; paidOrders: number; unpaidOrders: number;
+    paidAmount: number; byStatus: Record<string, number>;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -47,6 +51,11 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
   }, [page, status, search]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    apiRequest<NonNullable<typeof dashboard>>('/orders/dashboard')
+      .then(setDashboard)
+      .catch(() => setDashboard(null));
+  }, [items.length, total]);
   useEffect(() => { setPage(1); }, [search, status]);
   useEffect(() => {
     if (!canAssignDriver) return;
@@ -87,7 +96,14 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
   };
 
   const pages = Math.max(1, Math.ceil(total / 20));
-  return <div className="module-grid orders-module">
+  return <div className="orders-page">
+    {dashboard && <section className="orders-kpis" aria-label="Indicateurs des commandes sur 30 jours">
+      <article className="stat-card"><span>Commandes (30 jours)</span><strong>{dashboard.totalOrders}</strong><small>{dashboard.paidOrders} payée(s)</small></article>
+      <article className="stat-card"><span>À traiter / non payées</span><strong>{dashboard.unpaidOrders}</strong><small>{dashboard.byStatus.PENDING ?? 0} en attente</small></article>
+      <article className="stat-card"><span>En livraison</span><strong>{dashboard.byStatus.DELIVERING ?? 0}</strong><small>{dashboard.byStatus.CONFIRMED ?? 0} confirmée(s)</small></article>
+      <article className="stat-card"><span>Montant encaissé</span><strong>{money.format(dashboard.paidAmount)}</strong><small>{dashboard.paidOrders} paiement(s) confirmé(s)</small></article>
+    </section>}
+    <div className="module-grid orders-module">
     <section className="panel content-panel">
       <div className="panel-header"><div><p className="small-label">Opérations commerciales</p><h3>{total} commande(s)</h3></div><button className="ghost-btn" disabled={loading} onClick={() => void load()}>{loading ? 'Actualisation…' : 'Actualiser'}</button></div>
       <div className="user-filters">
@@ -138,5 +154,6 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
         {selected.status === 'DELIVERED' && <p className="order-note">Livraison confirmée par le processus sécurisé de remise. Aucun code OTP n’est modifiable depuis ce module.</p>}
       </>}
     </section>
+    </div>
   </div>;
 }

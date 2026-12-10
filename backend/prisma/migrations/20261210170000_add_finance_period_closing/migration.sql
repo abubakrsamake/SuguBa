@@ -38,21 +38,29 @@ ALTER TABLE "finance_periods" ADD CONSTRAINT "finance_periods_lockedById_fkey" F
 ALTER TABLE "finance_period_audits" ADD CONSTRAINT "finance_period_audits_periodId_fkey" FOREIGN KEY ("periodId") REFERENCES "finance_periods"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "finance_period_audits" ADD CONSTRAINT "finance_period_audits_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- Bloque les insertions, modifications et suppressions d'écritures datées dans une période verrouillée.
-CREATE OR REPLACE FUNCTION prevent_locked_finance_ledger_mutation() RETURNS trigger AS $$
+-- Verrouille la ligne de période pendant chaque écriture pour sérialiser les clôtures concurrentes.
+CREATE OR REPLACE FUNCTION prevent_locked_finance_ledger_mutation() RETURNS trigger AS $
 DECLARE entry_date TIMESTAMP(3);
 BEGIN
+  IF TG_OP = 'UPDATE' THEN
+    PERFORM id FROM "finance_periods"
+      WHERE "status" = 'LOCKED' AND OLD."createdAt" >= "startsAt" AND OLD."createdAt" < "endsAt"
+      FOR SHARE;
+    IF FOUND THEN
+      RAISE EXCEPTION 'FINANCE_PERIOD_LOCKED: ledger entries in a locked period are immutable';
+    END IF;
+  END IF;
   entry_date := CASE WHEN TG_OP = 'DELETE' THEN OLD."createdAt" ELSE NEW."createdAt" END;
-  IF EXISTS (
-    SELECT 1 FROM "finance_periods"
+  PERFORM id FROM "finance_periods"
     WHERE "status" = 'LOCKED' AND entry_date >= "startsAt" AND entry_date < "endsAt"
-  ) THEN
+    FOR SHARE;
+  IF FOUND THEN
     RAISE EXCEPTION 'FINANCE_PERIOD_LOCKED: ledger entries in a locked period are immutable';
   END IF;
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
-$$ LANGUAGE plpgsql;
+$ LANGUAGE plpgsql;
 CREATE TRIGGER "ledger_entries_locked_period_guard"
 BEFORE INSERT OR UPDATE OR DELETE ON "ledger_entries"
 FOR EACH ROW EXECUTE FUNCTION prevent_locked_finance_ledger_mutation();

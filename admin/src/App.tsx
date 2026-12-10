@@ -1124,6 +1124,8 @@ function ShopForm({ shop, merchants, onSubmit, onCancel }: {
     sellerType: shop?.sellerType ?? 'RETAIL_SHOP',
     isPublished: shop?.isPublished ?? false,
     isVerified: shop?.isVerified ?? false,
+    merchantCode: shop?.merchantCode ?? '',
+    merchantCodeProvider: shop?.merchantCodeProvider ?? '',
   });
   const update = (key: keyof typeof form, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
   return (
@@ -1135,6 +1137,8 @@ function ShopForm({ shop, merchants, onSubmit, onCancel }: {
       <label>Quartier<input required value={form.neighborhood} onChange={(e) => update('neighborhood', e.target.value)} /></label>
       <label>Téléphone<input required value={form.shopPhone} onChange={(e) => update('shopPhone', e.target.value)} /></label>
       <label>Type<select value={form.sellerType} onChange={(e) => update('sellerType', e.target.value)}><option>RETAIL_SHOP</option><option>WHOLESALER</option><option>INDIVIDUAL</option><option>MANUFACTURER</option></select></label>
+      <label>Code marchand (facultatif)<input value={form.merchantCode} onChange={(e) => update('merchantCode', e.target.value)} placeholder="Code fourni par un opérateur ou organisme" /></label>
+      <label>Opérateur / organisme<input value={form.merchantCodeProvider} onChange={(e) => update('merchantCodeProvider', e.target.value)} placeholder="Orange Money, Wave, Moov…" /></label>
       <label className="form-wide">Description<textarea value={form.description} onChange={(e) => update('description', e.target.value)} /></label>
       <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => setForm((current) => ({ ...current, isVerified: e.target.checked, isPublished: e.target.checked ? current.isPublished : false }))} /> Vérifiée</label>
       <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isVerified} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>

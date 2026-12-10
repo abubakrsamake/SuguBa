@@ -310,7 +310,12 @@ export class ShopsService {
 
 
   async listDocuments(user: RequestUser, shopId: string) {
-    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.view_shop);
+    if ((user as RequestUser & { onboarding?: boolean; onboardingShopId?: string }).onboarding) {
+      const scoped = user as RequestUser & { onboardingShopId?: string };
+      if (scoped.onboardingShopId !== shopId) throw new ForbiddenException('Accès limité à votre dossier marchand.');
+    } else {
+      await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.view_shop);
+    }
     return this.prisma.shopDocument.findMany({
       where: { shopId },
       select: {
@@ -324,7 +329,12 @@ export class ShopsService {
   async addDocument(user: RequestUser, shopId: string, file: {
     originalname: string; filename: string; mimetype: string; size: number;
   }, type: string) {
-    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.change_shop);
+    if ((user as RequestUser & { onboarding?: boolean; onboardingShopId?: string }).onboarding) {
+      const scoped = user as RequestUser & { onboardingShopId?: string };
+      if (scoped.onboardingShopId !== shopId) throw new ForbiddenException('Accès limité à votre dossier marchand.');
+    } else {
+      await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.change_shop);
+    }
     const allowed = ['BUSINESS_REGISTRATION', 'TAX_CERTIFICATE', 'OWNER_IDENTITY', 'PROOF_OF_ADDRESS', 'OTHER'];
     if (!allowed.includes(type)) throw new BadRequestException('Type de document invalide.');
     return this.prisma.shopDocument.create({
@@ -341,7 +351,12 @@ export class ShopsService {
   }
 
   async getDocumentFile(user: RequestUser, shopId: string, documentId: string) {
-    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.view_shop);
+    if ((user as RequestUser & { onboarding?: boolean; onboardingShopId?: string }).onboarding) {
+      const scoped = user as RequestUser & { onboardingShopId?: string };
+      if (scoped.onboardingShopId !== shopId) throw new ForbiddenException('Accès limité à votre dossier marchand.');
+    } else {
+      await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.view_shop);
+    }
     const document = await this.prisma.shopDocument.findFirst({ where: { id: documentId, shopId } });
     if (!document) throw new NotFoundException('Document introuvable.');
     return document;

@@ -14,6 +14,7 @@ export default function MerchantRegistration({ onBack, onSuccess }: Props) {
     shopPhone: '', whatsappPhone: '', email: '',
     merchantCode: '', merchantCodeProvider: '',
   });
+  const [externalNotificationsConsent, setExternalNotificationsConsent] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [onboarding, setOnboarding] = useState<{ token: string; shopId: string } | null>(null);
@@ -30,7 +31,7 @@ export default function MerchantRegistration({ onBack, onSuccess }: Props) {
       const response = await fetch(`${API_BASE}/auth/register/merchant`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(values),
+        body: JSON.stringify({ ...values, externalNotificationsConsent }),
       });
       const data = await response.json();
       if (!response.ok) {
@@ -75,7 +76,7 @@ export default function MerchantRegistration({ onBack, onSuccess }: Props) {
           <label className="field">E-mail (facultatif)<input type="email" value={values.email} onChange={e => update('email', e.target.value)} /></label>
           <label className="field">Description (facultatif)<textarea value={values.description} onChange={e => update('description', e.target.value)} maxLength={500} /></label>
         </div>
-        <h4>3. Code marchand (facultatif)</h4>
+        <label className="field consent-field"><input type="checkbox" checked={externalNotificationsConsent} onChange={event => setExternalNotificationsConsent(event.target.checked)} />\n          J’accepte de recevoir les notifications importantes concernant mon dossier par WhatsApp et/ou e-mail. Ce choix est facultatif et peut être retiré ultérieurement.\n        </label>\n        <h4>3. Code marchand (facultatif)</h4>
         <div className="registration-grid">
           <label className="field">Code marchand<input value={values.merchantCode} onChange={e => update('merchantCode', e.target.value)} maxLength={100} /></label>
           <label className="field">Fournisseur / opérateur<input value={values.merchantCodeProvider} onChange={e => update('merchantCodeProvider', e.target.value)} maxLength={50} placeholder="Orange Money, Wave, Moov…" /></label>

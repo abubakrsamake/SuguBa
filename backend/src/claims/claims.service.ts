@@ -115,11 +115,20 @@ export class ClaimsService {
 
   async updateStatus(id: string, status: ClaimStatus, resolution: string | undefined, note: string | undefined, actor: RequestUser) {
     const current = await this.findOne(id);
-    if (['RESOLVED', 'REJECTED'].includes(status) && !resolution?.trim()) {
+    const allowedTransitions: Record<ClaimStatus, ClaimStatus[]> = {
+      [ClaimStatus.OPEN]: [ClaimStatus.IN_PROGRESS, ClaimStatus.WAITING_CUSTOMER, ClaimStatus.RESOLVED, ClaimStatus.REJECTED],
+      [ClaimStatus.IN_PROGRESS]: [ClaimStatus.WAITING_CUSTOMER, ClaimStatus.RESOLVED, ClaimStatus.REJECTED],
+      [ClaimStatus.WAITING_CUSTOMER]: [ClaimStatus.IN_PROGRESS, ClaimStatus.RESOLVED, ClaimStatus.REJECTED],
+      [ClaimStatus.RESOLVED]: [ClaimStatus.CLOSED, ClaimStatus.IN_PROGRESS],
+      [ClaimStatus.REJECTED]: [ClaimStatus.CLOSED, ClaimStatus.IN_PROGRESS],
+      [ClaimStatus.CLOSED]: [],
+    };
+    if (!allowedTransitions[current.status].includes(status)) {
+      throw new BadRequestException('Transition de statut non autorisée.');
+    }
+    if ([ClaimStatus.RESOLVED, ClaimStatus.REJECTED].includes(status) && !resolution?.trim()) {
       throw new BadRequestException('Une résolution ou un motif est obligatoire.');
     }
-    if (current.status === ClaimStatus.CLOSED) throw new BadRequestException('Une réclamation clôturée ne peut plus être modifiée.');
-    if (current.status === status) throw new BadRequestException('La réclamation possède déjà ce statut.');
 
     const now = new Date();
     await this.prisma.$transaction([
@@ -127,9 +136,9 @@ export class ClaimsService {
         where: { id },
         data: {
           status,
-          resolution: resolution?.trim(),
-          resolvedAt: [ClaimStatus.RESOLVED, ClaimStatus.REJECTED].includes(status) ? now : undefined,
-          closedAt: status === ClaimStatus.CLOSED ? now : undefined,
+          resolution: resolution?.trim() ?? (status === ClaimStatus.IN_PROGRESS ? null : undefined),
+          resolvedAt: [ClaimStatus.RESOLVED, ClaimStatus.REJECTED].includes(status) ? now : null,
+          closedAt: status === ClaimStatus.CLOSED ? now : null,
         },
       }),
       this.prisma.claimAudit.create({
@@ -145,7 +154,6 @@ export class ClaimsService {
     ]);
     return this.findOne(id);
   }
-
   async addMessage(id: string, body: string, isInternal: boolean, actor: RequestUser) {
     await this.findOne(id);
     await this.prisma.$transaction([

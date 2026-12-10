@@ -2,7 +2,9 @@ import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, 
 import { ConfigService } from '@nestjs/config';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ExpenseCategory, ExpensePaymentMethod, ExpenseStatus, Role } from '@prisma/client';
-import { mkdir, writeFile } from 'fs/promises';
+import { mkdir, readFile, writeFile } from 'fs/promises';
+import { randomUUID } from 'crypto';
+import { StreamableFile } from '@nestjs/common';
 import { join } from 'path';
 import { z } from 'zod';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -15,7 +17,7 @@ const createSchema = z.object({
   title: z.string().trim().min(3).max(160),
   description: z.string().trim().max(3000).optional(),
   category: z.nativeEnum(ExpenseCategory),
-  amount: z.coerce.number().positive().max(999999999999),
+  amount: z.coerce.number().int().positive().max(999999999999),
   vendor: z.string().trim().max(160).optional(),
   reference: z.string().trim().max(120).optional(),
   expenseDate: z.string().datetime({ offset: true }),
@@ -81,13 +83,23 @@ export class ExpensesController {
     this.assertAdmin(user); return this.expenses.markPaid(id, body.method, body.paymentReference, user);
   }
 
+  @Get(':id/attachments/:attachmentId')
+  async download(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string, @Param('attachmentId', ParseUUIDPipe) attachmentId: string) {
+    this.assertAdmin(user);
+    const attachment = await this.expenses.getAttachment(id, attachmentId);
+    const file = await readFile(join(process.cwd(), 'private-expenses', attachment.storageKey));
+    return new StreamableFile(file, { type: attachment.mimeType, disposition: `attachment; filename*=UTF-8''${encodeURIComponent(attachment.originalName)}` });
+  }
+
   @Post(':id/attachments')
   @UseInterceptors(FilesInterceptor('files', 5, { limits: { fileSize: 8 * 1024 * 1024, files: 5 } }))
   async upload(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string, @UploadedFiles() files: UploadFile[]) {
     this.assertAdmin(user);
     if (!files?.length) throw new BadRequestException('Sélectionnez au moins un justificatif.');
     if (files.some(file => !allowedMime.includes(file.mimetype) || !validSignature(file))) throw new BadRequestException('Formats acceptés : PDF, JPG et PNG valides.');
-    const directory = join(process.cwd(), 'uploads', 'expenses');
+    const expense = await this.expenses.findOne(id);
+    if (!['DRAFT', 'REJECTED'].includes(expense.status)) throw new BadRequestException('Ajoutez les justificatifs avant de soumettre la dépense.');
+    const directory = join(process.cwd(), 'private-expenses');
     await mkdir(directory, { recursive: true });
     const base = this.config.get<string>('PUBLIC_API_URL', 'http://localhost:3000').replace(/\/$/, '');
     const stored = await Promise.all(files.map(async file => {

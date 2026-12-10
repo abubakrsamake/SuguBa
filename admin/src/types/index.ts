@@ -53,6 +53,9 @@ export type Shop = {
   region: string;
   neighborhood: string;
   shopPhone: string;
+  merchantCode?: string | null;
+  merchantCodeProvider?: string | null;
+  documents?: ShopDocument[];
   isPublished: boolean;
   isVerified: boolean;
   publishedAt?: string | null;
@@ -172,4 +175,18 @@ export type PaymentInstructionSettings = {
   instructions: string;
   updatedAt: string;
   updatedBy?: { id: string; name: string } | null;
+};
+
+
+export type ShopDocument = {
+  id: string;
+  shopId: string;
+  type: 'BUSINESS_REGISTRATION' | 'TAX_CERTIFICATE' | 'OWNER_IDENTITY' | 'PROOF_OF_ADDRESS' | 'OTHER';
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  originalName: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+  reviewedAt?: string | null;
+  reviewNote?: string | null;
 };

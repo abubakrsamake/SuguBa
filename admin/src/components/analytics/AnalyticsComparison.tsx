@@ -1,0 +1,1 @@
+export default function AnalyticsComparison() { return <section className="panel content-panel"><h3>Comparaison des périodes</h3><p className="helper-text">La comparaison avec la période précédente n'est pas encore fournie par l'API.</p></section>; }

@@ -123,9 +123,14 @@ export class AuthService {
         });
         return { user, shop };
       });
+      const onboardingToken = this.jwtService.sign(
+        { sub: application.user.id, onboarding: true, shopId: application.shop.id },
+        { expiresIn: '7d' },
+      );
       return {
         ...application,
-        message: 'Votre demande d’inscription marchand a été reçue. Votre compte sera activé après vérification administrative.',
+        onboardingToken,
+        message: 'Votre demande d’inscription marchand a été reçue. Vous pouvez maintenant transmettre vos justificatifs.',
       };
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {

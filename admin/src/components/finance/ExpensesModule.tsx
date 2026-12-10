@@ -1,0 +1,1 @@
+export default function ExpensesModule() { return <section className="finance-section"><h3>Dépenses de la plateforme</h3><p className="finance-note">Ce module est en attente du modèle de dépenses, de ses justificatifs et du workflow d’approbation. Aucune dépense fictive n’est affichée ni enregistrée.</p></section>; }

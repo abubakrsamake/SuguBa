@@ -5,6 +5,7 @@ import {
 } from '@nestjs/common';
 import { ClaimCategory, ClaimPriority, ClaimStatus, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { notifyAdmins } from '../notifications/notifications.service';
 import { RequestUser } from '../common/types/request-user.type';
 
 type CreateClaimInput = {
@@ -37,7 +38,7 @@ export class ClaimsService {
       if (!order || order.customerId !== input.customerId) throw new BadRequestException('La commande ne correspond pas au client.');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const createdClaim = await this.prisma.$transaction(async (tx) => {
       const claim = await tx.claim.create({
         data: {
           customerId: input.customerId,
@@ -52,6 +53,13 @@ export class ClaimsService {
       });
       return claim;
     });
+    await notifyAdmins(this.prisma, {
+      type: 'NEW_CLAIM',
+      title: 'Nouvelle réclamation',
+      message: input.subject,
+      link: '/customers',
+    });
+    return createdClaim;
   }
 
   async list(query: ClaimListInput) {

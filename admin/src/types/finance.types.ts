@@ -36,3 +36,17 @@ export type Expense={id:string;title:string;description:string|null;category:Exp
 export type ExpensePage={items:Expense[];pagination:{page:number;limit:number;total:number;totalPages:number}};
 export type ExpenseDashboard={byStatus:Array<{status:ExpenseStatus;_count:{_all:number};_sum:{amount:number|string|null}}>;paidAmount:number|string;paidCount:number;pendingAmount:number|string;pendingCount:number};
 export type CreateExpenseInput={title:string;description?:string;category:ExpenseCategory;amount:number;vendor?:string;reference?:string;expenseDate:string};
+
+export type FinancePeriodStatus='OPEN'|'READY'|'APPROVED'|'LOCKED';
+export type FinancePeriod={
+ id:string;periodKey:string;startsAt:string;endsAt:string;status:FinancePeriodStatus;debitTotal:number|string;creditTotal:number|string;
+ createdAt:string;approvedAt:string|null;lockedAt:string|null;
+ createdBy:{id:string;name:string};approvedBy:{id:string;name:string}|null;lockedBy:{id:string;name:string}|null;
+ audits?:Array<{id:string;action:string;createdAt:string;actor:{id:string;name:string};details?:unknown}>;
+};
+export type FinancePeriodChecklist={
+ periodId:string;canPrepare:boolean;unbalancedJournals:number;
+ totals:{debit:number;credit:number;entries:number;journals:number};
+ unresolved:{pendingPayments:number;pendingRefunds:number;pendingPayouts:number;pendingExpenses:number};
+ checks:Array<{key:string;label:string;count:number;blocking:boolean}>;
+};

@@ -13,10 +13,14 @@ import { RequestUser } from '../common/types/request-user.type';
 import { PERMISSIONS, assertShopPermission, hasPermission } from '../lib/permissions';
 import { CreateShopMemberDto, UpdateShopMemberDto } from './dto/shop-member.dto';
 import { isShopPublic, publicShopWhere } from '../common/shop-availability';
+import { NotificationDeliveryService } from '../notifications/notification-delivery.service';
 
 @Injectable()
 export class ShopsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationDelivery: NotificationDeliveryService,
+  ) {}
 
   async list(
     query: {
@@ -370,7 +374,7 @@ export class ShopsService {
       throw new BadRequestException('Un motif est obligatoire pour refuser un document.');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const document = await tx.shopDocument.findFirst({ where: { id: documentId, shopId } });
       if (!document) throw new NotFoundException('Document introuvable.');
 
@@ -380,17 +384,23 @@ export class ShopsService {
         select: { id: true, type: true, status: true, reviewedAt: true, reviewNote: true },
       });
 
-      const shopOwner = await tx.shop.findUnique({ where: { id: shopId }, select: { id: true, userId: true, name: true } });
+      const shopOwner = await tx.shop.findUnique({
+        where: { id: shopId },
+        select: { id: true, userId: true, name: true, email: true, whatsappPhone: true, externalNotificationsConsent: true },
+      });
       if (!shopOwner) throw new NotFoundException('Boutique introuvable.');
+
+      const title = status === 'APPROVED' ? 'Document validé' : 'Document à remplacer';
+      const message = status === 'APPROVED'
+        ? 'Votre document « ' + document.type + ' » pour ' + shopOwner.name + ' a été validé.'
+        : 'Votre document « ' + document.type + ' » pour ' + shopOwner.name + ' a été refusé. Motif : ' + note!.trim();
 
       await tx.notification.create({
         data: {
           userId: shopOwner.userId,
           type: status === 'APPROVED' ? 'MERCHANT_DOCUMENT_APPROVED' : 'MERCHANT_DOCUMENT_REJECTED',
-          title: status === 'APPROVED' ? 'Document validé' : 'Document à remplacer',
-          message: status === 'APPROVED'
-            ? 'Votre document « ' + document.type + ' » pour ' + shopOwner.name + ' a été validé.'
-            : 'Votre document « ' + document.type + ' » pour ' + shopOwner.name + ' a été refusé. Motif : ' + note!.trim(),
+          title,
+          message,
           link: '/?view=merchant-space',
         },
       });
@@ -407,6 +417,7 @@ export class ShopsService {
       }
       const allRequiredApproved = requiredTypes.every((type) => latestStatusByType.get(type) === 'APPROVED');
       let accountActivated = false;
+      let activationMessage: string | null = null;
 
       if (allRequiredApproved) {
         const owner = await tx.user.findUnique({ where: { id: shopOwner.userId }, select: { role: true, status: true } });
@@ -421,12 +432,13 @@ export class ShopsService {
             },
           });
           await tx.user.update({ where: { id: shopOwner.userId }, data: { status: UserStatus.ACTIVE } });
+          activationMessage = 'Félicitations ! Le dossier de ' + shopOwner.name + ' est vérifié et votre compte marchand est maintenant actif. La publication de la boutique reste une étape distincte.';
           await tx.notification.create({
             data: {
               userId: shopOwner.userId,
               type: 'MERCHANT_ACCOUNT_ACTIVATED',
               title: 'Votre compte marchand est activé',
-              message: 'Félicitations ! Le dossier de ' + shopOwner.name + ' est vérifié et votre compte marchand est maintenant actif. La publication de la boutique reste une étape distincte.',
+              message: activationMessage,
               link: '/?view=merchant-space',
             },
           });
@@ -434,8 +446,32 @@ export class ShopsService {
         }
       }
 
-      return { ...reviewed, allRequiredApproved, accountActivated };
+      return {
+        reviewed,
+        allRequiredApproved,
+        accountActivated,
+        merchantContact: {
+          name: shopOwner.name,
+          email: shopOwner.email,
+          whatsappPhone: shopOwner.whatsappPhone,
+          externalNotificationsConsent: shopOwner.externalNotificationsConsent,
+        },
+        externalEvents: [
+          { title, message },
+          ...(activationMessage ? [{ title: 'Votre compte marchand est activé', message: activationMessage }] : []),
+        ],
+      };
     });
+
+    for (const event of result.externalEvents) {
+      await this.notificationDelivery.sendMerchantUpdate(result.merchantContact, event);
+    }
+
+    return {
+      ...result.reviewed,
+      allRequiredApproved: result.allRequiredApproved,
+      accountActivated: result.accountActivated,
+    };
   }
 
   async listMembers(currentUser: RequestUser, shopId: string) {

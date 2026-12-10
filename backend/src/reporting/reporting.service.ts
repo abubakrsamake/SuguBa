@@ -47,7 +47,9 @@ export class ReportingService {
   }
 
   async adminFinanceSummary(days = 365) {
-    const from = new Date();\n    from.setDate(from.getDate() - Math.min(3650, Math.max(1, days)));\n    const [earned, held, wallets, byProvider] = await Promise.all([
+    const from = new Date();
+    from.setDate(from.getDate() - Math.min(3650, Math.max(1, days)));
+    const [earned, held, wallets, byProvider] = await Promise.all([
       this.prisma.ledgerEntry.aggregate({
         where: { account: 'PLATFORM_EARNED', direction: 'CREDIT', createdAt: { gte: from } },
         _sum: { amount: true },
@@ -69,7 +71,8 @@ export class ReportingService {
       platformEscrow: held._sum.amount ?? 0,
       merchantPending: wallets._sum.pendingBalance ?? 0,
       merchantAvailable: wallets._sum.availableBalance ?? 0,
-      providerVolumes: byProvider,\n      periodDays: days,
+      providerVolumes: byProvider,
+      periodDays: days,
     };
   }
 

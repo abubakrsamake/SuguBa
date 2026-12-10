@@ -74,7 +74,7 @@ export class ReportingController {
   @Get('admin/finance/ledger')
   async adminLedger(@CurrentUser() user: RequestUser, @Query('page') page?: string, @Query('limit') limit?: string, @Query('account') account?: string) {
     this.assertAdmin(user);
-    const allowed = ['MOBILE_MONEY_CLEARING', 'MERCHANT_PENDING', 'MERCHANT_AVAILABLE', 'PLATFORM_PENDING', 'PLATFORM_EARNED', 'PAYMENT_FEES', 'CUSTOMER_REFUND', 'PAYOUT_CLEARING'];
+    const allowed = ['MOBILE_MONEY_CLEARING', 'MERCHANT_PENDING', 'MERCHANT_AVAILABLE', 'PLATFORM_PENDING', 'PLATFORM_EARNED', 'PAYMENT_FEES', 'CUSTOMER_REFUND', 'PAYOUT_CLEARING', 'OPERATING_EXPENSE', 'CASH_BANK'];
     if (account && !allowed.includes(account)) throw new BadRequestException('Compte comptable invalide.');
     const p = this.pagination(page, limit);
     return this.reports.adminFinanceLedger(p.page, p.limit, account);

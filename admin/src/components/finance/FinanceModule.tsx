@@ -15,9 +15,10 @@ import LedgerAdjustmentDialog from './LedgerAdjustmentDialog';
 import FinancialReports from './FinancialReports';
 import PeriodClosing from './PeriodClosing';
 import FinanceAuditHistory from './FinanceAuditHistory';
+import ReconciliationModule from './ReconciliationModule';
 
-type Tab='overview'|'commissions'|'balances'|'expenses'|'ledger'|'reports'|'closing'|'audit';
-const tabs:Array<{id:Tab;label:string}>=[{id:'overview',label:'Vue générale'},{id:'commissions',label:'Commissions'},{id:'balances',label:'Soldes commerçants'},{id:'expenses',label:'Dépenses'},{id:'ledger',label:'Journal comptable'},{id:'reports',label:'Rapports'},{id:'closing',label:'Clôture'},{id:'audit',label:'Audit'}];
+type Tab='overview'|'commissions'|'balances'|'expenses'|'ledger'|'reports'|'closing'|'reconciliation'|'audit';
+const tabs:Array<{id:Tab;label:string}>=[{id:'overview',label:'Vue générale'},{id:'commissions',label:'Commissions'},{id:'balances',label:'Soldes commerçants'},{id:'expenses',label:'Dépenses'},{id:'ledger',label:'Journal comptable'},{id:'reports',label:'Rapports'},{id:'closing',label:'Clôture'},{id:'reconciliation',label:'Rapprochement Mobile Money'},{id:'audit',label:'Audit'}];
 export default function FinanceModule(){
  const [tab,setTab]=useState<Tab>('overview'),[days,setDays]=useState(30),[summary,setSummary]=useState<FinanceSummary|null>(null);
  const [commissions,setCommissions]=useState<FinancePage<CommissionRecord>|null>(null),[balances,setBalances]=useState<FinancePage<MerchantBalance>|null>(null),[ledger,setLedger]=useState<FinancePage<FinanceLedgerEntry>|null>(null),[payouts,setPayouts]=useState<AdminPayout[]>([]);
@@ -35,6 +36,7 @@ export default function FinanceModule(){
   {tab==='ledger'&&<><FinancialLedger data={ledger} onSelect={setEntry}/><LedgerEntryDetails item={entry} onClose={()=>setEntry(null)}/><LedgerAdjustmentDialog/></>}
   {tab==='reports'&&<FinancialReports/>}
   {tab==='closing'&&<PeriodClosing/>}
+  {tab==='reconciliation'&&<ReconciliationModule/>}
   {tab==='audit'&&<FinanceAuditHistory payouts={payouts}/>}
   <p className="finance-note">Consultation uniquement. Les remboursements sont gérés dans Transactions ; aucun ajustement de journal, paiement ou reversement n’est déclenché ici. Les dépenses disposent désormais d’un registre et d’un circuit d’approbation. La clôture comptable applique désormais une double validation et un verrouillage des écritures.</p>
  </section>;

@@ -303,6 +303,28 @@ export class UsersService {
   }
 
 
+  async adminAuditLogs(actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    const take = 100;
+    const [orders, claims, expenses, periods, paymentInstructions, payouts] = await Promise.all([
+      this.prisma.orderAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, reason:true, fromStatus:true, toStatus:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, order:{select:{id:true}} } }),
+      this.prisma.claimAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, note:true, fromStatus:true, toStatus:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, claim:{select:{id:true,subject:true}} } }),
+      this.prisma.expenseAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, note:true, fromStatus:true, toStatus:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, expense:{select:{id:true,title:true}} } }),
+      this.prisma.financePeriodAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, details:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, period:{select:{id:true,periodKey:true}} } }),
+      this.prisma.paymentInstructionAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, reason:true, createdAt:true, actor:{select:{id:true,name:true,role:true}} } }),
+      this.prisma.merchantPayoutAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, reason:true, details:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, payout:{select:{id:true,status:true}} } }),
+    ]);
+    const items = [
+      ...orders.map((event) => ({ id: `order:${event.id}`, source:'ORDER', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.order.id, details:{ reason:event.reason, fromStatus:event.fromStatus, toStatus:event.toStatus } })),
+      ...claims.map((event) => ({ id: `claim:${event.id}`, source:'CLAIM', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.claim.id, details:{ subject:event.claim.subject, note:event.note, fromStatus:event.fromStatus, toStatus:event.toStatus } })),
+      ...expenses.map((event) => ({ id: `expense:${event.id}`, source:'EXPENSE', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.expense.id, details:{ title:event.expense.title, note:event.note, fromStatus:event.fromStatus, toStatus:event.toStatus } })),
+      ...periods.map((event) => ({ id: `finance-period:${event.id}`, source:'FINANCE_PERIOD', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.period.periodKey, details:event.details })),
+      ...paymentInstructions.map((event) => ({ id: `payment-instructions:${event.id}`, source:'PAYMENT_SETTINGS', action:'PAYMENT_INSTRUCTIONS_UPDATED', occurredAt:event.createdAt, actor:event.actor, reference:event.id, details:{ reason:event.reason } })),
+      ...payouts.map((event) => ({ id: `payout:${event.id}`, source:'PAYOUT', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.payout.id, details:{ reason:event.reason, status:event.payout.status, metadata:event.details } })),
+    ].sort((a,b)=>b.occurredAt.getTime()-a.occurredAt.getTime()).slice(0,200);
+    return { items, total: items.length };
+  }
+
   async customerPayments(customerId: string) {
     const customer = await this.prisma.user.findUnique({
       where: { id: customerId },

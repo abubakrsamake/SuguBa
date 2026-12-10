@@ -1,0 +1,1 @@
+export default function SystemIncidentHistory(){return <div className="settings-card"><h4>Historique des incidents</h4><p>L’historique des incidents nécessite un service de supervision et une API dédiés.</p></div>}

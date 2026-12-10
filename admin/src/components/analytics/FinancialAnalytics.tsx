@@ -1,0 +1,2 @@
+import type { AnalyticsReport } from '../../types/analytics.types';
+export default function FinancialAnalytics({ report }: { report:AnalyticsReport }) { return <section className="panel content-panel"><h3>Activité financière</h3><strong>{report.summary.salesVolume.toLocaleString('fr-FR')} FCFA</strong><p className="helper-text">Volume des commandes confirmées, en livraison ou livrées. Ce montant n'est pas assimilé aux encaissements.</p>{report.payments.map(x=><p key={x.method}>{x.method} · {x.count} commande(s) · {x.volume.toLocaleString('fr-FR')} FCFA</p>)}</section>; }

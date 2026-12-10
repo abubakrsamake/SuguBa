@@ -55,6 +55,11 @@ export type Shop = {
   shopPhone: string;
   isPublished: boolean;
   isVerified: boolean;
+  publishedAt?: string | null;
+  publishedById?: string | null;
+  verifiedAt?: string | null;
+  verifiedById?: string | null;
+  verificationReason?: string | null;
   sellerType: string;
   products?: Product[];
   subscription: Subscription | null;

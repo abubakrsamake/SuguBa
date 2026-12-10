@@ -1202,3 +1202,4 @@ select {
 .orders-kpis .stat-card small { color: #64748b; }
 @media (max-width: 1050px) { .orders-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 560px) { .orders-kpis { grid-template-columns: 1fr 1fr; gap: 8px; } .orders-kpis .stat-card { padding: 13px 11px; } }
+\n@import './finance.css';\n

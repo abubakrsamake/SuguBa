@@ -1,0 +1,1 @@
+export default function FinancialReports() { return <section className="finance-section"><h3>Rapports financiers</h3><p className="muted">Les données disponibles sont consultables dans les tableaux Commissions, Soldes, Journal et Reversements. Les exports certifiés attendent la définition du format comptable.</p></section>; }

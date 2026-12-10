@@ -78,7 +78,7 @@ export class ExpensesService {
     const current = await this.findOne(id);
     if (current.status !== ExpenseStatus.DRAFT && current.status !== ExpenseStatus.REJECTED) throw new BadRequestException('Seul un brouillon ou une dépense rejetée peut être soumise.');
     await this.prisma.$transaction([
-      this.prisma.expense.update({ where: { id }, data: { status: ExpenseStatus.PENDING_APPROVAL, submittedAt: new Date(), rejectionReason: null } }),
+      this.prisma.expense.update({ where: { id }, data: { status: ExpenseStatus.PENDING_APPROVAL, submittedAt: new Date(), rejectionReason: null, approvedById: null, approvedAt: null } }),
       this.prisma.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'SUBMITTED', fromStatus: current.status, toStatus: ExpenseStatus.PENDING_APPROVAL } }),
     ]);
     return this.findOne(id);
@@ -102,7 +102,7 @@ export class ExpensesService {
     if (current.createdById === actor.id) throw new BadRequestException('Le créateur ne peut pas rejeter sa propre dépense.');
     if (!reason.trim()) throw new BadRequestException('Le motif du rejet est obligatoire.');
     await this.prisma.$transaction([
-      this.prisma.expense.update({ where: { id }, data: { status: ExpenseStatus.REJECTED, rejectionReason: reason.trim(), approvedById: actor.id, approvedAt: new Date() } }),
+      this.prisma.expense.update({ where: { id }, data: { status: ExpenseStatus.REJECTED, rejectionReason: reason.trim(), approvedById: null, approvedAt: null } }),
       this.prisma.expenseApproval.create({ data: { expenseId: id, actorId: actor.id, decision: 'REJECTED', comment: reason.trim() } }),
       this.prisma.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'REJECTED', fromStatus: current.status, toStatus: ExpenseStatus.REJECTED, note: reason.trim() } }),
     ]);

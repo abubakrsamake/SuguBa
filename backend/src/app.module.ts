@@ -25,6 +25,7 @@ import { DriversModule } from './drivers/drivers.module';
 import { ClaimsModule } from './claims/claims.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { FinanceClosingModule } from './finance-closing/finance-closing.module';
+import { PaymentReconciliationModule } from './payment-reconciliation/payment-reconciliation.module';
 
 @Module({
   imports: [
@@ -53,6 +54,7 @@ import { FinanceClosingModule } from './finance-closing/finance-closing.module';
     ClaimsModule,
     ExpensesModule,
     FinanceClosingModule,
+    PaymentReconciliationModule,
   ],
   controllers: [],
   providers: [RolesGuard],

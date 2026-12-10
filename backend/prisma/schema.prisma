@@ -56,6 +56,7 @@ model User {
   approvedFinanceClosings FinancePeriod[] @relation("FinancePeriodApprover")
   lockedFinanceClosings FinancePeriod[] @relation("FinancePeriodLocker")
   financePeriodAudits FinancePeriodAudit[]
+  updatedNotificationSettings PlatformNotificationSettings[]
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
@@ -1116,4 +1117,18 @@ model PaymentReconciliationLine {
   @@index([externalTransactionId])
   @@index([providerReference])
   @@map("payment_reconciliation_lines")
+}
+
+model PlatformNotificationSettings {
+  id             String   @id @default("default")
+  emailEnabled   Boolean  @default(false)
+  smsEnabled     Boolean  @default(false)
+  whatsappEnabled Boolean @default(false)
+  pushEnabled    Boolean  @default(true)
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  updatedBy      User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("platform_notification_settings")
 }

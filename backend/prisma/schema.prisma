@@ -487,6 +487,7 @@ enum LedgerEntryType {
   REFUND_ADJUSTMENT
   MERCHANT_PAYOUT
   PAYOUT_REVERSAL
+  EXPENSE_PAYMENT
 }
 
 enum LedgerAccount {
@@ -498,6 +499,8 @@ enum LedgerAccount {
   PAYMENT_FEES
   CUSTOMER_REFUND
   PAYOUT_CLEARING
+  OPERATING_EXPENSE
+  CASH_BANK
 }
 
 enum LedgerDirection {
@@ -618,6 +621,7 @@ model LedgerEntry {
   paymentTransactionId String?
   paymentRefundId      String?
   merchantPayoutId     String?
+  expenseId            String?
   type                 LedgerEntryType
   account              LedgerAccount
   direction            LedgerDirection
@@ -634,6 +638,7 @@ model LedgerEntry {
   paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
   paymentRefund      PaymentRefund?      @relation(fields: [paymentRefundId], references: [id], onDelete: Restrict)
   merchantPayout     MerchantPayout?     @relation(fields: [merchantPayoutId], references: [id], onDelete: Restrict)
+  expense            Expense?            @relation(fields: [expenseId], references: [id], onDelete: Restrict)
 
   @@index([journalId])
   @@index([walletId, createdAt])
@@ -942,6 +947,7 @@ model Expense {
   attachments ExpenseAttachment[]
   approvals   ExpenseApproval[]
   audits      ExpenseAudit[]
+  ledgerEntries LedgerEntry[]
 
   @@index([status, expenseDate])
   @@index([category, expenseDate])

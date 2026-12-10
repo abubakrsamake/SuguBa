@@ -5,7 +5,7 @@ import { RequestUser } from '../common/types/request-user.type';
 import { AuthService } from './auth.service';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
 import { loginSchema, LoginInput } from '../common/validation/schemas';
-import { clientRegistrationSchema, ClientRegistrationInput, googleLoginSchema } from '../common/validation/schemas';
+import { clientRegistrationSchema, ClientRegistrationInput, googleLoginSchema, merchantRegistrationSchema, MerchantRegistrationInput } from '../common/validation/schemas';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
 @Controller('auth')
@@ -25,6 +25,13 @@ export class AuthController {
   @Throttle({ default: { ttl: 60_000, limit: 5 } })
   register(@Body(new ZodValidationPipe(clientRegistrationSchema)) body: ClientRegistrationInput) {
     return this.authService.registerClient(body);
+  }
+
+  @Post('register/merchant')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  registerMerchant(@Body(new ZodValidationPipe(merchantRegistrationSchema)) body: MerchantRegistrationInput) {
+    return this.authService.registerMerchant(body);
   }
 
   @Post('google')

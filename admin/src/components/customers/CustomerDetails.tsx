@@ -31,7 +31,7 @@ export default function CustomerDetails({ customer }: { customer: Customer }) {
       {tab === 'orders' && <CustomerOrdersTab orders={orders} loading={loadingOrders}/>}
       {tab === 'payments' && <CustomerPaymentsTab/>}
       {tab === 'claims' && <CustomerClaimsTab customerId={customer.id}/>}
-      {tab === 'activity' && <CustomerActivityTab activity={[]}/>}
+      {tab === 'activity' && <CustomerActivityTab customerId={customer.id}/>}
     </div>
   </div>;
 }

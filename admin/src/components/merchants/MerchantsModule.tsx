@@ -1,4 +1,5 @@
-import type { MerchantShop, Product, User } from '../../types/merchants.types';
+import type { MerchantShop, Product } from '../../types/merchants.types';
+import type { User } from '../../types';
 import MerchantsDashboard from './MerchantsDashboard';
 import MerchantsFilters from './MerchantsFilters';
 import MerchantsTable from './MerchantsTable';

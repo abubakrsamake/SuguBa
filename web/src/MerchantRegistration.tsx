@@ -81,7 +81,7 @@ export default function MerchantRegistration({ onBack, onSuccess }: Props) {
           <button type="submit" disabled={loading}>{loading ? 'Envoi en cours…' : 'Envoyer ma demande'}</button>
           <button type="button" className="secondary" onClick={onBack}>Retour à la connexion</button>
         </div>
-        <p className="muted">Après validation de votre dossier par l’administration, votre compte sera activé. Les documents justificatifs seront ensuite accessibles dans votre espace marchand.</p>
+        <p className="muted">Votre compte sera activé après validation administrative. Le dépôt des pièces justificatives et leur suivi dans l’espace marchand seront ajoutés à l’étape suivante de l’onboarding.</p>
       </form>
     </main>
   );

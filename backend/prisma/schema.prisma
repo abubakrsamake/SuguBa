@@ -35,6 +35,10 @@ model User {
   driverAudits         DriverAudit[]       @relation("DriverAuditSubject")
   performedDriverAudits DriverAudit[]     @relation("DriverAuditActor")
   performedOrderAudits  OrderAudit[]      @relation("OrderAuditActor")
+  customerClaims Claim[] @relation("CustomerClaims")
+  assignedClaims Claim[] @relation("AssignedClaims")
+  claimMessages ClaimMessage[]
+  claimAudits ClaimAudit[]
   conversations       ShopConversation[]
   shopMemberships     ShopMember[]
   messages            ShopMessage[]
@@ -303,6 +307,7 @@ model Order {
   refunds                    PaymentRefund[]
   ledgerEntries              LedgerEntry[]
   audits                     OrderAudit[]
+  claims                     Claim[]
   customer                   User                        @relation("CustomerOrders", fields: [customerId], references: [id])
   processedBy                User?                       @relation("ProcessedOrders", fields: [processedById], references: [id])
   driver                      User?                       @relation("AssignedDriverOrders", fields: [driverId], references: [id], onDelete: SetNull)
@@ -779,4 +784,92 @@ model OrderAudit {
   @@index([orderId, createdAt])
   @@index([actorId, createdAt])
   @@map("order_audits")
+}
+
+
+enum ClaimStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  RESOLVED
+  REJECTED
+  CLOSED
+}
+
+enum ClaimPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum ClaimCategory {
+  ORDER
+  PAYMENT
+  DELIVERY
+  PRODUCT
+  OTHER
+}
+
+model Claim {
+  id           String        @id @default(uuid())
+  customerId   String
+  orderId      String?
+  assignedToId String?
+  category     ClaimCategory
+  priority     ClaimPriority @default(NORMAL)
+  status       ClaimStatus   @default(OPEN)
+  subject      String
+  description  String
+  resolution   String?
+  resolvedAt   DateTime?
+  closedAt     DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  customer   User          @relation("CustomerClaims", fields: [customerId], references: [id], onDelete: Restrict)
+  assignedTo User?         @relation("AssignedClaims", fields: [assignedToId], references: [id], onDelete: SetNull)
+  order      Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  messages   ClaimMessage[]
+  audits     ClaimAudit[]
+
+  @@index([customerId, createdAt])
+  @@index([status, priority, createdAt])
+  @@index([assignedToId, status])
+  @@index([orderId])
+  @@map("claims")
+}
+
+model ClaimMessage {
+  id        String   @id @default(uuid())
+  claimId   String
+  senderId  String
+  body      String
+  isInternal Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  claim  Claim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  sender User  @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([claimId, createdAt])
+  @@map("claim_messages")
+}
+
+model ClaimAudit {
+  id        String       @id @default(uuid())
+  claimId   String
+  actorId   String
+  action    String
+  fromStatus ClaimStatus?
+  toStatus   ClaimStatus?
+  note      String?
+  details   Json?
+  createdAt DateTime     @default(now())
+
+  claim Claim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  actor User  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([claimId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("claim_audits")
 }

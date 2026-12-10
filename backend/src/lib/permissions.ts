@@ -31,6 +31,10 @@ export const PERMISSIONS = {
   payments: {
     manage_instructions: 'payments.manage_instructions',
   },
+  claims: {
+    view_claim: 'claims.view_claim',
+    manage_claim: 'claims.manage_claim',
+  },
   wallets: {
     view_balance: 'wallets.view_balance',
     view_transactions: 'wallets.view_transactions',
@@ -65,6 +69,8 @@ export const ALL_PERMISSIONS = [
   PERMISSIONS.orders.cancel_order,
   PERMISSIONS.orders.assign_driver,
   PERMISSIONS.payments.manage_instructions,
+  PERMISSIONS.claims.view_claim,
+  PERMISSIONS.claims.manage_claim,
   PERMISSIONS.wallets.view_balance,
   PERMISSIONS.wallets.view_transactions,
   PERMISSIONS.wallets.request_payout,

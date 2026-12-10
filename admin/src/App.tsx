@@ -4,6 +4,7 @@ import AnalyticsModule from './components/analytics/AnalyticsModule';
 import DriversModule from './components/drivers/DriversModule';
 import OrdersModule from './components/orders/OrdersModule';
 import FinanceModule from './components/finance/FinanceModule';
+import PaymentsModule from './components/payments/PaymentsModule';
 import UsersModule from './components/users/UsersModule';
 import UsersDetails from './components/users/UserDetails';
 import ModularUserForm from './components/users/UserForm';
@@ -38,6 +39,7 @@ type Section =
   | 'customers'
   | 'drivers'
   | 'finance'
+  | 'payments'
   | 'payment-settings'
   | 'profile'
   | 'settings';
@@ -458,6 +460,7 @@ function App() {
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'customers' as const, label: 'Clients', icon: '♙' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs', icon: '➤' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances', icon: '▥' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payments' as const, label: 'Transactions', icon: '◈' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payment-settings' as const, label: 'Paiements Mobile Money', icon: '▣' }] : []),
 
   ];
@@ -815,6 +818,10 @@ function App() {
 
         {section === 'finance' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
           <FinanceModule />
+        )}
+
+        {section === 'payments' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (
+          <PaymentsModule search={search} />
         )}
 
         {section === 'payment-settings' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (

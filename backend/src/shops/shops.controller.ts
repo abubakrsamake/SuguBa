@@ -32,7 +32,7 @@ import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { randomUUID } from 'crypto';
-import { mkdirSync, existsSync, createReadStream } from 'fs';
+import { mkdirSync, existsSync, createReadStream, readFileSync, unlinkSync } from 'fs';
 import { join } from 'path';
 
 @Controller('shops')
@@ -145,6 +145,15 @@ export class ShopsController {
     @Body('type') type: string,
   ) {
     if (!file) throw new BadRequestException('Veuillez sélectionner un document.');
+    const bytes = readFileSync(file.path);
+    const validPdf = file.mimetype === 'application/pdf' && bytes.subarray(0, 5).toString('ascii') === '%PDF-';
+    const validJpeg = file.mimetype === 'image/jpeg' && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const pngSignature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const validPng = file.mimetype === 'image/png' && bytes.subarray(0, 8).equals(pngSignature);
+    if (!validPdf && !validJpeg && !validPng) {
+      unlinkSync(file.path);
+      throw new BadRequestException('Le contenu du fichier ne correspond pas à un PDF, JPG ou PNG valide.');
+    }
     return this.shopsService.addDocument(user, shopId, file, type);
   }
 

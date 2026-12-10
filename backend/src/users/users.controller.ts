@@ -79,6 +79,11 @@ export class UsersController {
     return this.usersService.setPermissions(id, body.permissions, user);
   }
 
+  @Get('admin-audit')
+  adminAuditLogs(@CurrentUser() user: RequestUser) {
+    return this.usersService.adminAuditLogs(user);
+  }
+
   @Get(':id/payments')
   customerPayments(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
     if (!hasPermission(user, PERMISSIONS.users.view_user)) throw new ForbiddenException('Permission manquante pour consulter les paiements clients.');

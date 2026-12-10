@@ -1,5 +1,5 @@
 import {apiRequest,jsonOptions} from './api';
-import type {SettingsAdmin,PermissionItem,PaymentSettings,RolePermissionSettings} from '../types/settings.types';
+import type {SettingsAdmin,PermissionItem,PaymentSettings,RolePermissionSettings,AdminAuditEvent} from '../types/settings.types';
 export const settingsApi={
  admins:()=>apiRequest<{items:SettingsAdmin[];total:number;page:number;limit:number}>('/users?role=ADMIN&page=1&limit=100'),
  admin:(id:string)=>apiRequest<SettingsAdmin>(`/users/${id}`),
@@ -9,6 +9,7 @@ export const settingsApi={
  roles:()=>apiRequest<RolePermissionSettings[]>('/users/roles'),
  saveRolePermissions:(role:string,permissions:string[])=>apiRequest<RolePermissionSettings>(`/users/roles/${role}/permissions`,jsonOptions('PATCH',{permissions})),
  setPermissions:(id:string,permissions:string[])=>apiRequest<{permissions:string[]}>(`/users/${id}/permissions`,jsonOptions('POST',{permissions})),
+ auditLogs:()=>apiRequest<{items:AdminAuditEvent[];total:number}>('/users/admin-audit'),
  paymentSettings:()=>apiRequest<PaymentSettings>('/payment-instructions/admin'),
  savePaymentSettings:(data:PaymentSettings&{reason:string})=>apiRequest<PaymentSettings>('/payment-instructions/admin',jsonOptions('PATCH',data)),
 };

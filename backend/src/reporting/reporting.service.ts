@@ -46,21 +46,21 @@ export class ReportingService {
     };
   }
 
-  async adminFinanceSummary() {
-    const [earned, held, wallets, byProvider] = await Promise.all([
+  async adminFinanceSummary(days = 365) {
+    const from = new Date();\n    from.setDate(from.getDate() - Math.min(3650, Math.max(1, days)));\n    const [earned, held, wallets, byProvider] = await Promise.all([
       this.prisma.ledgerEntry.aggregate({
-        where: { account: 'PLATFORM_EARNED', direction: 'CREDIT' },
+        where: { account: 'PLATFORM_EARNED', direction: 'CREDIT', createdAt: { gte: from } },
         _sum: { amount: true },
       }),
       this.prisma.ledgerEntry.aggregate({
-        where: { account: 'PLATFORM_PENDING', direction: 'CREDIT' },
+        where: { account: 'PLATFORM_PENDING', direction: 'CREDIT', createdAt: { gte: from } },
         _sum: { amount: true },
       }),
       this.prisma.merchantWallet.aggregate({
         _sum: { pendingBalance: true, availableBalance: true },
       }),
       this.prisma.paymentTransaction.groupBy({
-        by: ['provider'], where: { status: 'PAID' },
+        by: ['provider'], where: { status: 'PAID', createdAt: { gte: from } },
         _sum: { amount: true }, _count: { _all: true },
       }),
     ]);
@@ -69,7 +69,7 @@ export class ReportingService {
       platformEscrow: held._sum.amount ?? 0,
       merchantPending: wallets._sum.pendingBalance ?? 0,
       merchantAvailable: wallets._sum.availableBalance ?? 0,
-      providerVolumes: byProvider,
+      providerVolumes: byProvider,\n      periodDays: days,
     };
   }
 

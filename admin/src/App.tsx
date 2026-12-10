@@ -31,6 +31,7 @@ import {
 type Section =
   | 'dashboard'
   | 'shops'
+  | 'create-shop'
   | 'my-shop'
   | 'categories'
   | 'products'
@@ -281,8 +282,16 @@ function App() {
     return needle ? items.filter((item) => text(item).toLowerCase().includes(needle)) : items;
   };
 
-  const openShopForm = (shop?: Shop) => {
-    const merchants = users.filter((user) => user.role === 'MERCHANT' && user.status === 'ACTIVE');
+  const openShopForm = async (shop?: Shop) => {
+    let merchants = users.filter((user) => user.role === 'MERCHANT' && user.status === 'ACTIVE');
+    if (!shop && merchants.length === 0) {
+      const result = await apiRequest<Paginated<User>>('/users?role=MERCHANT&status=ACTIVE&limit=100');
+      merchants = result.items;
+    }
+    if (!shop && merchants.length === 0) {
+      setError('Aucun compte marchand actif. Créez ou activez d’abord un utilisateur avec le rôle MERCHANT.');
+      return;
+    }
     setModal({
       kind: 'form',
       title: shop ? 'Modifier la boutique' : 'Ajouter une boutique',
@@ -451,7 +460,8 @@ function App() {
 
   const navItems: Array<{ id: Section; label: string; icon: string }> = [
     { id: 'dashboard', label: 'Tableau de bord', icon: '▦' },
-    ...(currentUser?.role === 'ADMIN' ? [{ id: 'shops' as const, label: 'Commerçants', icon: '▣' }] : []),
+    ...(currentUser?.role === 'ADMIN' ? [{ id: 'shops' as const, label: 'Boutiques', icon: '▣' }] : []),
+    ...(currentUser?.isSuperAdmin ? [{ id: 'create-shop' as const, label: 'Créer une boutique', icon: '+' }] : []),
     ...(currentUser?.role === 'MERCHANT' ? [{ id: 'my-shop' as const, label: 'Ma boutique', icon: '⌂' }] : []),
     { id: 'categories', label: 'Catégories', icon: '▤' },
     { id: 'products', label: 'Produits', icon: '◇' },
@@ -462,7 +472,6 @@ function App() {
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs', icon: '➤' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances', icon: '▥' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payments' as const, label: 'Transactions', icon: '◈' }] : []),
-    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payment-settings' as const, label: 'Paiements Mobile Money', icon: '▣' }] : []),
 
   ];
 
@@ -568,7 +577,7 @@ function App() {
 
         {section === 'my-shop' && currentUser.role === 'MERCHANT' && (
           <section className="panel content-panel">
-            <PanelHeader label="Espace commerçant" title="Ma boutique" action={shops[0] ? <button className="primary-btn" onClick={() => openShopForm(shops[0])}>Modifier ma boutique</button> : undefined} />
+            <PanelHeader label="Espace commerçant" title="Ma boutique" action={shops[0] ? <button className="primary-btn" onClick={() => { void openShopForm(shops[0]).catch(showError); }}>Modifier ma boutique</button> : undefined} />
             {shops[0] ? <><div className="shop-owner-summary"><div><h3>{shops[0].name}</h3><p>{shops[0].region} · {shops[0].neighborhood}</p></div><Status active={isShopAvailable(shops[0])} label={isShopAvailable(shops[0]) ? 'Active' : 'En attente de validation'} /></div><p className="helper-text">Vous gérez uniquement votre boutique et les agents autorisés. La création et l’administration des comptes commerçants sont réservées à l’administration.</p></> : <div className="empty-state"><h3>Aucune boutique associée</h3><p>Contactez l’administration pour créer ou rattacher votre boutique à votre compte.</p></div>}
           </section>
         )}
@@ -603,12 +612,19 @@ function App() {
                 ) })}
               />
             ) })}
-            onEdit={openShopForm}
+            onEdit={(shop) => { void openShopForm(shop).catch(showError); }}
             onDeactivate={(shop) => confirmDelete(
               'Désactiver cette boutique ? Elle sera retirée du catalogue.',
               () => apiRequest(`/shops/${shop.id}`, jsonOptions('DELETE')),
             )}
           />
+        )}
+
+        {section === 'create-shop' && currentUser.isSuperAdmin && (
+          <section className="panel content-panel">
+            <PanelHeader label="Administration des boutiques" title="Créer une boutique" action={<button className="primary-btn" onClick={() => { void openShopForm().catch(showError); }}>Nouvelle boutique</button>} />
+            <p className="helper-text">Créez une boutique et rattachez-la à un compte marchand actif. Cette action est réservée au SuperAdmin.</p>
+          </section>
         )}
 
         {section === 'products' && (

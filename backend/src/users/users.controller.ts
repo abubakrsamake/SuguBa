@@ -50,6 +50,21 @@ export class UsersController {
     return this.usersService.create(dto, user);
   }
 
+  @Get('roles')
+  roles(@CurrentUser() user: RequestUser) {
+    return this.usersService.listRolePermissions(user);
+  }
+
+  @Patch('roles/:role/permissions')
+  updateRolePermissions(
+    @CurrentUser() user: RequestUser,
+    @Param('role') role: Role,
+    @Body(new ZodValidationPipe(z.object({ permissions: z.array(z.string().min(1).max(100)).max(100) }))) body: { permissions: string[] },
+  ) {
+    if (!Object.values(Role).includes(role)) throw new ForbiddenException('Rôle inconnu.');
+    return this.usersService.setRolePermissions(role, body.permissions, user);
+  }
+
   @Get('permission-catalog')
   permissionCatalog(@CurrentUser() user: RequestUser) {
     return this.usersService.permissionCatalog(user);

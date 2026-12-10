@@ -1,0 +1,3 @@
+export default function MerchantActionButtons({onView,onEdit,onDeactivate}:{onView:()=>void;onEdit:()=>void;onDeactivate:()=>void}) {
+ return <div className="row-actions"><button type="button" className="table-action" onClick={onView}>Détails</button><button type="button" className="table-action" onClick={onEdit}>Modifier</button><button type="button" className="table-action danger" onClick={onDeactivate}>Désactiver</button></div>;
+}

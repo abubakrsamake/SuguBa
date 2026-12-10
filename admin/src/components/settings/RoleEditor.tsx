@@ -1,0 +1,2 @@
+import type {PermissionItem} from '../../types/settings.types';import PermissionsMatrix from './PermissionsMatrix';
+export default function RoleEditor({role,permissions,editable}:{role:{code:string;label:string};permissions:PermissionItem[];editable:boolean}){return <div className="settings-card"><div className="settings-section-heading"><div><h4>{role.label}</h4><p>{role.code}</p></div><span className="settings-state">Rôle système</span></div><PermissionsMatrix catalog={permissions} readOnly={!editable} /></div>}

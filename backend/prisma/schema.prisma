@@ -145,6 +145,8 @@ model Shop {
   openingHours      String?
   payoutPhone       String?
   payoutProvider    String?
+  merchantCode      String?
+  merchantCodeProvider String?
   region            String
   returnPolicy      String?
   sellerType        SellerType            @default(RETAIL_SHOP)
@@ -158,6 +160,7 @@ model Shop {
   payouts           MerchantPayout[]
   orders            Order[]
   products          Product[]
+  documents         ShopDocument[]
   shop_categories   ShopCategory[]
   conversations     ShopConversation[]
   members           ShopMember[]
@@ -166,6 +169,42 @@ model Shop {
   @@index([userId])
   @@index([region, neighborhood, isPublished])
   @@map("shops")
+}
+
+
+enum ShopDocumentType {
+  BUSINESS_REGISTRATION
+  TAX_CERTIFICATE
+  OWNER_IDENTITY
+  PROOF_OF_ADDRESS
+  OTHER
+}
+
+enum ShopDocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ShopDocument {
+  id             String             @id @default(uuid())
+  shopId         String
+  type           ShopDocumentType
+  status         ShopDocumentStatus @default(PENDING)
+  originalName   String
+  storedName     String             @unique
+  mimeType       String
+  size           Int
+  uploadedById   String
+  reviewedAt     DateTime?
+  reviewedById   String?
+  reviewNote     String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  shop           Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, status, createdAt])
+  @@map("shop_documents")
 }
 
 model MerchantSubscription {

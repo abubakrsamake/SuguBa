@@ -1,0 +1,176 @@
+import { FormEvent, useCallback, useEffect, useState } from 'react';
+
+const API_BASE =
+  (import.meta as ImportMeta & { env?: Record<string, string> }).env
+    ?.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
+
+type MerchantDocument = {
+  id: string;
+  type: string;
+  status: 'PENDING' | 'APPROVED' | 'REJECTED';
+  originalName: string;
+  createdAt: string;
+  reviewedAt: string | null;
+  reviewNote: string | null;
+};
+type DossierSession = {
+  access_token: string;
+  shopId: string;
+  shopName: string;
+  accountStatus: string;
+  isVerified: boolean;
+  isPublished: boolean;
+};
+
+const documentTypes = [
+  { value: 'BUSINESS_REGISTRATION', label: 'Registre de commerce / justificatif d’activité', required: true },
+  { value: 'OWNER_IDENTITY', label: 'Pièce d’identité du responsable', required: true },
+  { value: 'PROOF_OF_ADDRESS', label: 'Justificatif d’adresse', required: true },
+  { value: 'TAX_CERTIFICATE', label: 'Document fiscal', required: false },
+  { value: 'OTHER', label: 'Autre justificatif', required: false },
+];
+
+const statusLabels: Record<string, string> = {
+  PENDING: 'En attente de vérification',
+  APPROVED: 'Validé',
+  REJECTED: 'À remplacer',
+};
+
+async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
+  const response = await fetch(`${API_BASE}${path}`, {
+    ...options,
+    headers: { Authorization: `Bearer ${token}`, ...options.headers },
+  });
+  const data = await response.json();
+  if (!response.ok) {
+    const message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
+    throw new Error(message || 'Une erreur est survenue.');
+  }
+  return data as T;
+}
+
+export default function MerchantPortal({ onBack }: { onBack: () => void }) {
+  const [identifier, setIdentifier] = useState('');
+  const [password, setPassword] = useState('');
+  const [session, setSession] = useState<DossierSession | null>(null);
+  const [documents, setDocuments] = useState<MerchantDocument[]>([]);
+  const [files, setFiles] = useState<Record<string, File | null>>({});
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+
+  const loadDocuments = useCallback(async (current: DossierSession) => {
+    const result = await api<MerchantDocument[]>(`/shops/${current.shopId}/documents`, current.access_token);
+    setDocuments(result);
+  }, []);
+
+  useEffect(() => {
+    if (!session) return;
+    void loadDocuments(session).catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : 'Impossible de charger les documents.');
+    });
+  }, [session, loadDocuments]);
+
+  const login = async (event: FormEvent) => {
+    event.preventDefault();
+    setLoading(true); setError(''); setNotice('');
+    try {
+      const value = identifier.trim();
+      const response = await fetch(`${API_BASE}/auth/merchant/dossier-login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ...(/^[+0-9()\\s-]+$/.test(value) ? { phone: value } : { username: value }),
+          password,
+        }),
+      });
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.message || 'Connexion impossible.');
+      setSession(data as DossierSession);
+      setPassword('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Connexion impossible.');
+    } finally { setLoading(false); }
+  };
+
+  const upload = async (type: string) => {
+    if (!session || !files[type]) return;
+    setLoading(true); setError(''); setNotice('');
+    try {
+      const body = new FormData();
+      body.append('file', files[type] as File);
+      body.append('type', type);
+      await api(`/shops/${session.shopId}/documents`, session.access_token, { method: 'POST', body });
+      setFiles(current => ({ ...current, [type]: null }));
+      await loadDocuments(session);
+      setNotice('Document transmis. La nouvelle version sera examinée par SuguBa.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Échec du dépôt.');
+    } finally { setLoading(false); }
+  };
+
+  const latestByType = new Map<string, MerchantDocument>();
+  [...documents].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
+    .forEach(document => { if (!latestByType.has(document.type)) latestByType.set(document.type, document); });
+
+  return (
+    <main className="section-block merchant-portal">
+      <div className="section-head">
+        <div><p className="eyebrow">Espace marchand</p><h3>Suivi de mon dossier</h3></div>
+        <button type="button" className="secondary" onClick={onBack}>Retour</button>
+      </div>
+      {!session ? (
+        <form className="login-form" onSubmit={login}>
+          <p className="muted">Connectez-vous avec le téléphone ou le nom d’utilisateur utilisé lors de votre inscription marchand.</p>
+          <label className="field">Téléphone ou nom d’utilisateur
+            <input value={identifier} onChange={event => setIdentifier(event.target.value)} autoComplete="username" required />
+          </label>
+          <label className="field">Mot de passe
+            <input type="password" value={password} onChange={event => setPassword(event.target.value)} autoComplete="current-password" required />
+          </label>
+          <button type="submit" disabled={loading}>{loading ? 'Connexion…' : 'Consulter mon dossier'}</button>
+        </form>
+      ) : (
+        <>
+          <div className="dossier-summary">
+            <h4>{session.shopName}</h4>
+            <p>Compte : <strong>{session.accountStatus === 'ACTIVE' ? 'Actif' : 'En attente de validation'}</strong></p>
+            <p>Vérification : <strong>{session.isVerified ? 'Boutique vérifiée' : 'Dossier en cours d’examen'}</strong></p>
+            <p>Publication : <strong>{session.isPublished ? 'Boutique publiée' : 'Boutique non publiée'}</strong></p>
+            {session.isVerified && <p className="muted">Votre dossier est vérifié. La publication de votre boutique est une étape distincte.</p>}
+            <button type="button" className="text-button" onClick={() => { setSession(null); setDocuments([]); }}>Se déconnecter du dossier</button>
+          </div>
+          <h4>Mes justificatifs</h4>
+          <p className="muted">Formats acceptés : PDF, JPG et PNG. Taille maximale : 10 Mo. Une nouvelle transmission crée une nouvelle version qui sera examinée à son tour.</p>
+          <div className="dossier-documents">
+            {documentTypes.map(type => {
+              const document = latestByType.get(type.value);
+              const canReplace = !document || document.status === 'REJECTED';
+              return (
+                <article className="dossier-document" key={type.value}>
+                  <div>
+                    <strong>{type.label} {type.required && <span className="required-label">Obligatoire</span>}</strong>
+                    {document ? <>
+                      <p className="muted">{document.originalName} · {new Date(document.createdAt).toLocaleDateString('fr-FR')}</p>
+                      <span className={`document-status ${document.status.toLowerCase()}`}>{statusLabels[document.status] ?? document.status}</span>
+                      {document.reviewNote && <p className="review-note">Motif / commentaire : {document.reviewNote}</p>}
+                    </> : <p className="muted">Aucun document transmis.</p>}
+                  </div>
+                  {canReplace && <div className="document-upload">
+                    <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setFiles(current => ({ ...current, [type.value]: event.target.files?.[0] ?? null }))} />
+                    <button type="button" disabled={loading || !files[type.value]} onClick={() => void upload(type.value)}>
+                      {document?.status === 'REJECTED' ? 'Remplacer le document' : 'Transmettre'}
+                    </button>
+                  </div>}
+                </article>
+              );
+            })}
+          </div>
+          <button type="button" className="secondary" disabled={loading} onClick={() => void loadDocuments(session)}>Actualiser le dossier</button>
+        </>
+      )}
+      {error && <p className="feedback error" role="alert">{error}</p>}
+      {notice && <p className="feedback success" role="status">{notice}</p>}
+    </main>
+  );
+}

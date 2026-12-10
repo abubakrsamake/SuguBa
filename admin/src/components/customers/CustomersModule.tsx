@@ -26,6 +26,7 @@ export default function CustomersModule({ search }: { search: string }) {
     catch (reason) { setCustomers([]); setTotal(0); setError(reason instanceof Error ? reason.message : 'Chargement des clients impossible.'); }
     finally { setLoading(false); }
   },[page,search,status]);
+  useEffect(()=>{setPage(1);},[search]);
   useEffect(()=>{void load();},[load]);
   const saveName = async () => {
     if (!editing) return;

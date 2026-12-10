@@ -6,6 +6,7 @@ import { UserStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { getJwtSecret } from './jwt.config';
 import { resolvePermissions } from '../lib/permissions';
+import { Request } from 'express';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -14,10 +15,11 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
       secretOrKey: getJwtSecret(configService),
+      passReqToCallback: true,
     });
   }
 
-  async validate(payload: { sub: string; sid?: string }) {
+  async validate(request: Request, payload: { sub: string; sid?: string; onboarding?: boolean; shopId?: string }) {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
@@ -27,9 +29,21 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       },
     });
 
-    if (!user || user.status !== UserStatus.ACTIVE) {
-      throw new UnauthorizedException('Compte introuvable ou inactif.');
+    if (!user) throw new UnauthorizedException('Compte introuvable ou inactif.');
+
+    if (payload.onboarding === true) {
+      const path = request.originalUrl.split('?')[0];
+      const isDocumentRoute = /^\\/api\\/v1\\/shops\\/[^/]+\\/documents(?:\\/[^/]+\\/file)?$/.test(path)
+        || /^\\/shops\\/[^/]+\\/documents(?:\\/[^/]+\\/file)?$/.test(path);
+      if (user.role !== 'MERCHANT' || user.status !== UserStatus.PENDING || !payload.shopId || !isDocumentRoute || !['GET', 'POST'].includes(request.method)) {
+        throw new UnauthorizedException('Jeton d’onboarding limité au dépôt des justificatifs.');
+      }
+      const shop = await this.prisma.shop.findFirst({ where: { id: payload.shopId, userId: user.id }, select: { id: true } });
+      if (!shop || !path.includes(`/shops/${shop.id}/documents`)) throw new UnauthorizedException('Dossier marchand invalide.');
+      return { id: user.id, phone: user.phone, role: user.role, status: user.status, isSuperAdmin: false, permissions: [], onboarding: true, onboardingShopId: shop.id };
     }
+
+    if (user.status !== UserStatus.ACTIVE) throw new UnauthorizedException('Compte introuvable ou inactif.');
 
     let sessionId: string | undefined;
     if (user.role === 'ADMIN') {

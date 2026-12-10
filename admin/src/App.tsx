@@ -300,6 +300,7 @@ function App() {
         <ShopForm
           shop={shop}
           merchants={merchants}
+          canReview={currentUser?.role === 'ADMIN'}
           onCancel={() => setModal(null)}
           onSubmit={(payload) =>
             void mutate(
@@ -1111,8 +1112,8 @@ function FormActions({ onCancel }: { onCancel: () => void }) {
   return <div className="form-actions"><button type="button" className="ghost-btn" onClick={onCancel}>Annuler</button><button className="primary-btn">Enregistrer</button></div>;
 }
 
-function ShopForm({ shop, merchants, onSubmit, onCancel }: {
-  shop?: Shop; merchants: User[]; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
+function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
+  shop?: Shop; merchants: User[]; canReview?: boolean; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
 }) {
   const [form, setForm] = useState({
     ownerId: shop?.userId ?? merchants[0]?.id ?? '',
@@ -1144,7 +1145,7 @@ function ShopForm({ shop, merchants, onSubmit, onCancel }: {
       <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => setForm((current) => ({ ...current, isVerified: e.target.checked, isPublished: e.target.checked ? current.isPublished : false }))} /> Vérifiée</label>
       <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isVerified} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
       {!form.isVerified && <p className="form-wide warning-box">La boutique doit être vérifiée avant de pouvoir être publiée.</p>}
-      {shop ? <MerchantDocumentsPanel shopId={shop.id} canReview={true} /> : <p className="form-wide">Enregistrez d’abord la boutique pour pouvoir joindre les justificatifs.</p>}
+      {shop ? <MerchantDocumentsPanel shopId={shop.id} canReview={canReview} /> : <p className="form-wide">Enregistrez d’abord la boutique pour pouvoir joindre les justificatifs.</p>}
       <FormActions onCancel={onCancel} />
     </form>
   );

@@ -1,0 +1,1 @@
+export default function MerchantsAnalytics({ activeShops }: { activeShops:number|null }) { return <section className="panel content-panel"><h3>Commerçants</h3><p>{activeShops === null ? 'Indicateur non disponible pour cette boutique.' : `${activeShops} boutiques actives`}</p></section>; }

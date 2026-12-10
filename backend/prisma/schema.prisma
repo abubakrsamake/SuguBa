@@ -47,6 +47,11 @@ model User {
   paymentInstructionUpdates PaymentInstructionSettings[]
   paymentInstructionAudits PaymentInstructionAudit[]
   payoutAudits          MerchantPayoutAudit[]
+  createdExpenses       Expense[] @relation("ExpenseCreator")
+  approvedExpenses      Expense[] @relation("ExpenseApprover")
+  paidExpenses          Expense[] @relation("ExpensePayer")
+  expenseApprovals      ExpenseApproval[]
+  expenseAudits         ExpenseAudit[]
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])
@@ -872,4 +877,124 @@ model ClaimAudit {
   @@index([claimId, createdAt])
   @@index([actorId, createdAt])
   @@map("claim_audits")
+}
+
+
+enum ExpenseCategory {
+  OPERATIONS
+  TRANSPORT
+  EQUIPMENT
+  MARKETING
+  SALARIES
+  UTILITIES
+  RENT
+  MAINTENANCE
+  OTHER
+}
+
+enum ExpenseStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  PAID
+  CANCELLED
+}
+
+enum ExpensePaymentMethod {
+  CASH
+  BANK_TRANSFER
+  MOBILE_MONEY
+  CARD
+}
+
+enum ExpenseApprovalDecision {
+  APPROVED
+  REJECTED
+}
+
+model Expense {
+  id              String                @id @default(uuid())
+  title           String
+  description     String?
+  category        ExpenseCategory
+  amount          Decimal               @db.Decimal(14, 2)
+  currency        String                @default("XOF")
+  vendor          String?
+  reference       String?
+  expenseDate     DateTime
+  status          ExpenseStatus         @default(DRAFT)
+  createdById     String
+  submittedAt     DateTime?
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  paidById        String?
+  paidAt          DateTime?
+  paymentMethod   ExpensePaymentMethod?
+  paymentReference String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  createdBy  User @relation("ExpenseCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy User? @relation("ExpenseApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  paidBy     User? @relation("ExpensePayer", fields: [paidById], references: [id], onDelete: Restrict)
+  attachments ExpenseAttachment[]
+  approvals   ExpenseApproval[]
+  audits      ExpenseAudit[]
+
+  @@index([status, expenseDate])
+  @@index([category, expenseDate])
+  @@index([createdById, createdAt])
+  @@map("expenses")
+}
+
+model ExpenseAttachment {
+  id           String   @id @default(uuid())
+  expenseId    String
+  url          String
+  originalName String
+  mimeType     String
+  size         Int
+  createdAt    DateTime @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId, createdAt])
+  @@map("expense_attachments")
+}
+
+model ExpenseApproval {
+  id         String                 @id @default(uuid())
+  expenseId  String
+  actorId    String
+  decision   ExpenseApprovalDecision
+  comment    String?
+  createdAt  DateTime               @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  actor   User    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([expenseId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("expense_approvals")
+}
+
+model ExpenseAudit {
+  id        String         @id @default(uuid())
+  expenseId String
+  actorId   String
+  action    String
+  fromStatus ExpenseStatus?
+  toStatus   ExpenseStatus?
+  note      String?
+  details   Json?
+  createdAt DateTime       @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  actor   User    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([expenseId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("expense_audits")
 }

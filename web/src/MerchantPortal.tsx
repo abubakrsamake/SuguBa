@@ -13,6 +13,7 @@ type MerchantDocument = {
   reviewedAt: string | null;
   reviewNote: string | null;
 };
+type MerchantNotification = { id: string; type: string; title: string; message: string; link: string | null; readAt: string | null; createdAt: string; };
 type DossierSession = {
   access_token: string;
   shopId: string;
@@ -54,6 +55,8 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
   const [password, setPassword] = useState('');
   const [session, setSession] = useState<DossierSession | null>(null);
   const [documents, setDocuments] = useState<MerchantDocument[]>([]);
+  const [notifications, setNotifications] = useState<MerchantNotification[]>([]);
+  const [unreadCount, setUnreadCount] = useState(0);
   const [files, setFiles] = useState<Record<string, File | null>>({});
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -64,12 +67,18 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
     setDocuments(result);
   }, []);
 
+  const loadNotifications = useCallback(async (current: DossierSession) => {
+    const result = await api<{ items: MerchantNotification[]; unreadCount: number }>('/notifications', current.access_token);
+    setNotifications(result.items);
+    setUnreadCount(result.unreadCount);
+  }, []);
+
   useEffect(() => {
     if (!session) return;
-    void loadDocuments(session).catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Impossible de charger les documents.');
+    void Promise.all([loadDocuments(session), loadNotifications(session)]).catch((err: unknown) => {
+      setError(err instanceof Error ? err.message : 'Impossible de charger le dossier.');
     });
-  }, [session, loadDocuments]);
+  }, [session, loadDocuments, loadNotifications]);
 
   const login = async (event: FormEvent) => {
     event.preventDefault();
@@ -109,6 +118,17 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
     } finally { setLoading(false); }
   };
 
+  const markNotificationRead = async (id: string) => {
+    if (!session) return;
+    try {
+      await api('/notifications/' + id + '/read', session.access_token, { method: 'PATCH' });
+      setNotifications(current => current.map(item => item.id === id ? { ...item, readAt: new Date().toISOString() } : item));
+      setUnreadCount(count => Math.max(0, count - 1));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impossible de mettre à jour la notification.');
+    }
+  };
+
   const latestByType = new Map<string, MerchantDocument>();
   [...documents].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())
     .forEach(document => { if (!latestByType.has(document.type)) latestByType.set(document.type, document); });
@@ -140,6 +160,18 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
             {session.isVerified && <p className="muted">Votre dossier est vérifié. La publication de votre boutique est une étape distincte.</p>}
             <button type="button" className="text-button" onClick={() => { setSession(null); setDocuments([]); }}>Se déconnecter du dossier</button>
           </div>
+          <section className="merchant-notifications">
+            <div className="section-head">
+              <h4>Notifications {unreadCount > 0 && <span className="notification-count">{unreadCount} non lue(s)</span>}</h4>
+              <button type="button" className="text-button" onClick={() => void loadNotifications(session)}>Actualiser</button>
+            </div>
+            {notifications.length === 0 ? <p className="muted">Aucune notification pour le moment.</p> : notifications.map(item => (
+              <article className={'merchant-notification ' + (item.readAt ? 'read' : 'unread')} key={item.id}>
+                <div><strong>{item.title}</strong><p>{item.message}</p><small>{new Date(item.createdAt).toLocaleString('fr-FR')}</small></div>
+                {!item.readAt && <button type="button" className="text-button" onClick={() => void markNotificationRead(item.id)}>Marquer comme lue</button>}
+              </article>
+            ))}
+          </section>
           <h4>Mes justificatifs</h4>
           <p className="muted">Formats acceptés : PDF, JPG et PNG. Taille maximale : 10 Mo. Une nouvelle transmission crée une nouvelle version qui sera examinée à son tour.</p>
           <div className="dossier-documents">

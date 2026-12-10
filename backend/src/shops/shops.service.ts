@@ -392,17 +392,20 @@ export class ShopsService {
       if (allRequiredApproved) {
         const shop = await tx.shop.findUnique({ where: { id: shopId }, select: { id: true, userId: true, isVerified: true } });
         if (!shop) throw new NotFoundException('Boutique introuvable.');
-        await tx.shop.update({
-          where: { id: shopId },
-          data: {
-            isVerified: true,
-            verifiedAt: new Date(),
-            verifiedById: user.id,
-            verificationReason: null,
-          },
-        });
-        await tx.user.update({ where: { id: shop.userId }, data: { status: UserStatus.ACTIVE } });
-        accountActivated = true;
+        const owner = await tx.user.findUnique({ where: { id: shop.userId }, select: { role: true, status: true } });
+        if (owner?.role === Role.MERCHANT && owner.status === UserStatus.PENDING) {
+          await tx.shop.update({
+            where: { id: shopId },
+            data: {
+              isVerified: true,
+              verifiedAt: new Date(),
+              verifiedById: user.id,
+              verificationReason: null,
+            },
+          });
+          await tx.user.update({ where: { id: shop.userId }, data: { status: UserStatus.ACTIVE } });
+          accountActivated = true;
+        }
       }
 
       return { ...reviewed, allRequiredApproved, accountActivated };

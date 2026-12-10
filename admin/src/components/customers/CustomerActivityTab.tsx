@@ -12,5 +12,5 @@ export default function CustomerActivityTab({ customerId }: { customerId: string
   if (loading) return <div className="empty-state">Chargement de l’activité…</div>;
   if (error) return <div className="error-box">{error}</div>;
   if (!items.length) return <div className="empty-state">Aucune activité enregistrée.</div>;
-  return <ol className="customer-activity-list">{items.map((item) => <li key={item.id}><div><strong>{item.type.replaceAll('_', ' ')}</strong>{item.actor && <span> · {item.actor.name}</span>}<small>{new Date(item.occurredAt).toLocaleString('fr-FR')}</small></div>{item.orderId && <small>Commande : {item.orderId}</small>}{item.metadata?.subject && <p>{String(item.metadata.subject)}</p>}{item.metadata?.note && <p>{String(item.metadata.note)}</p>}</li>)}</ol>;
+  return <ol className="customer-activity-list">{items.map((item) => <li key={item.id}><div><strong>{item.type.replace(/_/g, ' ')}</strong>{item.actor && <span> · {item.actor.name}</span>}<small>{new Date(item.occurredAt).toLocaleString('fr-FR')}</small></div>{item.orderId && <small>Commande : {item.orderId}</small>}{typeof item.metadata?.subject === 'string' && <p>{item.metadata.subject}</p>}{typeof item.metadata?.note === 'string' && <p>{item.metadata.note}</p>}</li>)}</ol>;
 }

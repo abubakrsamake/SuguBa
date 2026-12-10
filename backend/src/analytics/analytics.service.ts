@@ -32,7 +32,7 @@ export class AnalyticsService {
     const shopFilter = shopId ? Prisma.sql`AND o."shopId" = ${shopId}` : Prisma.empty;
     const stockFilter = shopId ? Prisma.sql`AND s."id" = ${shopId}` : Prisma.empty;
     const [
-      status, payments, sales, products, shops, users, daily, topProducts, stock, recentOrders, recentActivity,
+      status, payments, sales, products, shops, users, daily, topProducts, recentOrders, recentActivity, stock,
     ] = await this.prisma.$transaction(async (tx) => Promise.all([
       tx.order.groupBy({ by: ['status'], where: orderWhere, _count: { _all: true } }),
       tx.order.groupBy({ by: ['paymentMethod'], where: salesWhere, _count: { _all: true }, _sum: { totalAmount: true } }),

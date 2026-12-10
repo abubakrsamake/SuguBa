@@ -100,12 +100,12 @@ export class ExpensesController {
     if (!['DRAFT', 'REJECTED'].includes(expense.status)) throw new BadRequestException('Ajoutez les justificatifs avant de soumettre la dépense.');
     const directory = join(process.cwd(), 'private-expenses');
     await mkdir(directory, { recursive: true });
-    const base = this.config.get<string>('PUBLIC_API_URL', 'http://localhost:3000').replace(/\/$/, '');
     const stored = await Promise.all(files.map(async file => {
       const extension = file.mimetype === 'application/pdf' ? '.pdf' : file.mimetype === 'image/jpeg' ? '.jpg' : '.png';
-      const filename = `${randomUUID()}${extension}`;
-      await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
-      return { url: `${base}/uploads/expenses/${filename}`, originalName: file.originalname.slice(0,255), mimeType: file.mimetype, size: file.size };
+      const attachmentId = randomUUID();
+      const storageKey = `${randomUUID()}${extension}`;
+      await writeFile(join(directory, storageKey), file.buffer, { flag: 'wx' });
+      return { id: attachmentId, storageKey, url: `/admin/expenses/${id}/attachments/${attachmentId}`, originalName: file.originalname.slice(0,255), mimeType: file.mimetype, size: file.size };
     }));
     return this.expenses.addAttachments(id, stored, user);
   }

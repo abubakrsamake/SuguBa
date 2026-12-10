@@ -152,6 +152,8 @@ model Shop {
   sellerType        SellerType            @default(RETAIL_SHOP)
   shopPhone         String
   whatsappPhone     String?
+  externalNotificationsConsent Boolean @default(false)
+  externalNotificationsConsentAt DateTime?
   lowStockThreshold Int                   @default(5)
   subscription      MerchantSubscription?
   wallet            MerchantWallet?

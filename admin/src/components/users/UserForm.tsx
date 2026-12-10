@@ -8,7 +8,7 @@ export default function UserForm({ user, canManageRole, canManageStatus, onSubmi
 }) {
   const [photo, setPhoto] = useState<File | null>(null);
   const [form, setForm] = useState({ name: user?.name ?? '', username: user?.username ?? '', phone: user?.phone ?? '', email: user?.email ?? '', role: user?.role ?? 'CLIENT' as Role, status: user?.status ?? 'ACTIVE' as UserStatus, password: '' });
-  return <form className="crud-form" onSubmit={e => { e.preventDefault(); const uploaded = photo ? await uploadImages([photo]) : [];
+  return <form className="crud-form" onSubmit={async e => { e.preventDefault(); const uploaded = photo ? await uploadImages([photo]) : [];
     onSubmit({ ...form, photoUrl: uploaded[0]?.url ?? user?.photoUrl, username: form.username || undefined, phone: form.phone.trim() || undefined, email: form.email.trim() || (user ? null : undefined), status: user && form.status === user.status ? undefined : form.status, password: form.password || undefined }); }}>
     <label>Nom<input required minLength={2} value={form.name} onChange={e => setForm({...form,name:e.target.value})}/></label>
     <label>Pseudo<input value={form.username} onChange={e => setForm({...form,username:e.target.value})}/></label>

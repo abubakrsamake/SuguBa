@@ -1,0 +1,1 @@
+export default function PeriodClosing(){return <section className="finance-section"><h3>Clôture périodique</h3><p className="finance-note">La clôture comptable n’est pas activée : aucun modèle de période verrouillée ni procédure de rapprochement complet n’existe encore dans le backend.</p></section>}

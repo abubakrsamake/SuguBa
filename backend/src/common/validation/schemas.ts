@@ -94,6 +94,8 @@ export const createShopSchema = z.object({
   returnPolicy: z.string().trim().max(500).optional().or(z.literal('')),
   payoutProvider: z.string().trim().max(50).optional().or(z.literal('')),
   payoutPhone: z.string().trim().max(30).optional().or(z.literal('')),
+  merchantCode: z.string().trim().max(100).optional().or(z.literal('')),
+  merchantCodeProvider: z.string().trim().max(50).optional().or(z.literal('')),
   isPublished: z.boolean().optional().default(false),
 });
 

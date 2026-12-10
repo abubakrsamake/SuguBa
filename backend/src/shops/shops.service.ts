@@ -380,6 +380,21 @@ export class ShopsService {
         select: { id: true, type: true, status: true, reviewedAt: true, reviewNote: true },
       });
 
+      const shopOwner = await tx.shop.findUnique({ where: { id: shopId }, select: { id: true, userId: true, name: true } });
+      if (!shopOwner) throw new NotFoundException('Boutique introuvable.');
+
+      await tx.notification.create({
+        data: {
+          userId: shopOwner.userId,
+          type: status === 'APPROVED' ? 'MERCHANT_DOCUMENT_APPROVED' : 'MERCHANT_DOCUMENT_REJECTED',
+          title: status === 'APPROVED' ? 'Document validé' : 'Document à remplacer',
+          message: status === 'APPROVED'
+            ? 'Votre document « ' + document.type + ' » pour ' + shopOwner.name + ' a été validé.'
+            : 'Votre document « ' + document.type + ' » pour ' + shopOwner.name + ' a été refusé. Motif : ' + note!.trim(),
+          link: '/?view=merchant-space',
+        },
+      });
+
       const requiredTypes = ['BUSINESS_REGISTRATION', 'OWNER_IDENTITY', 'PROOF_OF_ADDRESS'];
       const latestDocuments = await tx.shopDocument.findMany({
         where: { shopId, type: { in: requiredTypes as any } },
@@ -394,9 +409,7 @@ export class ShopsService {
       let accountActivated = false;
 
       if (allRequiredApproved) {
-        const shop = await tx.shop.findUnique({ where: { id: shopId }, select: { id: true, userId: true, isVerified: true } });
-        if (!shop) throw new NotFoundException('Boutique introuvable.');
-        const owner = await tx.user.findUnique({ where: { id: shop.userId }, select: { role: true, status: true } });
+        const owner = await tx.user.findUnique({ where: { id: shopOwner.userId }, select: { role: true, status: true } });
         if (owner?.role === Role.MERCHANT && owner.status === UserStatus.PENDING) {
           await tx.shop.update({
             where: { id: shopId },
@@ -407,7 +420,16 @@ export class ShopsService {
               verificationReason: null,
             },
           });
-          await tx.user.update({ where: { id: shop.userId }, data: { status: UserStatus.ACTIVE } });
+          await tx.user.update({ where: { id: shopOwner.userId }, data: { status: UserStatus.ACTIVE } });
+          await tx.notification.create({
+            data: {
+              userId: shopOwner.userId,
+              type: 'MERCHANT_ACCOUNT_ACTIVATED',
+              title: 'Votre compte marchand est activé',
+              message: 'Félicitations ! Le dossier de ' + shopOwner.name + ' est vérifié et votre compte marchand est maintenant actif. La publication de la boutique reste une étape distincte.',
+              link: '/?view=merchant-space',
+            },
+          });
           accountActivated = true;
         }
       }

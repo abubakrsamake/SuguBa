@@ -7,6 +7,9 @@ import FinanceModule from './components/finance/FinanceModule';
 import UsersModule from './components/users/UsersModule';
 import UsersDetails from './components/users/UserDetails';
 import ModularUserForm from './components/users/UserForm';
+import MerchantsModule from './components/merchants/MerchantsModule';
+import MerchantDetails from './components/merchants/MerchantDetails';
+import MerchantApprovalDialog from './components/merchants/MerchantApprovalDialog';
 import {
   AuthProfileResponse,
   AuthUser,
@@ -564,62 +567,41 @@ function App() {
         )}
 
         {section === 'shops' && currentUser.role === 'ADMIN' && (
-          <section className="panel content-panel">
-            <PanelHeader
-              label="Catalogue boutique"
-              title={`${shops.length} boutiques`}
-              action={<button className="primary-btn" onClick={() => openShopForm()}>Ajouter</button>}
-            />
-            <div className="user-filters" aria-label="Filtres des commerçants">
-              <label>Vérification
-                <select value={shopVerificationFilter} onChange={(event) => setShopVerificationFilter(event.target.value)}>
-                  <option value="">Toutes</option>
-                  <option value="verified">Vérifiées</option>
-                  <option value="unverified">À vérifier</option>
-                </select>
-              </label>
-              <label>Publication
-                <select value={shopPublicationFilter} onChange={(event) => setShopPublicationFilter(event.target.value)}>
-                  <option value="">Tous les états</option>
-                  <option value="published">Publiées</option>
-                  <option value="unpublished">Non publiées</option>
-                </select>
-              </label>
-              <span className="filter-result">{shops.filter((shop) =>
-                (!shopVerificationFilter || (shopVerificationFilter === 'verified' ? shop.isVerified : !shop.isVerified)) &&
-                (!shopPublicationFilter || (shopPublicationFilter === 'published' ? shop.isPublished : !shop.isPublished))
-              ).length} boutique(s) affichée(s)</span>
-            </div>
-            <DataTable
-              columns={['Boutique', 'Propriétaire', 'Zone', 'État', 'Actions']}
-              empty="Aucune boutique trouvée."
-              rows={filtered(shops.filter((shop) =>
-                (!shopVerificationFilter || (shopVerificationFilter === 'verified' ? shop.isVerified : !shop.isVerified)) &&
-                (!shopPublicationFilter || (shopPublicationFilter === 'published' ? shop.isPublished : !shop.isPublished))
-              ), (shop) => `${shop.name} ${shop.region} ${shop.neighborhood}`).map((shop) => [
-                <EntityTitle key="name" title={shop.name} subtitle={shop.slug} />,
-                users.find((user) => user.id === shop.userId)?.name ?? shop.userId.slice(0, 8),
-                `${shop.region} / ${shop.neighborhood}`,
-                isShopAvailable(shop) ? 'Active' : 'Inactive',
-                <Status
-                  key="status"
-                  active={isShopAvailable(shop)}
-                  label={isShopAvailable(shop) ? 'Active' : 'Inactive'}
-                />,
-                <RowActions
-                  key="actions"
-                  onView={() => setModal({ kind: 'detail', title: shop.name, content: <ShopDetail shop={shop} /> })}
-                  onEdit={() => openShopForm(shop)}
-                  onDelete={() =>
-                    confirmDelete(
-                      'Désactiver cette boutique ? Elle sera retirée du catalogue.',
-                      () => apiRequest(`/shops/${shop.id}`, jsonOptions('DELETE')),
-                    )
-                  }
-                />,
-              ])}
-            />
-          </section>
+          <MerchantsModule
+            shops={shops}
+            users={users}
+            search={search}
+            verification={shopVerificationFilter}
+            publication={shopPublicationFilter}
+            products={products}
+            onVerificationChange={setShopVerificationFilter}
+            onPublicationChange={setShopPublicationFilter}
+            onView={(shop) => setModal({ kind: 'detail', title: shop.name, content: (
+              <MerchantDetails
+                shop={shop}
+                ownerName={users.find((user) => user.id === shop.userId)?.name ?? shop.userId}
+                products={products.filter((product) => product.shopId === shop.id)}
+                onApproval={() => setModal({ kind: 'form', title: `Validation : ${shop.name}`, content: (
+                  <MerchantApprovalDialog
+                    open
+                    shopName={shop.name}
+                    verified={shop.isVerified}
+                    published={shop.isPublished}
+                    onCancel={() => setModal(null)}
+                    onConfirm={(payload) => void mutate(
+                      () => apiRequest(`/shops/${shop.id}`, jsonOptions('PATCH', payload)),
+                      'Statut de la boutique mis à jour.',
+                    )}
+                  />
+                ) })}
+              />
+            ) })}
+            onEdit={openShopForm}
+            onDeactivate={(shop) => confirmDelete(
+              'Désactiver cette boutique ? Elle sera retirée du catalogue.',
+              () => apiRequest(`/shops/${shop.id}`, jsonOptions('DELETE')),
+            )}
+          />
         )}
 
         {section === 'products' && (

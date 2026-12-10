@@ -1,0 +1,1 @@
+export default function ClosingChecklist(){return <ul className="finance-checklist"><li>Rapprocher les paiements Mobile Money</li><li>Vérifier les remboursements</li><li>Contrôler les reversements commerçants</li><li>Vérifier l’équilibre des journaux</li></ul>}

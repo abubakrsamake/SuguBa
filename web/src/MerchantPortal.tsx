@@ -21,6 +21,7 @@ type DossierSession = {
   accountStatus: string;
   isVerified: boolean;
   isPublished: boolean;
+  externalNotificationsConsent: boolean;
 };
 
 const documentTypes = [
@@ -118,6 +119,22 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
     } finally { setLoading(false); }
   };
 
+  const updateNotificationConsent = async (enabled: boolean) => {
+    if (!session) return;
+    setLoading(true); setError(''); setNotice('');
+    try {
+      await api(`/shops/${session.shopId}/notification-preferences`, session.access_token, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ externalNotificationsConsent: enabled }),
+      });
+      setSession(current => current ? { ...current, externalNotificationsConsent: enabled } : current);
+      setNotice(enabled ? 'Notifications WhatsApp / e-mail autorisées.' : 'Notifications externes désactivées. Les notifications dans le portail restent actives.');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Impossible de modifier vos préférences.');
+    } finally { setLoading(false); }
+  };
+
   const markNotificationRead = async (id: string) => {
     if (!session) return;
     try {
@@ -160,6 +177,16 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
             {session.isVerified && <p className="muted">Votre dossier est vérifié. La publication de votre boutique est une étape distincte.</p>}
             <button type="button" className="text-button" onClick={() => { setSession(null); setDocuments([]); }}>Se déconnecter du dossier</button>
           </div>
+          <section className="merchant-notifications merchant-notification-preferences">
+            <div>
+              <h4>Notifications WhatsApp et e-mail</h4>
+              <p className="muted">Les notifications dans votre espace marchand restent toujours disponibles.</p>
+            </div>
+            <label className="field consent-field">
+              <input type="checkbox" checked={session.externalNotificationsConsent} disabled={loading} onChange={event => void updateNotificationConsent(event.target.checked)} />
+              Autoriser l’envoi des alertes importantes par WhatsApp et/ou e-mail.
+            </label>
+          </section>
           <section className="merchant-notifications">
             <div className="section-head">
               <h4>Notifications {unreadCount > 0 && <span className="notification-count">{unreadCount} non lue(s)</span>}</h4>

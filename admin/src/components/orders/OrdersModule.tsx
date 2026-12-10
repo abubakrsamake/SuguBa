@@ -9,6 +9,8 @@ type Order = {
   shop?: { id: string; name: string }; customer?: { id: string; name: string };
   driver?: { id: string; name: string; phone: string | null } | null;
   audits?: Array<{ id: string; action: string; fromStatus?: string | null; toStatus?: string | null; previousDriverId?: string | null; newDriverId?: string | null; reason?: string | null; createdAt: string; actor: { id: string; name: string; role: string } }>;
+  payments?: Array<{ id: string; provider: string; status: string; amount: number | string; currency: string; providerReference?: string | null; paidAt?: string | null; createdAt: string }>;
+  claims?: Array<{ id: string; subject: string; category: string; priority: string; status: string; createdAt: string }>;
   items: Array<{ id: string; quantity: number; unitPrice: number | string; totalPrice: number | string; product?: { name: string }; variant?: { sku?: string | null; size?: string | null; color?: string | null } }>;
 };
 type Props = { search: string; canAssignDriver: boolean; canChangeStatus: boolean; canCancel: boolean };
@@ -135,6 +137,20 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
           {selected.notes && <div><dt>Note client</dt><dd>{selected.notes}</dd></div>}
         </dl>
         <h4>Articles</h4><div className="order-items">{selected.items?.map((item) => <div key={item.id}><span>{item.product?.name ?? 'Article'} · Qté {item.quantity}</span><strong>{money.format(Number(item.totalPrice))}</strong></div>)}</div>
+        <h4>Paiements Mobile Money</h4>
+        <div className="order-items">
+          {selected.payments?.length ? selected.payments.map((payment) => <div key={payment.id}>
+            <span><strong>{payment.provider}</strong><small className="order-subtitle">{payment.status} · {payment.providerReference ?? 'Référence non fournie'} · {payment.paidAt ? date(payment.paidAt) : date(payment.createdAt)}</small></span>
+            <strong>{money.format(Number(payment.amount))}</strong>
+          </div>) : <p className="order-note">Aucune transaction Mobile Money enregistrée.</p>}
+        </div>
+        <h4>Réclamations liées</h4>
+        <div className="order-items">
+          {selected.claims?.length ? selected.claims.map((claim) => <div key={claim.id}>
+            <span><strong>{claim.subject}</strong><small className="order-subtitle">{claim.category} · {claim.priority} · {claim.status} · {date(claim.createdAt)}</small></span>
+            <small>#{claim.id.slice(0, 8)}</small>
+          </div>) : <p className="order-note">Aucune réclamation liée à cette commande.</p>}
+        </div>
         <h4>Historique des opérations</h4>
         <div className="order-history">
           {selected.audits?.length ? selected.audits.map((event) => <div className="order-history-event" key={event.id}>

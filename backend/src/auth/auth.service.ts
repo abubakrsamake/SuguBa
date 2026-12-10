@@ -136,7 +136,7 @@ export class AuthService {
 
   private adminSessionExpiry() {
     const configured = process.env.JWT_EXPIRES_IN ?? '15m';
-    const match = /^(\\d+)(s|m|h|d)$/.exec(configured);
+    const match = /^(\d+)(s|m|h|d)$/.exec(configured);
     const duration = match ? Number(match[1]) * ({ s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[match[2] as 's'|'m'|'h'|'d']) : 15 * 60_000;
     return new Date(Date.now() + duration);
   }

@@ -72,4 +72,58 @@ export class ReportingService {
       providerVolumes: byProvider,
     };
   }
+
+  async adminFinanceCommissions(page = 1, limit = 20, status?: string) {
+    const safePage = Math.max(1, Math.floor(page));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    const where = status ? { status: status as any } : {};
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.orderCommission.findMany({
+        where, orderBy: { createdAt: 'desc' }, skip: (safePage - 1) * safeLimit, take: safeLimit,
+        select: {
+          id: true, orderId: true, shopId: true, commissionRateBps: true, commissionBase: true,
+          grossPlatformCommission: true, netPlatformAmount: true, netMerchantAmount: true,
+          status: true, createdAt: true, earnedAt: true, shop: { select: { name: true } },
+        },
+      }),
+      this.prisma.orderCommission.count({ where }),
+    ]);
+    return { items, pagination: { page: safePage, limit: safeLimit, total, totalPages: Math.ceil(total / safeLimit) } };
+  }
+
+  async adminFinanceBalances(page = 1, limit = 20, search = '') {
+    const safePage = Math.max(1, Math.floor(page));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    const where = search ? { shop: { name: { contains: search, mode: 'insensitive' as const } } } : {};
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.merchantWallet.findMany({
+        where, orderBy: { updatedAt: 'desc' }, skip: (safePage - 1) * safeLimit, take: safeLimit,
+        select: {
+          id: true, shopId: true, currency: true, pendingBalance: true, availableBalance: true,
+          debtBalance: true, updatedAt: true,
+          shop: { select: { name: true, region: true, neighborhood: true } },
+        },
+      }),
+      this.prisma.merchantWallet.count({ where }),
+    ]);
+    return { items, pagination: { page: safePage, limit: safeLimit, total, totalPages: Math.ceil(total / safeLimit) } };
+  }
+
+  async adminFinanceLedger(page = 1, limit = 20, account?: string) {
+    const safePage = Math.max(1, Math.floor(page));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    const where = account ? { account: account as any } : {};
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.ledgerEntry.findMany({
+        where, orderBy: { createdAt: 'desc' }, skip: (safePage - 1) * safeLimit, take: safeLimit,
+        select: {
+          id: true, journalId: true, shopId: true, orderId: true, type: true, account: true,
+          direction: true, amount: true, currency: true, idempotencyKey: true, createdAt: true,
+          shop: { select: { name: true } },
+        },
+      }),
+      this.prisma.ledgerEntry.count({ where }),
+    ]);
+    return { items, pagination: { page: safePage, limit: safeLimit, total, totalPages: Math.ceil(total / safeLimit) } };
+  }
 }

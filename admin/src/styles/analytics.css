@@ -1,0 +1,8 @@
+.analytics-module { display:flex; flex-direction:column; gap:16px; }
+.analytics-module-header { display:flex; align-items:flex-start; justify-content:space-between; gap:16px; }
+.analytics-module-header h2 { margin:0 0 6px; color:#111827; }
+.analytics-module-header .eyebrow { color:#2563EB; }
+.analytics-period-filter { display:grid; gap:5px; }
+.analytics-period-filter select { border:1px solid #dbe3f0; border-radius:10px; padding:10px 12px; background:#fff; }
+.analytics-unavailable { padding:14px; border:1px dashed #cbd5e1; border-radius:12px; color:#64748b; background:#f8fafc; }
+@media (max-width:760px) { .analytics-module-header { flex-direction:column; } }

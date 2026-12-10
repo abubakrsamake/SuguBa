@@ -74,3 +74,31 @@ export async function uploadShopDocument(shopId: string, file: File, type: strin
   if (!response.ok) throw new Error(data?.message ?? 'Envoi du document impossible.');
   return data;
 }
+
+export async function uploadShopDocument(shopId: string, file: File, type: string) {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('type', type);
+  const response = await fetch(API_BASE + '/shops/' + shopId + '/documents', {
+    method: 'POST',
+    headers: { Authorization: 'Bearer ' + getToken() },
+    body: formData,
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data?.message ?? 'Envoi du document impossible.');
+  return data;
+}
+
+export async function downloadShopDocument(shopId: string, documentId: string, filename: string) {
+  const response = await fetch(API_BASE + '/shops/' + shopId + '/documents/' + documentId + '/file', {
+    headers: { Authorization: 'Bearer ' + getToken() },
+  });
+  if (!response.ok) throw new Error('Téléchargement du document impossible.');
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}

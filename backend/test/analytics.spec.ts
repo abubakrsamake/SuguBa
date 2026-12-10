@@ -99,7 +99,7 @@ describe('merchant analytics and operations', () => {
       shop: { findUnique },
       productVariant: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
     };
-    const service = new ShopsService(prisma as unknown as PrismaService);
+    const service = new ShopsService(prisma as unknown as PrismaService, {} as import('../src/notifications/notification-delivery.service').NotificationDeliveryService);
     const result = await service.stockAlerts(other, 'shop', 2, 20);
     expect(result.threshold).toBe(12);
     expect(prisma.productVariant.findMany).toHaveBeenCalledWith(expect.objectContaining({

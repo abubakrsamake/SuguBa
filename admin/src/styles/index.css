@@ -1,6 +1,7 @@
 @import './users.css';
 @import './merchants.css';
 @import './analytics.css';
+@import './payments.css';
 
 :root {
   font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;

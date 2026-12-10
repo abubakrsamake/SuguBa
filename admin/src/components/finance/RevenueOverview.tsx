@@ -1,0 +1,2 @@
+import type { FinanceSummary } from '../../types/finance.types';
+export default function RevenueOverview({data}:{data:FinanceSummary}) { const total=data.providerVolumes.reduce((s,p)=>s+Number(p._sum.amount||0),0); return <section className="finance-section"><h3>Vue des encaissements</h3><p className="muted">Total des paiements confirmés agrégés par opérateur : <strong>{new Intl.NumberFormat('fr-FR',{style:'currency',currency:'XOF',maximumFractionDigits:0}).format(total)}</strong>.</p></section>; }

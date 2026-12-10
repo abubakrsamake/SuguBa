@@ -346,7 +346,22 @@ export class UsersService {
         orderBy: { createdAt: 'desc' },
         take: 100,
       }),
-      this.prisma.claim.findMany({
+      this.prisma.paymentTransaction.findMany({
+        where: { order: { customerId } },
+        select: {
+          id: true,
+          orderId: true,
+          status: true,
+          provider: true,
+          amount: true,
+          currency: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),      this.prisma.claim.findMany({
         where: { customerId },
         select: {
           id: true,
@@ -366,22 +381,7 @@ export class UsersService {
         orderBy: { createdAt: 'desc' },
         take: 100,
       }),
-      this.prisma.paymentTransaction.findMany({
-        where: { order: { customerId } },
-        select: {
-          id: true,
-          orderId: true,
-          status: true,
-          provider: true,
-          amount: true,
-          currency: true,
-          paidAt: true,
-          createdAt: true,
-          updatedAt: true,
-        },
-        orderBy: { createdAt: 'desc' },
-        take: 100,
-      }),
+
     ]);
 
     const events = [

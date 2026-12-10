@@ -128,7 +128,7 @@ export class ExpensesService {
 
   async addAttachments(id: string, files: Array<{ id: string; url: string; storageKey: string; originalName: string; mimeType: string; size: number }>, actor: RequestUser) {
     const expense = await this.findOne(id);
-    if (![ExpenseStatus.DRAFT, ExpenseStatus.REJECTED].includes(expense.status)) throw new BadRequestException('Les justificatifs ne peuvent être ajoutés qu’à un brouillon ou une dépense rejetée.');
+    if (expense.status !== ExpenseStatus.DRAFT && expense.status !== ExpenseStatus.REJECTED) throw new BadRequestException('Les justificatifs ne peuvent être ajoutés qu’à un brouillon ou une dépense rejetée.');
     await this.prisma.$transaction([
       this.prisma.expenseAttachment.createMany({ data: files.map(file => ({ expenseId: id, ...file })) }),
       this.prisma.expenseAudit.create({ data: { expenseId: id, actorId: actor.id, action: 'ATTACHMENTS_ADDED', details: { count: files.length } } }),

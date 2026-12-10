@@ -574,6 +574,7 @@ model PaymentTransaction {
   order         Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
   refunds       PaymentRefund[]
   webhookEvents PaymentWebhookEvent[]
+  reconciliationLines PaymentReconciliationLine[]
   ledgerEntries LedgerEntry[]
 
   @@unique([provider, externalTransactionId])
@@ -1011,6 +1012,14 @@ model ExpenseAudit {
 }
 
 
+enum ReconciliationLineStatus {
+  MATCHED
+  AMOUNT_MISMATCH
+  MISSING_INTERNAL
+  DUPLICATE
+  NOT_SETTLED
+}
+
 enum FinancePeriodStatus {
   OPEN
   READY
@@ -1057,4 +1066,53 @@ model FinancePeriodAudit {
   @@index([periodId, createdAt])
   @@index([actorId, createdAt])
   @@map("finance_period_audits")
+}
+
+model PaymentReconciliationBatch {
+  id             String   @id @default(uuid())
+  provider       PaymentProvider
+  fileName       String
+  fileHash       String
+  currency       String   @default("XOF")
+  periodStart    DateTime
+  periodEnd      DateTime
+  totalRows      Int
+  matchedRows    Int      @default(0)
+  exceptionRows  Int      @default(0)
+  totalAmount    Decimal  @default(0) @db.Decimal(16, 2)
+  createdById    String
+  createdAt      DateTime @default(now())
+  createdBy      User     @relation("ReconciliationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  lines          PaymentReconciliationLine[]
+
+  @@unique([provider, fileHash])
+  @@index([provider, createdAt])
+  @@index([periodStart, periodEnd])
+  @@map("payment_reconciliation_batches")
+}
+
+model PaymentReconciliationLine {
+  id                    String                   @id @default(uuid())
+  batchId               String
+  rowNumber             Int
+  externalTransactionId String?
+  providerReference     String?
+  transactionDate       DateTime
+  amount                Decimal                  @db.Decimal(14, 2)
+  currency              String                   @default("XOF")
+  providerStatus        String
+  phone                 String?
+  status                ReconciliationLineStatus
+  difference            Decimal?                 @db.Decimal(14, 2)
+  paymentTransactionId  String?
+  rawData               Json?
+  createdAt             DateTime                 @default(now())
+  batch                 PaymentReconciliationBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  paymentTransaction    PaymentTransaction?      @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, status])
+  @@index([externalTransactionId])
+  @@index([providerReference])
+  @@map("payment_reconciliation_lines")
 }

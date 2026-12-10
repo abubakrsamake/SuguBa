@@ -303,6 +303,19 @@ export class UsersService {
   }
 
 
+  async adminSessions(actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    const items = await this.prisma.adminSession.findMany({ where: { user: { role: Role.ADMIN } }, orderBy: { createdAt: 'desc' }, take: 100, select: { id:true,userId:true,createdAt:true,expiresAt:true,revokedAt:true,userAgent:true,ipAddress:true,user:{select:{name:true,email:true,role:true,isSuperAdmin:true}} } });
+    return { items: items.map(item=>({...item,isCurrent:item.id===actor.sessionId,isActive:!item.revokedAt&&item.expiresAt>new Date()})), total:items.length };
+  }
+
+  async revokeAdminSession(id: string, actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    const result = await this.prisma.adminSession.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (!result.count) throw new NotFoundException('Session introuvable ou déjà révoquée.');
+    return { id, revoked: true };
+  }
+
   async adminAuditLogs(actor: RequestUser) {
     if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
     const take = 100;

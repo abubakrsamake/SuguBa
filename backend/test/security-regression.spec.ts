@@ -273,7 +273,9 @@ describe('security regressions', () => {
           id: 'customer-1',
           status: UserStatus.ACTIVE,
         }),
+        findMany: jest.fn().mockResolvedValue([{ id: 'admin-1' }]),
       },
+      notification: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
       shop: {
           findUnique: jest.fn().mockResolvedValue({
           id: 'shop-1',
@@ -327,6 +329,19 @@ describe('security regressions', () => {
       }),
     );
     expect(tx.orderItem.create).toHaveBeenCalledTimes(1);
+    expect(prisma.user.findMany).toHaveBeenCalledWith({
+      where: { role: 'ADMIN', status: 'ACTIVE' },
+      select: { id: true },
+    });
+    expect(prisma.notification.createMany).toHaveBeenCalledWith({
+      data: [{
+        userId: 'admin-1',
+        type: 'NEW_ORDER',
+        title: 'Nouvelle commande',
+        message: 'Une nouvelle commande vient d’être créée (order-1).',
+        link: '/orders',
+      }],
+    });
   });
 
   it('rejects a stale price and reserves stock only at the accepted price', async () => {
@@ -341,6 +356,7 @@ describe('security regressions', () => {
       id: 'customer-1',
       status: UserStatus.ACTIVE,
     }),
+    findMany: jest.fn().mockResolvedValue([]),
   },
   shop: {
     findUnique: jest.fn().mockResolvedValue({
@@ -388,6 +404,7 @@ describe('security regressions', () => {
       id: 'customer-1',
       status: UserStatus.ACTIVE,
     }),
+    findMany: jest.fn().mockResolvedValue([]),
   },
   shop: {
     findUnique: jest.fn().mockResolvedValue({

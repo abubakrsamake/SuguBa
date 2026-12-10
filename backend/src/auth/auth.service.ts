@@ -161,6 +161,8 @@ export class AuthService {
             addressLandmark: input.addressLandmark || null,
             shopPhone: input.shopPhone,
             whatsappPhone: input.whatsappPhone || null,
+            externalNotificationsConsent: input.externalNotificationsConsent ?? false,
+            externalNotificationsConsentAt: input.externalNotificationsConsent ? new Date() : null,
             email: input.email || null,
             merchantCode: input.merchantCode || null,
             merchantCodeProvider: input.merchantCodeProvider || null,

@@ -366,12 +366,46 @@ export class ShopsService {
     if (user.role !== Role.ADMIN || !hasPermission(user, PERMISSIONS.shops.verify_shop)) {
       throw new ForbiddenException('Seul un administrateur autorisé peut examiner les documents.');
     }
-    const document = await this.prisma.shopDocument.findFirst({ where: { id: documentId, shopId } });
-    if (!document) throw new NotFoundException('Document introuvable.');
-    return this.prisma.shopDocument.update({
-      where: { id: documentId },
-      data: { status, reviewedAt: new Date(), reviewedById: user.id, reviewNote: note?.trim() || null },
-      select: { id: true, type: true, status: true, reviewedAt: true, reviewNote: true },
+    if (status === 'REJECTED' && !note?.trim()) {
+      throw new BadRequestException('Un motif est obligatoire pour refuser un document.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const document = await tx.shopDocument.findFirst({ where: { id: documentId, shopId } });
+      if (!document) throw new NotFoundException('Document introuvable.');
+
+      const reviewed = await tx.shopDocument.update({
+        where: { id: documentId },
+        data: { status, reviewedAt: new Date(), reviewedById: user.id, reviewNote: note?.trim() || null },
+        select: { id: true, type: true, status: true, reviewedAt: true, reviewNote: true },
+      });
+
+      const requiredTypes = ['BUSINESS_REGISTRATION', 'OWNER_IDENTITY', 'PROOF_OF_ADDRESS'];
+      const approvedTypes = await tx.shopDocument.findMany({
+        where: { shopId, status: 'APPROVED', type: { in: requiredTypes as any } },
+        select: { type: true },
+        distinct: ['type'],
+      });
+      const allRequiredApproved = requiredTypes.every((type) => approvedTypes.some((item) => item.type === type));
+      let accountActivated = false;
+
+      if (allRequiredApproved) {
+        const shop = await tx.shop.findUnique({ where: { id: shopId }, select: { id: true, userId: true, isVerified: true } });
+        if (!shop) throw new NotFoundException('Boutique introuvable.');
+        await tx.shop.update({
+          where: { id: shopId },
+          data: {
+            isVerified: true,
+            verifiedAt: new Date(),
+            verifiedById: user.id,
+            verificationReason: null,
+          },
+        });
+        await tx.user.update({ where: { id: shop.userId }, data: { status: UserStatus.ACTIVE } });
+        accountActivated = true;
+      }
+
+      return { ...reviewed, allRequiredApproved, accountActivated };
     });
   }
 

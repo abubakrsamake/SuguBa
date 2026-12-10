@@ -12,6 +12,40 @@ import { priceTiersSchema } from '../common/validation/schemas';
 export class OrdersService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async getDashboard(user: RequestUser) {
+    if (user.role !== Role.ADMIN || !hasPermission(user, PERMISSIONS.orders.view_order)) {
+      throw new ForbiddenException('Permission manquante pour consulter les indicateurs des commandes.');
+    }
+
+    const since = new Date();
+    since.setDate(since.getDate() - 30);
+    const where: Prisma.OrderWhereInput = { createdAt: { gte: since } };
+    const [totalOrders, paidOrders, paidTotals, grouped] = await Promise.all([
+      this.prisma.order.count({ where }),
+      this.prisma.order.count({ where: { ...where, paidAt: { not: null } } }),
+      this.prisma.order.aggregate({
+        where: { ...where, paidAt: { not: null } },
+        _sum: { totalAmount: true },
+      }),
+      this.prisma.order.groupBy({
+        by: ['status'],
+        where,
+        _count: { _all: true },
+      }),
+    ]);
+
+    const byStatus = Object.fromEntries(grouped.map((entry) => [entry.status, entry._count._all]));
+    return {
+      periodDays: 30,
+      since: since.toISOString(),
+      totalOrders,
+      paidOrders,
+      unpaidOrders: totalOrders - paidOrders,
+      paidAmount: Number(paidTotals._sum.totalAmount ?? 0),
+      byStatus,
+    };
+  }
+
   async list(user: RequestUser, query: { page?: number; limit?: number; status?: string; customerOnly?: boolean; shopId?: string; q?: string }) {
     if (((query.customerOnly && !query.shopId) || (!query.shopId && (user.role === Role.ADMIN || user.role === Role.DRIVER))) &&
         !hasPermission(user, PERMISSIONS.orders.view_order)) {

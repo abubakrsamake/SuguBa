@@ -1,23 +1,21 @@
 import type { Claim, ClaimResolution } from '../types/claims.types';
 
 /**
- * Le backend actuellement inspecté ne fournit pas de contrôleur/API de réclamations.
- * Ce service refuse volontairement les appels plutôt que d'inventer des routes ou
- * d'afficher de fausses réclamations. Il pourra être raccordé dès que le backend
- * exposera son contrat officiel.
+ * Le backend inspecté ne fournit pas encore de contrôleur/API de réclamations.
+ * Aucun endpoint n'est donc simulé ici.
  */
-function notConnected(): never {
-  throw new Error("Le centre de réclamations n'est pas encore connecté : aucune API backend de réclamations n'a été identifiée.");
+function notConnected(): Error {
+  return new Error("Le centre de réclamations n'est pas encore connecté : aucune API backend de réclamations n'a été identifiée.");
 }
 
 export const claimsApi = {
-  list(): Promise<Claim[]> {
-    return Promise.reject(notConnected());
+  async list(): Promise<Claim[]> {
+    throw notConnected();
   },
-  get(_id: string): Promise<Claim> {
-    return Promise.reject(notConnected());
+  async get(_id: string): Promise<Claim> {
+    throw notConnected();
   },
-  resolve(_id: string, _payload: ClaimResolution): Promise<Claim> {
-    return Promise.reject(notConnected());
+  async resolve(_id: string, _payload: ClaimResolution): Promise<Claim> {
+    throw notConnected();
   },
 };

@@ -953,6 +953,7 @@ model ExpenseAttachment {
   id           String   @id @default(uuid())
   expenseId    String
   url          String
+  storageKey   String   @unique
   originalName String
   mimeType     String
   size         Int

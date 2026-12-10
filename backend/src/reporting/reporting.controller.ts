@@ -49,9 +49,11 @@ export class ReportingController {
   }
 
   @Get('admin/finance/summary')
-  async adminSummary(@CurrentUser() user: RequestUser) {
+  async adminSummary(@CurrentUser() user: RequestUser, @Query('days') days = '365') {
     this.assertAdmin(user);
-    return this.reports.adminFinanceSummary();
+    const parsed = Number(days);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 3650) throw new BadRequestException('Période invalide.');
+    return this.reports.adminFinanceSummary(parsed);
   }
 
   @Get('admin/finance/commissions')

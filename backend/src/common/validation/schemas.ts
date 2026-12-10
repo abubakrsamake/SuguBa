@@ -52,6 +52,7 @@ export const merchantRegistrationSchema = z.object({
   email: z.string().trim().email().max(128).optional().or(z.literal('')),
   merchantCode: z.string().trim().max(100).optional().or(z.literal('')),
   merchantCodeProvider: z.string().trim().max(50).optional().or(z.literal('')),
+  externalNotificationsConsent: z.boolean().optional().default(false),
 });
 export type MerchantRegistrationInput = z.infer<typeof merchantRegistrationSchema>;
 

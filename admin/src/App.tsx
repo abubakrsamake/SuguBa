@@ -4,6 +4,7 @@ import AnalyticsDashboard from './components/analytics/AnalyticsDashboard';
 import DriversModule from './components/drivers/DriversModule';
 import OrdersModule from './components/orders/OrdersModule';
 import FinanceModule from './components/finance/FinanceModule';
+import UsersModule from './components/users/UsersModule';
 import {
   AuthProfileResponse,
   AuthUser,
@@ -843,62 +844,29 @@ function App() {
         }} />}
 
         {section === 'users' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
-          <section className="panel content-panel">
-            <PanelHeader
-              label="Identités"
-              title={`${userTotal} utilisateurs`}
-              action={currentUser.isSuperAdmin ? <button className="primary-btn" onClick={() => openUserForm()}>Ajouter</button> : undefined}
-            />
-            <div className="user-filters" aria-label="Filtres utilisateurs">
-              <label>Rôle
-                <select value={userRoleFilter} onChange={(event) => { setUserRoleFilter(event.target.value); setUserPage(1); }}>
-                  <option value="">Tous les rôles</option>
-                  {ROLES.map((role) => <option key={role} value={role}>{role}</option>)}
-                </select>
-              </label>
-              <label>Statut
-                <select value={userStatusFilter} onChange={(event) => { setUserStatusFilter(event.target.value); setUserPage(1); }}>
-                  <option value="">Tous les statuts</option>
-                  {USER_STATUSES.map((status) => <option key={status} value={status}>{status}</option>)}
-                </select>
-              </label>
-              <span className="filter-result">{users.length} résultat(s) affiché(s) sur {userTotal}</span>
-            </div>
-            <DataTable
-              columns={['Utilisateur', 'Contact', 'Rôle', 'Permissions', 'État', 'Actions']}
-              empty="Aucun utilisateur trouvé."
-              rows={filtered(users, (user) => `${user.name} ${user.phone} ${user.username ?? ''} ${user.email ?? ''}`).map((user) => [
-                <EntityTitle key="name" title={user.name} subtitle={user.username ?? user.id} />,
-                <span key="contact">{user.phone ?? '—'}{user.email && <><br />{user.email}</>}</span>,
-                user.role,
-                user.permissions?.length ?? 0,
-                <Status key="status" active={user.status === 'ACTIVE'} label={user.status} />,
-                <div key="actions">
-                  {currentUser.isSuperAdmin && !user.isSuperAdmin && <button type="button" onClick={() => void openUserPermissions(user)}>Permissions</button>}
-                  <RowActions
-                  onView={() => {
-                    void apiRequest<User>(`/users/${user.id}`).then((detail) =>
-                      setModal({ kind: 'detail', title: detail.name, content: <UserDetail user={detail} /> }),
-                    ).catch(showError);
-                  }}
-                  onEdit={() => openUserForm(user)}
-                  onDelete={() =>
-                    confirmDelete('Désactiver cet utilisateur ?', () =>
-                      apiRequest(`/users/${user.id}`, jsonOptions('DELETE')),
-                    )
-                  }
-                  />
-                </div>,
-              ])}
-            />
-            <div className="table-pagination">
-              <span>Page {userPage} / {Math.max(1, Math.ceil(userTotal / 20))}</span>
-              <div>
-                <button className="ghost-btn" disabled={userPage <= 1} onClick={() => setUserPage((page) => Math.max(1, page - 1))}>Précédent</button>
-                <button className="ghost-btn" disabled={userPage >= Math.ceil(userTotal / 20)} onClick={() => setUserPage((page) => page + 1)}>Suivant</button>
-              </div>
-            </div>
-          </section>
+          <UsersModule
+            users={users}
+            total={userTotal}
+            page={userPage}
+            role={userRoleFilter}
+            status={userStatusFilter}
+            search={search}
+            canCreate={currentUser.isSuperAdmin}
+            canManage={currentUser.isSuperAdmin}
+            onRoleChange={(value) => { setUserRoleFilter(value); setUserPage(1); }}
+            onStatusChange={(value) => { setUserStatusFilter(value); setUserPage(1); }}
+            onView={(user) => {
+              void apiRequest<User>(`/users/${user.id}`).then((detail) =>
+                setModal({ kind: 'detail', title: detail.name, content: <UserDetail user={detail} /> }),
+              ).catch(showError);
+            }}
+            onEdit={(user) => openUserForm(user)}
+            onDisable={(user) => confirmDelete('Désactiver cet utilisateur ?', () =>
+              apiRequest(`/users/${user.id}`, jsonOptions('DELETE')),
+            )}
+            onCreate={() => openUserForm()}
+            onPageChange={setUserPage}
+          />
         )}
       </main>
 

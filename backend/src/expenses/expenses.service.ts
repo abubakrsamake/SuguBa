@@ -59,7 +59,7 @@ export class ExpensesService {
   }
 
   async create(input: CreateExpenseInput, actor: RequestUser) {
-    if (!Number.isFinite(input.amount) || input.amount <= 0 || input.amount > 999999999999) throw new BadRequestException('Le montant doit être positif et valide.');
+    if (!Number.isInteger(input.amount) || input.amount <= 0 || input.amount > 999999999999) throw new BadRequestException('Le montant doit être positif et valide.');
     const date = new Date(input.expenseDate);
     if (Number.isNaN(date.getTime())) throw new BadRequestException('Date de dépense invalide.');
     const created = await this.prisma.expense.create({
@@ -120,7 +120,13 @@ export class ExpensesService {
     return this.findOne(id);
   }
 
-  async addAttachments(id: string, files: Array<{ url: string; originalName: string; mimeType: string; size: number }>, actor: RequestUser) {
+  async getAttachment(id: string, attachmentId: string) {
+    const attachment = await this.prisma.expenseAttachment.findFirst({ where: { id: attachmentId, expenseId: id } });
+    if (!attachment) throw new NotFoundException('Justificatif introuvable.');
+    return attachment;
+  }
+
+  async addAttachments(id: string, files: Array<{ id: string; url: string; storageKey: string; originalName: string; mimeType: string; size: number }>, actor: RequestUser) {
     const expense = await this.findOne(id);
     if (![ExpenseStatus.DRAFT, ExpenseStatus.REJECTED].includes(expense.status)) throw new BadRequestException('Les justificatifs ne peuvent être ajoutés qu’à un brouillon ou une dépense rejetée.');
     await this.prisma.$transaction([

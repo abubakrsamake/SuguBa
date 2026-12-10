@@ -80,7 +80,7 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          ...(/^[+0-9()\\s-]+$/.test(value) ? { phone: value } : { username: value }),
+          ...(/^[+0-9()\s-]+$/.test(value) ? { phone: value } : { username: value }),
           password,
         }),
       });

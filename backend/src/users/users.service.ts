@@ -321,7 +321,7 @@ export class UsersService {
     });
     if (!customer || customer.role !== Role.CLIENT) throw new NotFoundException('Client introuvable.');
 
-    const [orders, payments] = await Promise.all([
+    const [orders, payments, claims] = await Promise.all([
       this.prisma.order.findMany({
         where: { customerId },
         select: {
@@ -337,6 +337,26 @@ export class UsersService {
               reason: true,
               details: true,
               createdAt: true,
+              actor: { select: { id: true, name: true, role: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 100,
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      this.prisma.claim.findMany({
+        where: { customerId },
+        select: {
+          id: true,
+          subject: true,
+          createdAt: true,
+          status: true,
+          audits: {
+            select: {
+              id: true, action: true, fromStatus: true, toStatus: true,
+              note: true, createdAt: true,
               actor: { select: { id: true, name: true, role: true } },
             },
             orderBy: { createdAt: 'desc' },
@@ -383,6 +403,25 @@ export class UsersService {
           toStatus: audit.toStatus,
           reason: audit.reason,
           details: audit.details,
+        },
+      }))),
+      ...claims.map((claim) => ({
+        id: `claim-created:${claim.id}`,
+        type: 'CLAIM_CREATED',
+        occurredAt: claim.createdAt,
+        metadata: { claimId: claim.id, subject: claim.subject, status: claim.status },
+      })),
+      ...claims.flatMap((claim) => claim.audits.map((audit) => ({
+        id: `claim-audit:${audit.id}`,
+        type: audit.action,
+        occurredAt: audit.createdAt,
+        actor: audit.actor,
+        metadata: {
+          claimId: claim.id,
+          subject: claim.subject,
+          fromStatus: audit.fromStatus,
+          toStatus: audit.toStatus,
+          note: audit.note,
         },
       }))),
       ...payments.map((payment) => ({

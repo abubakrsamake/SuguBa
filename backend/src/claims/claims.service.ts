@@ -1,0 +1,176 @@
+import {
+  BadRequestException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { ClaimCategory, ClaimPriority, ClaimStatus, Role } from '@prisma/client';
+import { PrismaService } from '../prisma/prisma.service';
+import { RequestUser } from '../common/types/request-user.type';
+
+type CreateClaimInput = {
+  customerId: string;
+  orderId?: string;
+  category: ClaimCategory;
+  priority?: ClaimPriority;
+  subject: string;
+  description: string;
+};
+type ClaimListInput = {
+  page: number;
+  limit: number;
+  status?: ClaimStatus;
+  priority?: ClaimPriority;
+  category?: ClaimCategory;
+  q?: string;
+  customerId?: string;
+};
+
+@Injectable()
+export class ClaimsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async create(input: CreateClaimInput, actor: RequestUser) {
+    const customer = await this.prisma.user.findUnique({ where: { id: input.customerId }, select: { id: true, role: true } });
+    if (!customer || customer.role !== Role.CLIENT) throw new NotFoundException('Client introuvable.');
+    if (input.orderId) {
+      const order = await this.prisma.order.findUnique({ where: { id: input.orderId }, select: { id: true, customerId: true } });
+      if (!order || order.customerId !== input.customerId) throw new BadRequestException('La commande ne correspond pas au client.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const claim = await tx.claim.create({
+        data: {
+          customerId: input.customerId,
+          orderId: input.orderId,
+          category: input.category,
+          priority: input.priority ?? ClaimPriority.NORMAL,
+          subject: input.subject,
+          description: input.description,
+          audits: { create: { actorId: actor.id, action: 'CREATED', note: 'Réclamation créée depuis l’administration.' } },
+        },
+        include: this.detailInclude(),
+      });
+      return claim;
+    });
+  }
+
+  async list(query: ClaimListInput) {
+    const where = {
+      ...(query.status ? { status: query.status } : {}),
+      ...(query.priority ? { priority: query.priority } : {}),
+      ...(query.category ? { category: query.category } : {}),
+      ...(query.customerId ? { customerId: query.customerId } : {}),
+      ...(query.q ? {
+        OR: [
+          { subject: { contains: query.q, mode: 'insensitive' as const } },
+          { description: { contains: query.q, mode: 'insensitive' as const } },
+          { customer: { name: { contains: query.q, mode: 'insensitive' as const } } },
+          { customer: { phone: { contains: query.q } } },
+        ],
+      } : {}),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.claim.findMany({
+        where,
+        include: {
+          customer: { select: { id: true, name: true, phone: true, photoUrl: true } },
+          assignedTo: { select: { id: true, name: true } },
+          order: { select: { id: true, status: true, totalAmount: true } },
+          _count: { select: { messages: true } },
+        },
+        orderBy: [{ priority: 'desc' }, { createdAt: 'desc' }],
+        skip: (query.page - 1) * query.limit,
+        take: query.limit,
+      }),
+      this.prisma.claim.count({ where }),
+    ]);
+    return { items, total, page: query.page, limit: query.limit, totalPages: Math.ceil(total / query.limit) };
+  }
+
+  async findOne(id: string) {
+    const claim = await this.prisma.claim.findUnique({
+      where: { id },
+      include: this.detailInclude(),
+    });
+    if (!claim) throw new NotFoundException('Réclamation introuvable.');
+    return claim;
+  }
+
+  async assign(id: string, assigneeId: string | null, actor: RequestUser) {
+    const claim = await this.findOne(id);
+    if (assigneeId) {
+      const assignee = await this.prisma.user.findUnique({ where: { id: assigneeId }, select: { id: true, role: true, status: true } });
+      if (!assignee || assignee.role !== Role.ADMIN || assignee.status !== 'ACTIVE') {
+        throw new BadRequestException('Le responsable doit être un administrateur actif.');
+      }
+    }
+    await this.prisma.$transaction([
+      this.prisma.claim.update({ where: { id }, data: { assignedToId: assigneeId } }),
+      this.prisma.claimAudit.create({
+        data: { claimId: id, actorId: actor.id, action: assigneeId ? 'ASSIGNED' : 'UNASSIGNED', note: assigneeId ? 'Réclamation affectée.' : 'Affectation retirée.', details: { assignedToId: assigneeId } },
+      }),
+    ]);
+    return this.findOne(id);
+  }
+
+  async updateStatus(id: string, status: ClaimStatus, resolution: string | undefined, note: string | undefined, actor: RequestUser) {
+    const current = await this.findOne(id);
+    if (['RESOLVED', 'REJECTED'].includes(status) && !resolution?.trim()) {
+      throw new BadRequestException('Une résolution ou un motif est obligatoire.');
+    }
+    if (current.status === ClaimStatus.CLOSED) throw new BadRequestException('Une réclamation clôturée ne peut plus être modifiée.');
+    if (current.status === status) throw new BadRequestException('La réclamation possède déjà ce statut.');
+
+    const now = new Date();
+    await this.prisma.$transaction([
+      this.prisma.claim.update({
+        where: { id },
+        data: {
+          status,
+          resolution: resolution?.trim(),
+          resolvedAt: [ClaimStatus.RESOLVED, ClaimStatus.REJECTED].includes(status) ? now : undefined,
+          closedAt: status === ClaimStatus.CLOSED ? now : undefined,
+        },
+      }),
+      this.prisma.claimAudit.create({
+        data: {
+          claimId: id,
+          actorId: actor.id,
+          action: 'STATUS_CHANGED',
+          fromStatus: current.status,
+          toStatus: status,
+          note: note?.trim() || resolution?.trim(),
+        },
+      }),
+    ]);
+    return this.findOne(id);
+  }
+
+  async addMessage(id: string, body: string, isInternal: boolean, actor: RequestUser) {
+    await this.findOne(id);
+    await this.prisma.$transaction([
+      this.prisma.claimMessage.create({ data: { claimId: id, senderId: actor.id, body: body.trim(), isInternal } }),
+      this.prisma.claimAudit.create({
+        data: { claimId: id, actorId: actor.id, action: isInternal ? 'INTERNAL_NOTE_ADDED' : 'MESSAGE_ADDED' },
+      }),
+    ]);
+    return this.findOne(id);
+  }
+
+  private detailInclude() {
+    return {
+      customer: { select: { id: true, name: true, phone: true, email: true, photoUrl: true } },
+      assignedTo: { select: { id: true, name: true, email: true } },
+      order: { select: { id: true, status: true, totalAmount: true, createdAt: true } },
+      messages: {
+        include: { sender: { select: { id: true, name: true, role: true } } },
+        orderBy: { createdAt: 'asc' as const },
+      },
+      audits: {
+        include: { actor: { select: { id: true, name: true, role: true } } },
+        orderBy: { createdAt: 'desc' as const },
+      },
+    };
+  }
+}

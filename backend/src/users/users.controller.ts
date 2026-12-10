@@ -64,6 +64,18 @@ export class UsersController {
     return this.usersService.setPermissions(id, body.permissions, user);
   }
 
+  @Get(':id/payments')
+  customerPayments(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
+    if (!hasPermission(user, PERMISSIONS.users.view_user)) throw new ForbiddenException('Permission manquante pour consulter les paiements clients.');
+    return this.usersService.customerPayments(id);
+  }
+
+  @Get(':id/activity')
+  customerActivity(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
+    if (!hasPermission(user, PERMISSIONS.users.view_user)) throw new ForbiddenException('Permission manquante pour consulter l’activité client.');
+    return this.usersService.customerActivity(id);
+  }
+
   @Get(':id')
   findOne(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
     if (!hasPermission(user, PERMISSIONS.users.view_user)) throw new ForbiddenException('Permission manquante pour consulter les utilisateurs.');

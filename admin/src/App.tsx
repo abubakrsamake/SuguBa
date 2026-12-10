@@ -31,7 +31,6 @@ import {
 type Section =
   | 'dashboard'
   | 'shops'
-  | 'create-shop'
   | 'my-shop'
   | 'categories'
   | 'products'
@@ -461,7 +460,6 @@ function App() {
   const navItems: Array<{ id: Section; label: string; icon: string }> = [
     { id: 'dashboard', label: 'Tableau de bord', icon: '▦' },
     ...(currentUser?.role === 'ADMIN' ? [{ id: 'shops' as const, label: 'Boutiques', icon: '▣' }] : []),
-    ...(currentUser?.isSuperAdmin ? [{ id: 'create-shop' as const, label: 'Créer une boutique', icon: '+' }] : []),
     ...(currentUser?.role === 'MERCHANT' ? [{ id: 'my-shop' as const, label: 'Ma boutique', icon: '⌂' }] : []),
     { id: 'categories', label: 'Catégories', icon: '▤' },
     { id: 'products', label: 'Produits', icon: '◇' },
@@ -592,6 +590,8 @@ function App() {
             products={products}
             onVerificationChange={setShopVerificationFilter}
             onPublicationChange={setShopPublicationFilter}
+            canCreate={currentUser.isSuperAdmin}
+            onCreate={() => { void openShopForm().catch(showError); }}
             onView={(shop) => setModal({ kind: 'detail', title: shop.name, content: (
               <MerchantDetails
                 shop={shop}
@@ -618,13 +618,6 @@ function App() {
               () => apiRequest(`/shops/${shop.id}`, jsonOptions('DELETE')),
             )}
           />
-        )}
-
-        {section === 'create-shop' && currentUser.isSuperAdmin && (
-          <section className="panel content-panel">
-            <PanelHeader label="Administration des boutiques" title="Créer une boutique" action={<button className="primary-btn" onClick={() => { void openShopForm().catch(showError); }}>Nouvelle boutique</button>} />
-            <p className="helper-text">Créez une boutique et rattachez-la à un compte marchand actif. Cette action est réservée au SuperAdmin.</p>
-          </section>
         )}
 
         {section === 'products' && (

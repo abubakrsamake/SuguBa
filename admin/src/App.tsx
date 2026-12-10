@@ -300,7 +300,7 @@ function App() {
         <ShopForm
           shop={shop}
           merchants={merchants}
-          canReview={currentUser?.role === 'ADMIN'}
+          canReview={currentUser?.role === 'ADMIN' && (currentUser.permissions.includes('shops.verify_shop') || currentUser.isSuperAdmin)}
           onCancel={() => setModal(null)}
           onSubmit={(payload) =>
             void mutate(

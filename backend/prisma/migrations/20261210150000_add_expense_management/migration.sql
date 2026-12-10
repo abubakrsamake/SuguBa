@@ -2,6 +2,9 @@ CREATE TYPE "ExpenseCategory" AS ENUM ('OPERATIONS', 'TRANSPORT', 'EQUIPMENT', '
 CREATE TYPE "ExpenseStatus" AS ENUM ('DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'PAID', 'CANCELLED');
 CREATE TYPE "ExpensePaymentMethod" AS ENUM ('CASH', 'BANK_TRANSFER', 'MOBILE_MONEY', 'CARD');
 CREATE TYPE "ExpenseApprovalDecision" AS ENUM ('APPROVED', 'REJECTED');
+ALTER TYPE "LedgerEntryType" ADD VALUE 'EXPENSE_PAYMENT';
+ALTER TYPE "LedgerAccount" ADD VALUE 'OPERATING_EXPENSE';
+ALTER TYPE "LedgerAccount" ADD VALUE 'CASH_BANK';
 
 CREATE TABLE "expenses" (
   "id" TEXT NOT NULL,
@@ -62,6 +65,10 @@ CREATE TABLE "expense_audits" (
   "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT "expense_audits_pkey" PRIMARY KEY ("id")
 );
+
+ALTER TABLE "ledger_entries" ADD COLUMN "expenseId" TEXT;
+CREATE INDEX "ledger_entries_expenseId_idx" ON "ledger_entries"("expenseId");
+ALTER TABLE "ledger_entries" ADD CONSTRAINT "ledger_entries_expenseId_fkey" FOREIGN KEY ("expenseId") REFERENCES "expenses"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
 CREATE INDEX "expenses_status_expenseDate_idx" ON "expenses"("status", "expenseDate");
 CREATE INDEX "expenses_category_expenseDate_idx" ON "expenses"("category", "expenseDate");

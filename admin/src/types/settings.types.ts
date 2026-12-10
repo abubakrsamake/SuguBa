@@ -2,3 +2,5 @@ export type SettingsAdmin={id:string;name:string;username:string|null;email:stri
 export type PermissionItem={code:string;editable:boolean};
 export type PaymentSettings={orangePhone:string;moovPhone:string;orangeHolderName:string;moovHolderName:string;orangeEnabled:boolean;moovEnabled:boolean;instructions:string;updatedAt:string;updatedBy?:{id:string;name:string}};
 export type SettingsTab='general'|'admins'|'roles'|'payments'|'notifications'|'security'|'audit'|'integrations'|'system';
+
+export type RolePermissionSettings={code:string;permissions:string[]};

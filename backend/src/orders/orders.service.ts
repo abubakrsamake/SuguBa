@@ -1,6 +1,7 @@
 ﻿import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { notifyAdmins } from '../notifications/notifications.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { RequestUser } from '../common/types/request-user.type';
 import { PERMISSIONS, assertShopPermission, canTransitionOrderStatus, hasPermission } from '../lib/permissions';
@@ -229,7 +230,7 @@ export class OrdersService {
       return sum.add(lineTotal);
     }, new Prisma.Decimal(0));
 
-    return this.prisma.$transaction(async (tx) => {
+    const createdOrder = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.create({
         data: {
           customerId,
@@ -278,6 +279,13 @@ export class OrdersService {
 
       return { ...order, totalAmount: Number(order.totalAmount) };
     });
+    await notifyAdmins(this.prisma, {
+      type: 'NEW_ORDER',
+      title: 'Nouvelle commande',
+      message: `Une nouvelle commande vient d’être créée (${createdOrder.id.slice(0, 8)}).`,
+      link: '/orders',
+    });
+    return createdOrder;
   }
 
   async findOne(user: RequestUser, orderId: string) {

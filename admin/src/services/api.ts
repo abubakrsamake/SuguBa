@@ -59,3 +59,18 @@ export async function uploadImages(files: File[]): Promise<Array<{ url: string }
   }
   return data;
 }
+
+
+export async function uploadShopDocument(shopId: string, file: File, type: string) {
+  const formData = new FormData();
+  formData.append('file', file);
+  formData.append('type', type);
+  const response = await fetch(`${API_BASE}/shops/${shopId}/documents`, {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${getToken()}` },
+    body: formData,
+  });
+  const data = await response.json();
+  if (!response.ok) throw new Error(data?.message ?? 'Envoi du document impossible.');
+  return data;
+}

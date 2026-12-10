@@ -1,6 +1,8 @@
 import {apiRequest,jsonOptions} from './api';
-import type {SettingsAdmin,PermissionItem,PaymentSettings,RolePermissionSettings,AdminAuditEvent,NotificationSettingsState} from '../types/settings.types';
+import type {SettingsAdmin,PermissionItem,PaymentSettings,RolePermissionSettings,AdminAuditEvent,NotificationSettingsState,AdminSessionItem} from '../types/settings.types';
 export const settingsApi={
+ adminSessions:()=>apiRequest<{items:AdminSessionItem[];total:number}>('/users/admin-sessions'),
+ revokeAdminSession:(id:string)=>apiRequest<{id:string;revoked:boolean}>(`/users/admin-sessions/${id}/revoke`,jsonOptions('POST',{})),
  admins:()=>apiRequest<{items:SettingsAdmin[];total:number;page:number;limit:number}>('/users?role=ADMIN&page=1&limit=100'),
  admin:(id:string)=>apiRequest<SettingsAdmin>(`/users/${id}`),
  createAdmin:(data:{name:string;username?:string;email?:string;phone?:string;password:string;role:'ADMIN';status:'ACTIVE'})=>apiRequest<SettingsAdmin>('/users',jsonOptions('POST',data)),

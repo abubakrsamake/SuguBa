@@ -57,6 +57,7 @@ model User {
   lockedFinanceClosings FinancePeriod[] @relation("FinancePeriodLocker")
   financePeriodAudits FinancePeriodAudit[]
   updatedNotificationSettings PlatformNotificationSettings[]
+  adminSessions AdminSession[]
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
@@ -1131,4 +1132,19 @@ model PlatformNotificationSettings {
   updatedBy      User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@map("platform_notification_settings")
+}
+
+model AdminSession {
+  id        String   @id @default(uuid())
+  userId    String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ipAddress String?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt, revokedAt])
+  @@map("admin_sessions")
 }

@@ -8,11 +8,15 @@ type Report = {
   status: Array<{ status: string; count: number }>;
   payments: Array<{ method: string; count: number; volume: number }>;
   topProducts: Array<{ id: string; name: string; quantity: number; volume: number }>;
+  recentOrders: Array<{ id:string; status:string; totalAmount:number; createdAt:string; customer:{name:string}; shop:{name:string} }>;
+  recentActivity: Array<{ id:string; action:string; fromStatus:string|null; toStatus:string|null; reason:string|null; createdAt:string; actor:{name:string}; order:{id:string; customer:{name:string}} }>;
 };
 const money=(v:number)=>`${v.toLocaleString('fr-FR',{maximumFractionDigits:0})} FCFA`;
 const statusNames:Record<string,string>={PENDING:'En attente',CONFIRMED:'Confirmées',DELIVERING:'En livraison',DELIVERED:'Livrées',CANCELLED:'Annulées'};
 const statusColors=['#7c3aed','#a78bfa','#c4b5fd','#64748b','#d1d5db'];
 const paymentNames:Record<string,string>={CASH_ON_DELIVERY:'Paiement à la livraison',MOBILE_MONEY:'Mobile Money'};
+const orderStatusNames:Record<string,string>={PENDING:'En attente',CONFIRMED:'Confirmée',DELIVERING:'En livraison',DELIVERED:'Livrée',CANCELLED:'Annulée'};
+const activityNames:Record<string,string>={STATUS_CHANGED:'Statut modifié',DRIVER_ASSIGNED:'Livreur affecté',DRIVER_UNASSIGNED:'Livreur retiré',ORDER_CANCELLED:'Commande annulée',ORDER_CONFIRMED:'Commande confirmée'};
 function LineChart({daily}:{daily:Report['daily']}) {
  const values=daily.map(x=>x.orders),max=Math.max(1,...values),min=0;
  const points=values.map((v,i)=>`${24+i*(552/Math.max(1,values.length-1))},${190-(v-min)/(max-min||1)*158}`).join(' ');
@@ -57,6 +61,16 @@ export default function AnalyticsDashboard({user,profile,refresh}:{user:AuthUser
     <article className="suguba-dashboard-card"><div className="suguba-card-heading"><div><h3>◉ Statuts des commandes</h3><p>Répartition sur la période</p></div></div><StatusDonut rows={data.status}/></article>
     <article className="suguba-dashboard-card"><div className="suguba-card-heading"><div><h3>🏆 Produits les plus commandés</h3><p>Classement selon les quantités</p></div></div>{data.topProducts.length?<div className="suguba-ranked-list">{data.topProducts.slice(0,6).map((p,i)=><div className="suguba-ranked-item" key={p.id}><span>{i+1}</span><div><strong>{p.name}</strong><small>{p.quantity} unité(s)</small><div className="suguba-rank-track"><i style={{width:`${100*p.quantity/Math.max(1,...data.topProducts.map(x=>x.quantity))}%`}}/></div></div><b>{money(p.volume)}</b></div>)}</div>:<p className="suguba-empty">Aucun produit commandé sur cette période.</p>}</article>
     <article className="suguba-dashboard-card"><div className="suguba-card-heading"><div><h3>▣ Modes de paiement</h3><p>Méthodes choisies par les clients</p></div></div>{data.payments.length?<div className="suguba-payment-list">{data.payments.map(p=><div key={p.method}><span className="suguba-payment-symbol">{p.method==='MOBILE_MONEY'?'📱':'💵'}</span><div><strong>{paymentNames[p.method]??p.method}</strong><small>{p.count} commande(s)</small></div><b>{money(p.volume)}</b></div>)}</div>:<p className="suguba-empty">Aucune donnée de paiement disponible.</p>}</article>
+   </section>
+   <section className="suguba-recent-grid">
+    <article className="suguba-dashboard-card suguba-recent-orders">
+     <div className="suguba-card-heading"><div><h3>▣ Commandes récentes</h3><p>Les six dernières commandes enregistrées</p></div><button className="suguba-text-link" onClick={()=>window.dispatchEvent(new CustomEvent('suguba:navigate',{detail:'orders'}))}>Voir toutes →</button></div>
+     {data.recentOrders.length?<div className="suguba-recent-table-wrap"><table className="suguba-recent-table"><thead><tr><th>#Commande</th><th>Client</th><th>Boutique</th><th>Montant</th><th>Statut</th><th>Date</th></tr></thead><tbody>{data.recentOrders.map(order=><tr key={order.id}><td>#{order.id.slice(0,8).toUpperCase()}</td><td>{order.customer.name}</td><td>{order.shop.name}</td><td>{money(order.totalAmount)}</td><td><span className={`suguba-order-status status-${order.status.toLowerCase()}`}>{orderStatusNames[order.status]??order.status}</span></td><td>{new Date(order.createdAt).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</td></tr>)}</tbody></table></div>:<p className="suguba-empty">Aucune commande récente.</p>}
+    </article>
+    <article className="suguba-dashboard-card suguba-recent-activity">
+     <div className="suguba-card-heading"><div><h3>◷ Activité récente</h3><p>Dernières actions tracées sur les commandes</p></div></div>
+     {data.recentActivity.length?<ol className="suguba-activity-timeline">{data.recentActivity.map(event=><li key={event.id}><span className="suguba-activity-dot"/><div><strong>{activityNames[event.action]??event.action.replace(/_/g,' ')}</strong><p>Commande #{event.order.id.slice(0,8).toUpperCase()} · {event.order.customer.name}</p>{event.fromStatus&&event.toStatus&&<small>{orderStatusNames[event.fromStatus]??event.fromStatus} → {orderStatusNames[event.toStatus]??event.toStatus}</small>}{event.reason&&<small>{event.reason}</small>}<time>{event.actor.name} · {new Date(event.createdAt).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</time></div></li>)}</ol>:<p className="suguba-empty">Aucune action récente n’est enregistrée dans le journal des commandes.</p>}
+    </article>
    </section>
    <p className="suguba-data-note">Données issues du backend. Le volume confirmé représente les commandes confirmées, en livraison et livrées ; il ne constitue pas nécessairement le montant effectivement encaissé.</p>
   </>}

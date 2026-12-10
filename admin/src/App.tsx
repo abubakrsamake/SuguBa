@@ -1,9 +1,9 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
-import { API_BASE, apiRequest, jsonOptions, uploadImages } from './api';
-import AnalyticsDashboard from './AnalyticsDashboard';
-import DriversModule from './DriversModule';
-import OrdersModule from './OrdersModule';
-import FinanceModule from './FinanceModule';
+import { API_BASE, apiRequest, jsonOptions, uploadImages } from './services/api';
+import AnalyticsDashboard from './components/analytics/AnalyticsDashboard';
+import DriversModule from './components/drivers/DriversModule';
+import OrdersModule from './components/orders/OrdersModule';
+import FinanceModule from './components/finance/FinanceModule';
 import {
   AuthProfileResponse,
   AuthUser,

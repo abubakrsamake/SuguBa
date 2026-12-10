@@ -17,7 +17,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     });
   }
 
-  async validate(payload: { sub: string }) {
+  async validate(payload: { sub: string; sid?: string }) {
     const user = await this.prisma.user.findUnique({
       where: { id: payload.sub },
       select: {
@@ -31,8 +31,17 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       throw new UnauthorizedException('Compte introuvable ou inactif.');
     }
 
+    let sessionId: string | undefined;
+    if (user.role === 'ADMIN') {
+      if (!payload.sid) throw new UnauthorizedException('Session administrateur invalide. Veuillez vous reconnecter.');
+      const session = await this.prisma.adminSession.findFirst({ where: { id: payload.sid, userId: user.id, revokedAt: null, expiresAt: { gt: new Date() } }, select: { id: true } });
+      if (!session) throw new UnauthorizedException('Session administrateur révoquée ou expirée.');
+      sessionId = session.id;
+    }
+
     return {
       id: user.id,
+      ...(sessionId ? { sessionId } : {}),
       phone: user.phone,
       role: user.role,
       status: user.status,

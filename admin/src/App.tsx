@@ -1,6 +1,7 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { API_BASE, apiRequest, jsonOptions, uploadImages } from './services/api';
 import AnalyticsModule from './components/analytics/AnalyticsModule';
+import SettingsModule from './components/settings/SettingsModule';
 import DriversModule from './components/drivers/DriversModule';
 import OrdersModule from './components/orders/OrdersModule';
 import FinanceModule from './components/finance/FinanceModule';
@@ -830,7 +831,7 @@ function App() {
 
         {section === 'profile' && <ProfilePanel user={currentUser} profile={profile} />}
 
-        {section === 'settings' && <SessionSettingsPanel user={currentUser} profile={profile} onLogout={() => {
+        {section === 'settings' && currentUser.role === 'ADMIN' && <SettingsModule user={currentUser} onLogout={() => {
           localStorage.removeItem('suguba-admin-token');
           setCurrentUser(null);
           setProfile(null);

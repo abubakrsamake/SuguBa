@@ -1,0 +1,2 @@
+import type { AnalyticsReport } from '../../types/analytics.types';
+export default function AnalyticsRankings({ report }: { report:AnalyticsReport }) { return <section className="panel content-panel"><h3>Meilleurs produits</h3>{report.topProducts.length ? <ol>{report.topProducts.map(x=><li key={x.id}>{x.name} — {x.quantity} unité(s)</li>)}</ol> : <p>Aucun produit commandé sur cette période.</p>}</section>; }

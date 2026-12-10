@@ -1,18 +1,21 @@
-import { apiRequest } from './api';
-import type { FinanceSummary, FinancePage, CommissionRecord, MerchantBalance, FinanceLedgerEntry, AdminPayout } from '../types/finance.types';
-
-function query(params: Record<string, string | number | undefined>) {
-  const search = new URLSearchParams();
-  Object.entries(params).forEach(([key, value]) => { if (value !== undefined && value !== '') search.set(key, String(value)); });
-  return search.toString();
-}
-export const financeApi = {
-  summary: (days: number) => apiRequest<FinanceSummary>(`/admin/finance/summary?days=${days}`),
-  commissions: (page: number, limit: number, status = '') =>
-    apiRequest<FinancePage<CommissionRecord>>(`/admin/finance/commissions?${query({ page, limit, status })}`),
-  balances: (page: number, limit: number, search = '') =>
-    apiRequest<FinancePage<MerchantBalance>>(`/admin/finance/balances?${query({ page, limit, search })}`),
-  ledger: (page: number, limit: number, account = '') =>
-    apiRequest<FinancePage<FinanceLedgerEntry>>(`/admin/finance/ledger?${query({ page, limit, account })}`),
-  payouts: () => apiRequest<AdminPayout[]>('/admin/payouts'),
+import { API_BASE, apiRequest } from './api';
+import type { FinanceSummary, FinancePage, CommissionRecord, MerchantBalance, FinanceLedgerEntry, AdminPayout, Expense, ExpenseDashboard, ExpensePage, CreateExpenseInput, ExpensePaymentMethod } from '../types/finance.types';
+function query(params:Record<string,string|number|undefined>){const search=new URLSearchParams();Object.entries(params).forEach(([key,value])=>{if(value!==undefined&&value!=='')search.set(key,String(value));});return search.toString();}
+async function uploadExpenseAttachments(id:string,files:File[]){if(!files.length)return;const form=new FormData();files.forEach(file=>form.append('files',file));const token=localStorage.getItem('suguba-admin-token');if(!token)throw new Error('Session expirée.');const response=await fetch(`${API_BASE}/admin/expenses/${id}/attachments`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form});const data=await response.json();if(!response.ok)throw new Error(data?.message??'Téléversement impossible.');return data as Expense;}
+async function downloadExpenseAttachment(expenseId:string,attachmentId:string,fileName:string){const token=localStorage.getItem('suguba-admin-token');if(!token)throw new Error('Session expirée.');const response=await fetch(`${API_BASE}/admin/expenses/${expenseId}/attachments/${attachmentId}`,{headers:{Authorization:`Bearer ${token}`}});if(!response.ok)throw new Error('Téléchargement du justificatif impossible.');const url=URL.createObjectURL(await response.blob());const link=document.createElement('a');link.href=url;link.download=fileName;document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);}
+export const financeApi={
+ summary:(days:number)=>apiRequest<FinanceSummary>(`/admin/finance/summary?days=${days}`),
+ commissions:(page:number,limit:number,status='')=>apiRequest<FinancePage<CommissionRecord>>(`/admin/finance/commissions?${query({page,limit,status})}`),
+ balances:(page:number,limit:number,search='')=>apiRequest<FinancePage<MerchantBalance>>(`/admin/finance/balances?${query({page,limit,search})}`),
+ ledger:(page:number,limit:number,account='')=>apiRequest<FinancePage<FinanceLedgerEntry>>(`/admin/finance/ledger?${query({page,limit,account})}`),
+ payouts:()=>apiRequest<AdminPayout[]>('/admin/payouts'),
+ expenses:(params:{page:number;limit:number;status?:string;category?:string;q?:string})=>apiRequest<ExpensePage>(`/admin/expenses?${query(params)}`),
+ expenseDashboard:()=>apiRequest<ExpenseDashboard>('/admin/expenses/dashboard'),
+ expense:(id:string)=>apiRequest<Expense>(`/admin/expenses/${id}`),
+ createExpense:(input:CreateExpenseInput)=>apiRequest<Expense>('/admin/expenses',{method:'POST',body:JSON.stringify(input)}),
+ submitExpense:(id:string)=>apiRequest<Expense>(`/admin/expenses/${id}/submit`,{method:'POST'}),
+ approveExpense:(id:string,comment?:string)=>apiRequest<Expense>(`/admin/expenses/${id}/approve`,{method:'POST',body:JSON.stringify({comment})}),
+ rejectExpense:(id:string,reason:string)=>apiRequest<Expense>(`/admin/expenses/${id}/reject`,{method:'POST',body:JSON.stringify({reason})}),
+ payExpense:(id:string,method:ExpensePaymentMethod,paymentReference:string)=>apiRequest<Expense>(`/admin/expenses/${id}/pay`,{method:'POST',body:JSON.stringify({method,paymentReference})}),
+ uploadExpenseAttachments,downloadExpenseAttachment,
 };

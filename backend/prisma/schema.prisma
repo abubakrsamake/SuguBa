@@ -46,6 +46,7 @@ model User {
   permissionOverrides UserPermission[]
   paymentInstructionUpdates PaymentInstructionSettings[]
   paymentInstructionAudits PaymentInstructionAudit[]
+  notifications Notification[]
   payoutAudits          MerchantPayoutAudit[]
   createdExpenses       Expense[] @relation("ExpenseCreator")
   approvedExpenses      Expense[] @relation("ExpenseApprover")
@@ -1132,6 +1133,22 @@ model PlatformNotificationSettings {
   updatedBy      User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
 
   @@map("platform_notification_settings")
+}
+
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
 }
 
 model AdminSession {

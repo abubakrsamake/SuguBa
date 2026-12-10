@@ -38,29 +38,32 @@ ALTER TABLE "finance_periods" ADD CONSTRAINT "finance_periods_lockedById_fkey" F
 ALTER TABLE "finance_period_audits" ADD CONSTRAINT "finance_period_audits_periodId_fkey" FOREIGN KEY ("periodId") REFERENCES "finance_periods"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 ALTER TABLE "finance_period_audits" ADD CONSTRAINT "finance_period_audits_actorId_fkey" FOREIGN KEY ("actorId") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
 
--- Verrouille la ligne de période pendant chaque écriture pour sérialiser les clôtures concurrentes.
-CREATE OR REPLACE FUNCTION prevent_locked_finance_ledger_mutation() RETURNS trigger AS $
-DECLARE entry_date TIMESTAMP(3);
+-- Toute écriture prend un verrou partagé sur sa période ; la clôture prend le verrou exclusif de la ligne.
+-- Cela sérialise les insertions concurrentes avec le passage à LOCKED.
+CREATE OR REPLACE FUNCTION prevent_locked_finance_ledger_mutation() RETURNS trigger AS $trigger$
+DECLARE
+  entry_date TIMESTAMP(3);
+  period_status "FinancePeriodStatus";
 BEGIN
   IF TG_OP = 'UPDATE' THEN
-    PERFORM id FROM "finance_periods"
-      WHERE "status" = 'LOCKED' AND OLD."createdAt" >= "startsAt" AND OLD."createdAt" < "endsAt"
+    SELECT "status" INTO period_status FROM "finance_periods"
+      WHERE OLD."createdAt" >= "startsAt" AND OLD."createdAt" < "endsAt"
       FOR SHARE;
-    IF FOUND THEN
+    IF period_status = 'LOCKED' THEN
       RAISE EXCEPTION 'FINANCE_PERIOD_LOCKED: ledger entries in a locked period are immutable';
     END IF;
   END IF;
   entry_date := CASE WHEN TG_OP = 'DELETE' THEN OLD."createdAt" ELSE NEW."createdAt" END;
-  PERFORM id FROM "finance_periods"
-    WHERE "status" = 'LOCKED' AND entry_date >= "startsAt" AND entry_date < "endsAt"
+  SELECT "status" INTO period_status FROM "finance_periods"
+    WHERE entry_date >= "startsAt" AND entry_date < "endsAt"
     FOR SHARE;
-  IF FOUND THEN
+  IF period_status = 'LOCKED' THEN
     RAISE EXCEPTION 'FINANCE_PERIOD_LOCKED: ledger entries in a locked period are immutable';
   END IF;
   IF TG_OP = 'DELETE' THEN RETURN OLD; END IF;
   RETURN NEW;
 END;
-$ LANGUAGE plpgsql;
+$trigger$ LANGUAGE plpgsql;
 CREATE TRIGGER "ledger_entries_locked_period_guard"
 BEFORE INSERT OR UPDATE OR DELETE ON "ledger_entries"
 FOR EACH ROW EXECUTE FUNCTION prevent_locked_finance_ledger_mutation();

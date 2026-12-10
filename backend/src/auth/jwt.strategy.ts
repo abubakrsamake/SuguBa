@@ -33,8 +33,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
     if (payload.onboarding === true) {
       const path = request.originalUrl.split('?')[0];
-      const isDocumentRoute = /^\\/api\\/v1\\/shops\\/[^/]+\\/documents(?:\\/[^/]+\\/file)?$/.test(path)
-        || /^\\/shops\\/[^/]+\\/documents(?:\\/[^/]+\\/file)?$/.test(path);
+      const isDocumentRoute = /^\/api\/v1\/shops\/[^/]+\/documents(?:\/[^/]+\/file)?$/.test(path)
+        || /^\/shops\/[^/]+\/documents(?:\/[^/]+\/file)?$/.test(path);
       if (user.role !== 'MERCHANT' || user.status !== UserStatus.PENDING || !payload.shopId || !isDocumentRoute || !['GET', 'POST'].includes(request.method)) {
         throw new UnauthorizedException('Jeton d’onboarding limité au dépôt des justificatifs.');
       }

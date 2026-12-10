@@ -212,6 +212,8 @@ export class ShopsService {
           returnPolicy: dto.returnPolicy ?? null,
           payoutProvider: dto.payoutProvider ?? null,
           payoutPhone: dto.payoutPhone ?? null,
+          merchantCode: dto.merchantCode?.trim() || null,
+          merchantCodeProvider: dto.merchantCodeProvider?.trim() || null,
         },
       });
       return tx.shop.findUniqueOrThrow({
@@ -275,6 +277,8 @@ export class ShopsService {
       returnPolicy: dto.returnPolicy,
       payoutProvider: dto.payoutProvider,
       payoutPhone: dto.payoutPhone,
+      merchantCode: dto.merchantCode === undefined ? undefined : dto.merchantCode.trim() || null,
+      merchantCodeProvider: dto.merchantCodeProvider === undefined ? undefined : dto.merchantCodeProvider.trim() || null,
       lowStockThreshold: dto.lowStockThreshold,
     };
 
@@ -301,6 +305,58 @@ export class ShopsService {
         verificationReason: 'Boutique désactivée par un administrateur.',
       },
       select: { id: true, isPublished: true, isVerified: true },
+    });
+  }
+
+
+  async listDocuments(user: RequestUser, shopId: string) {
+    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.view_shop);
+    return this.prisma.shopDocument.findMany({
+      where: { shopId },
+      select: {
+        id: true, shopId: true, type: true, status: true, originalName: true,
+        mimeType: true, size: true, createdAt: true, reviewedAt: true, reviewNote: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async addDocument(user: RequestUser, shopId: string, file: {
+    originalname: string; filename: string; mimetype: string; size: number;
+  }, type: string) {
+    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.change_shop);
+    const allowed = ['BUSINESS_REGISTRATION', 'TAX_CERTIFICATE', 'OWNER_IDENTITY', 'PROOF_OF_ADDRESS', 'OTHER'];
+    if (!allowed.includes(type)) throw new BadRequestException('Type de document invalide.');
+    return this.prisma.shopDocument.create({
+      data: {
+        shopId, type: type as any, originalName: file.originalname,
+        storedName: file.filename, mimeType: file.mimetype, size: file.size,
+        uploadedById: user.id,
+      },
+      select: {
+        id: true, shopId: true, type: true, status: true, originalName: true,
+        mimeType: true, size: true, createdAt: true,
+      },
+    });
+  }
+
+  async getDocumentFile(user: RequestUser, shopId: string, documentId: string) {
+    await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.view_shop);
+    const document = await this.prisma.shopDocument.findFirst({ where: { id: documentId, shopId } });
+    if (!document) throw new NotFoundException('Document introuvable.');
+    return document;
+  }
+
+  async reviewDocument(user: RequestUser, shopId: string, documentId: string, status: 'APPROVED' | 'REJECTED', note?: string) {
+    if (user.role !== Role.ADMIN || !hasPermission(user, PERMISSIONS.shops.verify_shop)) {
+      throw new ForbiddenException('Seul un administrateur autorisé peut examiner les documents.');
+    }
+    const document = await this.prisma.shopDocument.findFirst({ where: { id: documentId, shopId } });
+    if (!document) throw new NotFoundException('Document introuvable.');
+    return this.prisma.shopDocument.update({
+      where: { id: documentId },
+      data: { status, reviewedAt: new Date(), reviewedById: user.id, reviewNote: note?.trim() || null },
+      select: { id: true, type: true, status: true, reviewedAt: true, reviewNote: true },
     });
   }
 

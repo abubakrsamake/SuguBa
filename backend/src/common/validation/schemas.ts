@@ -42,7 +42,7 @@ export const merchantRegistrationSchema = z.object({
   password: z.string().min(8).max(128),
   shopName: z.string().trim().min(2).max(100),
   description: z.string().trim().max(500).optional().or(z.literal('')),
-  sellerType: sellerTypeSchema.optional().default(SellerType.RETAIL_SHOP),
+  sellerType: z.nativeEnum(SellerType).optional().default(SellerType.RETAIL_SHOP),
   region: z.string().trim().min(2).max(100),
   commune: z.string().trim().max(100).optional().or(z.literal('')),
   neighborhood: z.string().trim().min(2).max(100),

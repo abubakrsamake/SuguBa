@@ -114,7 +114,14 @@ export class FinanceClosingService {
         debitTotal: report.totals.debit.toFixed(2), creditTotal: report.totals.credit.toFixed(2), snapshot: snapshot as any,
       } });
       if (changed.count !== 1) throw new BadRequestException('La période a déjà été verrouillée.');
-      await tx.financePeriodAudit.create({ data: { periodId: id, actorId: actor.id, action: 'LOCKED', details: snapshot as any } });
+      // Recalcule après acquisition du verrou de ligne : le trigger bloque désormais toute nouvelle écriture concurrente.
+      const finalReport = await this.checklist(id);
+      if (!finalReport.canPrepare) throw new BadRequestException('Les contrôles ont changé pendant le verrouillage.');
+      const finalSnapshot = { generatedAt: new Date().toISOString(), periodKey: period.periodKey, totals: finalReport.totals, checks: finalReport.checks, unresolved: finalReport.unresolved };
+      await tx.financePeriod.update({ where: { id }, data: {
+        debitTotal: finalReport.totals.debit.toFixed(2), creditTotal: finalReport.totals.credit.toFixed(2), snapshot: finalSnapshot as any,
+      } });
+      await tx.financePeriodAudit.create({ data: { periodId: id, actorId: actor.id, action: 'LOCKED', details: finalSnapshot as any } });
     });
     return this.detail(id);
   }

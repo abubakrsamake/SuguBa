@@ -1,5 +1,4 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, Query, UploadedFiles, UseGuards, UseInterceptors } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { FilesInterceptor } from '@nestjs/platform-express';
 import { ExpenseCategory, ExpensePaymentMethod, ExpenseStatus, Role } from '@prisma/client';
 import { mkdir, readFile, writeFile } from 'fs/promises';
@@ -38,7 +37,7 @@ function validSignature(file: UploadFile) {
 @Controller('admin/expenses')
 @UseGuards(JwtAuthGuard)
 export class ExpensesController {
-  constructor(private readonly expenses: ExpensesService, private readonly config: ConfigService) {}
+  constructor(private readonly expenses: ExpensesService) {}
   private assertAdmin(user: RequestUser) { if (user.role !== Role.ADMIN) throw new ForbiddenException('Accès réservé aux administrateurs.'); }
 
   @Get('dashboard')
@@ -104,7 +103,7 @@ export class ExpensesController {
     const base = this.config.get<string>('PUBLIC_API_URL', 'http://localhost:3000').replace(/\/$/, '');
     const stored = await Promise.all(files.map(async file => {
       const extension = file.mimetype === 'application/pdf' ? '.pdf' : file.mimetype === 'image/jpeg' ? '.jpg' : '.png';
-      const filename = `${crypto.randomUUID()}${extension}`;
+      const filename = `${randomUUID()}${extension}`;
       await writeFile(join(directory, filename), file.buffer, { flag: 'wx' });
       return { url: `${base}/uploads/expenses/${filename}`, originalName: file.originalname.slice(0,255), mimeType: file.mimetype, size: file.size };
     }));

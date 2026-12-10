@@ -52,6 +52,10 @@ model User {
   paidExpenses          Expense[] @relation("ExpensePayer")
   expenseApprovals      ExpenseApproval[]
   expenseAudits         ExpenseAudit[]
+  createdFinanceClosings FinancePeriod[] @relation("FinancePeriodCreator")
+  approvedFinanceClosings FinancePeriod[] @relation("FinancePeriodApprover")
+  lockedFinanceClosings FinancePeriod[] @relation("FinancePeriodLocker")
+  financePeriodAudits FinancePeriodAudit[]
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])
@@ -1004,4 +1008,53 @@ model ExpenseAudit {
   @@index([expenseId, createdAt])
   @@index([actorId, createdAt])
   @@map("expense_audits")
+}
+
+
+enum FinancePeriodStatus {
+  OPEN
+  READY
+  APPROVED
+  LOCKED
+}
+
+model FinancePeriod {
+  id             String              @id @default(uuid())
+  periodKey      String              @unique
+  startsAt       DateTime
+  endsAt         DateTime
+  status         FinancePeriodStatus @default(OPEN)
+  debitTotal     Decimal             @default(0) @db.Decimal(16, 2)
+  creditTotal    Decimal             @default(0) @db.Decimal(16, 2)
+  snapshot       Json?
+  createdById    String
+  approvedById   String?
+  lockedById     String?
+  approvedAt     DateTime?
+  lockedAt       DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  createdBy      User                @relation("FinancePeriodCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy     User?               @relation("FinancePeriodApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  lockedBy       User?               @relation("FinancePeriodLocker", fields: [lockedById], references: [id], onDelete: Restrict)
+  audits         FinancePeriodAudit[]
+
+  @@index([startsAt, endsAt])
+  @@index([status, startsAt])
+  @@map("finance_periods")
+}
+
+model FinancePeriodAudit {
+  id          String        @id @default(uuid())
+  periodId    String
+  actorId     String
+  action      String
+  details     Json?
+  createdAt   DateTime      @default(now())
+  period      FinancePeriod @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  actor       User          @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([periodId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("finance_period_audits")
 }

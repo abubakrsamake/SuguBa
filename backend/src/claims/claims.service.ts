@@ -126,7 +126,7 @@ export class ClaimsService {
     if (!allowedTransitions[current.status].includes(status)) {
       throw new BadRequestException('Transition de statut non autorisée.');
     }
-    if ([ClaimStatus.RESOLVED, ClaimStatus.REJECTED].includes(status) && !resolution?.trim()) {
+    if ((status === ClaimStatus.RESOLVED || status === ClaimStatus.REJECTED) && !resolution?.trim()) {
       throw new BadRequestException('Une résolution ou un motif est obligatoire.');
     }
 

@@ -32,7 +32,7 @@ export class AnalyticsService {
     const shopFilter = shopId ? Prisma.sql`AND o."shopId" = ${shopId}` : Prisma.empty;
     const stockFilter = shopId ? Prisma.sql`AND s."id" = ${shopId}` : Prisma.empty;
     const [
-      status, payments, sales, products, shops, users, daily, topProducts, stock,
+      status, payments, sales, products, shops, users, daily, topProducts, stock, recentOrders, recentActivity,
     ] = await this.prisma.$transaction(async (tx) => Promise.all([
       tx.order.groupBy({ by: ['status'], where: orderWhere, _count: { _all: true } }),
       tx.order.groupBy({ by: ['paymentMethod'], where: salesWhere, _count: { _all: true }, _sum: { totalAmount: true } }),
@@ -56,6 +56,26 @@ export class AnalyticsService {
         WHERE o."createdAt" >= ${start} AND o."createdAt" < ${end}
           AND o.status IN ('CONFIRMED', 'DELIVERING', 'DELIVERED') ${shopFilter}
         GROUP BY p.id, p.name ORDER BY quantity DESC, p.id ASC LIMIT 10`,
+      tx.order.findMany({
+        where: orderWhere,
+        orderBy: { createdAt: 'desc' },
+        take: 6,
+        select: {
+          id: true, status: true, totalAmount: true, createdAt: true,
+          customer: { select: { name: true } },
+          shop: { select: { name: true } },
+        },
+      }),
+      tx.orderAudit.findMany({
+        where: shopId ? { order: { shopId } } : {},
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        select: {
+          id: true, action: true, fromStatus: true, toStatus: true, reason: true, createdAt: true,
+          actor: { select: { name: true } },
+          order: { select: { id: true, customer: { select: { name: true } } } },
+        },
+      }),
       tx.$queryRaw<Array<{ empty: number; low: number }>>`
         SELECT COUNT(*) FILTER (WHERE v."stockQty" = 0)::int AS empty,
           COUNT(*) FILTER (WHERE v."stockQty" > 0 AND v."stockQty" <= s."lowStockThreshold")::int AS low
@@ -83,6 +103,8 @@ export class AnalyticsService {
       payments: payments.map((row) => ({ method: row.paymentMethod, count: row._count._all, volume: Number(row._sum.totalAmount ?? 0) })),
       daily: series,
       topProducts: topProducts.map((row) => ({ ...row, volume: Number(row.volume) })),
+      recentOrders: recentOrders.map((row) => ({ ...row, totalAmount: Number(row.totalAmount) })),
+      recentActivity,
     };
   }
 }

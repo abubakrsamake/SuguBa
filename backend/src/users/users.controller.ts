@@ -79,6 +79,12 @@ export class UsersController {
     return this.usersService.setPermissions(id, body.permissions, user);
   }
 
+  @Get('admin-sessions')
+  adminSessions(@CurrentUser() user: RequestUser) { return this.usersService.adminSessions(user); }
+
+  @Post('admin-sessions/:id/revoke')
+  revokeAdminSession(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) { return this.usersService.revokeAdminSession(id, user); }
+
   @Get('admin-audit')
   adminAuditLogs(@CurrentUser() user: RequestUser) {
     return this.usersService.adminAuditLogs(user);

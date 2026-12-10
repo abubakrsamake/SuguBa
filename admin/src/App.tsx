@@ -1,6 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { API_BASE, apiRequest, jsonOptions, uploadImages } from './services/api';
-import AnalyticsDashboard from './components/analytics/AnalyticsDashboard';
+import AnalyticsModule from './components/analytics/AnalyticsModule';
 import DriversModule from './components/drivers/DriversModule';
 import OrdersModule from './components/orders/OrdersModule';
 import FinanceModule from './components/finance/FinanceModule';
@@ -556,7 +556,7 @@ function App() {
         )}
 
         {section === 'dashboard' && (
-          <AnalyticsDashboard user={currentUser} profile={profile} refresh={dashboardRefresh} />
+          <AnalyticsModule user={currentUser} profile={profile} refresh={dashboardRefresh} />
         )}
 
         {section === 'my-shop' && currentUser.role === 'MERCHANT' && (

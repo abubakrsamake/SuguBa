@@ -267,7 +267,7 @@ export class ShopsService {
       isVerified: dto.isVerified,
       verifiedAt: dto.isVerified === true ? (shop.verifiedAt ?? new Date()) : dto.isVerified === false ? null : undefined,
       verifiedById: dto.isVerified === true ? currentUser.id : dto.isVerified === false ? null : undefined,
-      verificationReason: dto.isVerified === false ? 'Vérification retirée par un administrateur.' : undefined,
+      verificationReason: dto.isVerified === true ? null : dto.isVerified === false ? 'Vérification retirée par un administrateur.' : undefined,
       isPublished: dto.isVerified === false ? false : dto.isPublished,
       publishedAt: dto.isPublished === true ? (shop.publishedAt ?? new Date()) : dto.isPublished === false || dto.isVerified === false ? null : undefined,
       publishedById: dto.isPublished === true ? currentUser.id : dto.isPublished === false || dto.isVerified === false ? null : undefined,

@@ -16,7 +16,7 @@ export type MerchantBalance = {
   debtBalance: number | string; updatedAt: string; shop: { name: string; region: string; neighborhood: string };
 };
 export type FinanceLedgerEntry = {
-  id: string; journalId: string; shopId: string | null; orderId: string | null; type: string; account: string;
+  id: string; journalId: string; shopId: string | null; orderId: string | null; expenseId?: string | null; type: string; account: string;
   direction: string; amount: number | string; currency: string; idempotencyKey: string; createdAt: string;
   shop: { name: string } | null;
 };

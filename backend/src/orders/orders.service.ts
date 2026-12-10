@@ -289,6 +289,15 @@ export class OrdersService {
         shop: { select: { name: true } },
         driver: { select: { id: true, name: true, phone: true } },
         audits: { orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, name: true, role: true } } } },
+        payments: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: { id: true, provider: true, status: true, amount: true, currency: true, providerReference: true, paidAt: true, createdAt: true },
+        },
+        claims: {
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, subject: true, category: true, priority: true, status: true, createdAt: true },
+        },
       },
     });
 

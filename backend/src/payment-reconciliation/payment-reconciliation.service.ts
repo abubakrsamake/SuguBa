@@ -65,7 +65,7 @@ export class PaymentReconciliationService {
    const duplicateKey=row.externalTransactionId?row.externalTransactionId.toLowerCase():row.providerReference?.toLowerCase();
    if(duplicateKey&&seen.has(duplicateKey)){prepared.push({...row,status:ReconciliationLineStatus.DUPLICATE,paymentTransactionId:null,difference:null});continue;}
    if(duplicateKey)seen.add(duplicateKey);
-   let payment=null;
+   let payment:{id:string;amount:Prisma.Decimal;currency:string;status:PaymentTransactionStatus}|null=null;
    if(row.externalTransactionId)payment=await this.prisma.paymentTransaction.findFirst({where:{provider,externalTransactionId:row.externalTransactionId},select:{id:true,amount:true,currency:true,status:true}});
    if(!payment&&row.providerReference){
     const candidates=await this.prisma.paymentTransaction.findMany({where:{provider,providerReference:row.providerReference},take:2,select:{id:true,amount:true,currency:true,status:true}});

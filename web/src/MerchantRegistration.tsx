@@ -16,6 +16,9 @@ export default function MerchantRegistration({ onBack, onSuccess }: Props) {
   });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [onboarding, setOnboarding] = useState<{ token: string; shopId: string } | null>(null);
+  const [documents, setDocuments] = useState<Record<string, File | null>>({ BUSINESS_REGISTRATION: null, TAX_CERTIFICATE: null, OWNER_IDENTITY: null, PROOF_OF_ADDRESS: null });
+  const [uploaded, setUploaded] = useState<string[]>([]);
   const update = (key: keyof typeof values, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
 
@@ -34,7 +37,8 @@ export default function MerchantRegistration({ onBack, onSuccess }: Props) {
         const message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
         throw new Error(message || 'Impossible d’envoyer votre demande.');
       }
-      onSuccess(data.message || 'Votre demande marchand a été envoyée.');
+      if (!data.onboardingToken || !data.shop?.id) throw new Error('Demande créée, mais la session de dépôt des justificatifs est indisponible. Contactez le support.');
+      setOnboarding({ token: data.onboardingToken, shopId: data.shop.id });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Une erreur est survenue.');
     } finally {
@@ -48,7 +52,7 @@ export default function MerchantRegistration({ onBack, onSuccess }: Props) {
         <div><p className="eyebrow">Espace professionnel</p><h3>Devenir marchand sur SuguBa</h3></div>
       </div>
       <p className="muted">Créez votre compte et soumettez les informations de votre boutique. Votre compte et votre boutique resteront en attente jusqu’à leur vérification par SuguBa.</p>
-      <form className="merchant-registration-form" onSubmit={(event) => void submit(event)}>
+      {!onboarding && <form className="merchant-registration-form" onSubmit={(event) => void submit(event)}>
         <h4>1. Informations du responsable</h4>
         <div className="registration-grid">
           <label className="field">Nom complet<input value={values.name} onChange={e => update('name', e.target.value)} minLength={2} maxLength={100} required /></label>
@@ -81,8 +85,36 @@ export default function MerchantRegistration({ onBack, onSuccess }: Props) {
           <button type="submit" disabled={loading}>{loading ? 'Envoi en cours…' : 'Envoyer ma demande'}</button>
           <button type="button" className="secondary" onClick={onBack}>Retour à la connexion</button>
         </div>
-        <p className="muted">Votre compte sera activé après validation administrative. Le dépôt des pièces justificatives et leur suivi dans l’espace marchand seront ajoutés à l’étape suivante de l’onboarding.</p>
-      </form>
+        <p className="muted">Votre compte sera activé après validation administrative.</p>
+      </form>}
+      {onboarding && <section className="merchant-registration-form">
+        <h4>4. Pièces justificatives</h4>
+        <p className="muted">Formats acceptés : PDF, JPG ou PNG. Taille maximale : 10 Mo par fichier. Vous pouvez transmettre les pièces disponibles maintenant ; les autres pourront être ajoutées plus tard depuis ce parcours.</p>
+        {([
+          ['BUSINESS_REGISTRATION', 'Registre de commerce / justificatif d’activité'],
+          ['TAX_CERTIFICATE', 'Document fiscal (si disponible)'],
+          ['OWNER_IDENTITY', 'Pièce d’identité du responsable'],
+          ['PROOF_OF_ADDRESS', 'Justificatif d’adresse'],
+        ] as const).map(([type, label]) => <label className="field" key={type}>{label}
+          <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setDocuments(current => ({ ...current, [type]: event.target.files?.[0] ?? null }))} />
+          {documents[type] && <small>{documents[type]?.name}</small>}
+          <button type="button" disabled={!documents[type] || loading || uploaded.includes(type)} onClick={async () => {
+            const file = documents[type]; if (!file || !onboarding) return;
+            setLoading(true); setError('');
+            try {
+              const form = new FormData(); form.append('file', file); form.append('type', type);
+              const response = await fetch(`${API_BASE}/shops/${onboarding.shopId}/documents`, { method: 'POST', headers: { Authorization: `Bearer ${onboarding.token}` }, body: form });
+              const result = await response.json();
+              if (!response.ok) throw new Error(result.message || 'Échec du dépôt du document.');
+              setUploaded(current => [...current, type]);
+            } catch (err) { setError(err instanceof Error ? err.message : 'Une erreur est survenue.'); }
+            finally { setLoading(false); }
+          }}>{uploaded.includes(type) ? 'Document transmis' : 'Transmettre ce document'}</button>
+        </label>)}
+        {error && <p className="feedback error" role="alert">{error}</p>}
+        <p className="muted">Les documents transmis seront examinés par l’équipe SuguBa. Le compte reste en attente pendant cette vérification.</p>
+        <div className="cta-row"><button type="button" onClick={() => onSuccess('Votre demande est enregistrée. Les justificatifs transmis seront examinés par SuguBa.')}>Terminer</button></div>
+      </section>}
     </main>
   );
 }

@@ -1,5 +1,6 @@
 export default function MerchantStatusBadge({verified,published}:{verified:boolean;published:boolean}) {
- const label=!verified?'À vérifier':!published?'Non publiée':'Active';
- const tone=!verified?'pending':!published?'inactive':'active';
- return <span className={`status-pill ${tone}`}>{label}</span>;
+ return <span className="merchant-status-pair">
+  <span className={`status-pill ${verified ? 'active' : 'pending'}`}>{verified ? 'Vérifiée' : 'À vérifier'}</span>
+  <span className={`status-pill ${published ? 'active' : 'inactive'}`}>{published ? 'Publiée' : 'Non publiée'}</span>
+ </span>;
 }

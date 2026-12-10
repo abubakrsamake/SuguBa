@@ -5,3 +5,4 @@ export type SettingsTab='general'|'admins'|'roles'|'payments'|'notifications'|'s
 
 export type RolePermissionSettings={code:string;permissions:string[]};
 export type AdminAuditEvent={id:string;source:string;action:string;occurredAt:string;actor:{id:string;name:string;role:string};reference:string;details:Record<string,unknown>|null};
+export type NotificationSettingsState={emailEnabled:boolean;smsEnabled:boolean;whatsappEnabled:boolean;pushEnabled:boolean;updatedAt:string;updatedBy?:{id:string;name:string}|null};

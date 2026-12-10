@@ -120,7 +120,7 @@ export class ReportingService {
       this.prisma.ledgerEntry.findMany({
         where, orderBy: { createdAt: 'desc' }, skip: (safePage - 1) * safeLimit, take: safeLimit,
         select: {
-          id: true, journalId: true, shopId: true, orderId: true, type: true, account: true,
+          id: true, journalId: true, shopId: true, orderId: true, expenseId: true, type: true, account: true,
           direction: true, amount: true, currency: true, idempotencyKey: true, createdAt: true,
           shop: { select: { name: true } },
         },

@@ -64,7 +64,7 @@ export default function AnalyticsDashboard({user,profile,refresh}:{user:AuthUser
    </section>
    <section className="suguba-recent-grid">
     <article className="suguba-dashboard-card suguba-recent-orders">
-     <div className="suguba-card-heading"><div><h3>▣ Commandes récentes</h3><p>Les six dernières commandes enregistrées</p></div><button className="suguba-text-link" onClick={()=>window.dispatchEvent(new CustomEvent('suguba:navigate',{detail:'orders'}))}>Voir toutes →</button></div>
+     <div className="suguba-card-heading"><div><h3>▣ Commandes récentes</h3><p>Les six dernières commandes enregistrées</p></div><span className="suguba-chart-period">6 dernières</span></div>
      {data.recentOrders.length?<div className="suguba-recent-table-wrap"><table className="suguba-recent-table"><thead><tr><th>#Commande</th><th>Client</th><th>Boutique</th><th>Montant</th><th>Statut</th><th>Date</th></tr></thead><tbody>{data.recentOrders.map(order=><tr key={order.id}><td>#{order.id.slice(0,8).toUpperCase()}</td><td>{order.customer.name}</td><td>{order.shop.name}</td><td>{money(order.totalAmount)}</td><td><span className={`suguba-order-status status-${order.status.toLowerCase()}`}>{orderStatusNames[order.status]??order.status}</span></td><td>{new Date(order.createdAt).toLocaleString('fr-FR',{day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'})}</td></tr>)}</tbody></table></div>:<p className="suguba-empty">Aucune commande récente.</p>}
     </article>
     <article className="suguba-dashboard-card suguba-recent-activity">

@@ -11,6 +11,7 @@ import UsersDetails from './components/users/UserDetails';
 import ModularUserForm from './components/users/UserForm';
 import MerchantsModule from './components/merchants/MerchantsModule';
 import CustomersModule from './components/customers/CustomersModule';
+import NotificationsBell from './components/notifications/NotificationsBell';
 import MerchantDetails from './components/merchants/MerchantDetails';
 import MerchantApprovalDialog from './components/merchants/MerchantApprovalDialog';
 import {
@@ -554,9 +555,12 @@ function App() {
               />
             </label>
           )}
-          <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
+          <div className="topbar-actions">
+            {currentUser.role === 'ADMIN' && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); }} />}
+            <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
             {working ? 'Actualisation…' : 'Actualiser'}
-          </button>
+            </button>
+          </div>
         </header>
 
         {error && <div className="error-box global-message">{error}</div>}

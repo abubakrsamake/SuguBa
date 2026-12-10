@@ -1,4 +1,5 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import MerchantRegistration from './MerchantRegistration';
 
 const API_BASE =
   (import.meta as ImportMeta & { env?: Record<string, string> }).env
@@ -47,7 +48,7 @@ type Order = {
   totalAmount: number | string;
   shop: { name: string } | null;
 };
-type View = 'home' | 'catalog' | 'shops' | 'cart' | 'orders' | 'product' | 'shop' | 'account' | 'favorites' | 'messages';
+type View = 'home' | 'catalog' | 'shops' | 'cart' | 'orders' | 'product' | 'shop' | 'account' | 'favorites' | 'messages' | 'merchant-register';
 type Conversation = { id: string; shop: { name: string }; customer: { name: string } };
 type Message = { id: string; senderId: string; body: string; createdAt: string; sender: { name: string } };
 type ApiPage<T> = { items: T[]; total: number; page: number; limit: number };
@@ -491,6 +492,7 @@ export default function App() {
     { key: 'favorites', label: 'Favoris' },
     { key: 'messages', label: 'Messages' },
     { key: 'account', label: 'Compte' },
+    { key: 'merchant-register', label: 'Devenir marchand' },
   ];
 
   return (
@@ -762,7 +764,11 @@ export default function App() {
               </>}
             </main>
           )}
-          {view === 'favorites' && <main className="section-block">
+          {view === 'merchant-register' && <MerchantRegistration
+        onBack={() => setView('account')}
+        onSuccess={(message) => { setNotice(message); setView('account'); }}
+      />}
+      {view === 'favorites' && <main className="section-block">
             <h3>Mes favoris</h3>
             {!token ? <button type="button" onClick={() => setView('account')}>Se connecter</button> : <>
               {sectionError && <p role="alert">{sectionError}</p>}

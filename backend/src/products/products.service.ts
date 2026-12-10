@@ -75,16 +75,24 @@ export class ProductsService {
       select: { id: true },
     });
 
-    const allowedShopIds: string[] = [];
-    for (const shop of shops) {
-      try {
-        await assertShopPermission(this.prisma, user, shop.id, PERMISSIONS.products.view_product);
-        allowedShopIds.push(shop.id);
-      } catch (error) {
-        if (!(error instanceof ForbiddenException)) throw error;
+    // Le superadmin dispose d'un accès global au catalogue, sans appartenance à une boutique.
+    // Les autres profils conservent les contrôles de permission boutique par boutique.
+    const allowedShopIds: string[] = user.isSuperAdmin
+      ? shops.map((shop) => shop.id)
+      : [];
+
+    if (!user.isSuperAdmin) {
+      for (const shop of shops) {
+        try {
+          await assertShopPermission(this.prisma, user, shop.id, PERMISSIONS.products.view_product);
+          allowedShopIds.push(shop.id);
+        } catch (error) {
+          if (!(error instanceof ForbiddenException)) throw error;
+        }
       }
     }
-    if (!allowedShopIds.length) {
+
+    if (!user.isSuperAdmin && !allowedShopIds.length) {
       throw new ForbiddenException('Vous ne pouvez consulter les produits d’aucune boutique.');
     }
     if (query.shopId && !allowedShopIds.includes(query.shopId)) {

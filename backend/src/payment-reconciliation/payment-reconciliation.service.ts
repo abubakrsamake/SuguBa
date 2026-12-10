@@ -67,7 +67,10 @@ export class PaymentReconciliationService {
    if(duplicateKey)seen.add(duplicateKey);
    let payment=null;
    if(row.externalTransactionId)payment=await this.prisma.paymentTransaction.findFirst({where:{provider,externalTransactionId:row.externalTransactionId},select:{id:true,amount:true,currency:true,status:true}});
-   if(!payment&&row.providerReference)payment=await this.prisma.paymentTransaction.findFirst({where:{provider,providerReference:row.providerReference},select:{id:true,amount:true,currency:true,status:true}});
+   if(!payment&&row.providerReference){
+    const candidates=await this.prisma.paymentTransaction.findMany({where:{provider,providerReference:row.providerReference},take:2,select:{id:true,amount:true,currency:true,status:true}});
+    if(candidates.length===1)payment=candidates[0];
+   }
    if(!payment){prepared.push({...row,status:ReconciliationLineStatus.MISSING_INTERNAL,paymentTransactionId:null,difference:null});continue;}
    const delta=Number((row.amount-Number(payment.amount)).toFixed(2));
    const ok=Math.abs(delta)<0.005&&payment.currency===row.currency&&payment.status===PaymentTransactionStatus.PAID;

@@ -14,8 +14,6 @@ import LedgerEntryDetails from './LedgerEntryDetails';
 import LedgerAdjustmentDialog from './LedgerAdjustmentDialog';
 import FinancialReports from './FinancialReports';
 import PeriodClosing from './PeriodClosing';
-import ClosingChecklist from './ClosingChecklist';
-import ClosingApproval from './ClosingApproval';
 import FinanceAuditHistory from './FinanceAuditHistory';
 
 type Tab='overview'|'commissions'|'balances'|'expenses'|'ledger'|'reports'|'closing'|'audit';
@@ -36,8 +34,8 @@ export default function FinanceModule(){
   {tab==='expenses'&&<ExpensesModule/>}
   {tab==='ledger'&&<><FinancialLedger data={ledger} onSelect={setEntry}/><LedgerEntryDetails item={entry} onClose={()=>setEntry(null)}/><LedgerAdjustmentDialog/></>}
   {tab==='reports'&&<FinancialReports/>}
-  {tab==='closing'&&<><PeriodClosing/><ClosingChecklist/><ClosingApproval/></>}
+  {tab==='closing'&&<PeriodClosing/>}
   {tab==='audit'&&<FinanceAuditHistory payouts={payouts}/>}
-  <p className="finance-note">Consultation uniquement. Les remboursements sont gérés dans Transactions ; aucun ajustement de journal, paiement ou reversement n’est déclenché ici. Les dépenses disposent désormais d’un registre et d’un circuit d’approbation. La clôture comptable reste désactivée jusqu’à la mise en place de son workflow.</p>
+  <p className="finance-note">Consultation uniquement. Les remboursements sont gérés dans Transactions ; aucun ajustement de journal, paiement ou reversement n’est déclenché ici. Les dépenses disposent désormais d’un registre et d’un circuit d’approbation. La clôture comptable applique désormais une double validation et un verrouillage des écritures.</p>
  </section>;
 }

@@ -8,6 +8,7 @@ import UsersModule from './components/users/UsersModule';
 import UsersDetails from './components/users/UserDetails';
 import ModularUserForm from './components/users/UserForm';
 import MerchantsModule from './components/merchants/MerchantsModule';
+import CustomersModule from './components/customers/CustomersModule';
 import MerchantDetails from './components/merchants/MerchantDetails';
 import MerchantApprovalDialog from './components/merchants/MerchantApprovalDialog';
 import {
@@ -453,6 +454,7 @@ function App() {
     { id: 'members', label: 'Agents & permissions', icon: '♙' },
     { id: 'orders', label: 'Commandes', icon: '▱' },
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs', icon: '♧' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'customers' as const, label: 'Clients', icon: '♙' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs', icon: '➤' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances', icon: '▥' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payment-settings' as const, label: 'Paiements Mobile Money', icon: '▣' }] : []),
@@ -826,6 +828,10 @@ function App() {
           setProfile(null);
           setSection('dashboard');
         }} />}
+
+        {section === 'customers' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
+          <CustomersModule search={search} />
+        )}
 
         {section === 'users' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
           <UsersModule

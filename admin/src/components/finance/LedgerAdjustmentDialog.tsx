@@ -1,0 +1,1 @@
+export default function LedgerAdjustmentDialog() { return <p className="finance-note">Les écritures sont immuables. Aucun ajustement direct n’est autorisé depuis l’interface ; une procédure de contrepassation contrôlée devra être conçue séparément.</p>; }

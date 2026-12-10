@@ -35,6 +35,7 @@ type Section =
   | 'members'
   | 'orders'
   | 'users'
+  | 'customers'
   | 'drivers'
   | 'finance'
   | 'payment-settings'

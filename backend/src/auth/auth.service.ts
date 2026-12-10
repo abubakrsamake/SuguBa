@@ -2,6 +2,7 @@ import { ConflictException, Injectable, NotFoundException, UnauthorizedException
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, Role, SubscriptionStatus, User, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { getEffectiveShopPermissions, resolvePermissions } from '../lib/permissions';
 import { LoginInput } from '../common/validation/schemas';
@@ -105,8 +106,12 @@ export class AuthService {
       access.permissionOverrides,
       access.isSuperAdmin,
     );
+    const sessionId = user.role === Role.ADMIN
+      ? (await this.prisma.adminSession.create({ data: { userId: user.id, expiresAt: this.adminSessionExpiry() }, select: { id: true } })).id
+      : undefined;
     const payload = {
       sub: user.id,
+      ...(sessionId ? { sid: sessionId, jti: randomUUID() } : {}),
       phone: user.phone,
       username: user.username ?? user.name,
       role: user.role,
@@ -127,6 +132,13 @@ export class AuthService {
         permissions,
       },
     };
+  }
+
+  private adminSessionExpiry() {
+    const configured = process.env.JWT_EXPIRES_IN ?? '15m';
+    const match = /^(\\d+)(s|m|h|d)$/.exec(configured);
+    const duration = match ? Number(match[1]) * ({ s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[match[2] as 's'|'m'|'h'|'d']) : 15 * 60_000;
+    return new Date(Date.now() + duration);
   }
 
   async getMe(requestUser: RequestUser) {

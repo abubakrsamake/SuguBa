@@ -381,12 +381,16 @@ export class ShopsService {
       });
 
       const requiredTypes = ['BUSINESS_REGISTRATION', 'OWNER_IDENTITY', 'PROOF_OF_ADDRESS'];
-      const approvedTypes = await tx.shopDocument.findMany({
-        where: { shopId, status: 'APPROVED', type: { in: requiredTypes as any } },
-        select: { type: true },
-        distinct: ['type'],
+      const latestDocuments = await tx.shopDocument.findMany({
+        where: { shopId, type: { in: requiredTypes as any } },
+        select: { type: true, status: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
       });
-      const allRequiredApproved = requiredTypes.every((type) => approvedTypes.some((item) => item.type === type));
+      const latestStatusByType = new Map<string, string>();
+      for (const item of latestDocuments) {
+        if (!latestStatusByType.has(item.type)) latestStatusByType.set(item.type, item.status);
+      }
+      const allRequiredApproved = requiredTypes.every((type) => latestStatusByType.get(type) === 'APPROVED');
       let accountActivated = false;
 
       if (allRequiredApproved) {

@@ -574,3 +574,17 @@ h1, h2, p {
 .merchant-registration-form .cta-row { flex-wrap: wrap; }
 .merchant-registration-form .cta-row button:first-child { background: #c2410c; color: white; }
 @media (max-width: 640px) { .registration-grid { grid-template-columns: 1fr; } }
+
+
+.merchant-portal { max-width: 980px; margin-left: auto; margin-right: auto; }
+.dossier-summary { display: grid; gap: 8px; padding: 18px; margin: 18px 0 28px; border: 1px solid #e2e8f0; border-radius: 16px; background: #fff; }
+.dossier-documents { display: grid; gap: 12px; margin: 16px 0 22px; }
+.dossier-document { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 16px; padding: 16px; border: 1px solid #e2e8f0; border-radius: 14px; background: #fff; }
+.document-upload { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.document-upload input { max-width: 250px; }
+.document-status { display: inline-block; margin-top: 8px; padding: 4px 9px; border-radius: 999px; font-size: .8rem; font-weight: 700; background: #f1f5f9; color: #334155; }
+.document-status.approved { background: #dcfce7; color: #166534; }
+.document-status.rejected { background: #fee2e2; color: #991b1b; }
+.document-status.pending { background: #fef3c7; color: #92400e; }
+.review-note { margin-top: 8px; color: #991b1b; font-size: .9rem; }
+.required-label { margin-left: 6px; color: #9a3412; font-size: .75rem; }

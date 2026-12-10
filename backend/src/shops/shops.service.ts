@@ -205,7 +205,9 @@ export class ShopsService {
           shopPhone: dto.shopPhone,
           whatsappPhone: dto.whatsappPhone ?? null,
           email: dto.email ?? null,
-          isPublished: dto.isPublished ?? false,
+          // A newly created shop is always private and unverified.
+          isPublished: false,
+          isVerified: false,
           openingHours: dto.openingHours ?? null,
           returnPolicy: dto.returnPolicy ?? null,
           payoutProvider: dto.payoutProvider ?? null,
@@ -228,8 +230,15 @@ export class ShopsService {
     const isAdmin = currentUser.role === Role.ADMIN;
     await assertShopPermission(this.prisma, currentUser, shopId, PERMISSIONS.shops.change_shop);
 
-    if (dto.isVerified !== undefined && (!isAdmin || !hasPermission(currentUser, PERMISSIONS.shops.verify_shop))) {
-      throw new ForbiddenException('Seul un administrateur peut valider une boutique.');
+    const canModerateShop = isAdmin && hasPermission(currentUser, PERMISSIONS.shops.verify_shop);
+    if ((dto.isVerified !== undefined || dto.isPublished !== undefined) && !canModerateShop) {
+      throw new ForbiddenException('Seul un administrateur autorisé peut vérifier ou publier une boutique.');
+    }
+
+    const nextVerified = dto.isVerified ?? shop.isVerified;
+    const nextPublished = dto.isPublished ?? shop.isPublished;
+    if (nextPublished && !nextVerified) {
+      throw new BadRequestException('Une boutique doit être vérifiée avant sa publication.');
     }
 
     if (dto.slug) {
@@ -256,7 +265,12 @@ export class ShopsService {
       whatsappPhone: dto.whatsappPhone,
       email: dto.email,
       isVerified: dto.isVerified,
-      isPublished: dto.isPublished,
+      verifiedAt: dto.isVerified === true ? (shop.verifiedAt ?? new Date()) : dto.isVerified === false ? null : undefined,
+      verifiedById: dto.isVerified === true ? currentUser.id : dto.isVerified === false ? null : undefined,
+      verificationReason: dto.isVerified === false ? 'Vérification retirée par un administrateur.' : undefined,
+      isPublished: dto.isVerified === false ? false : dto.isPublished,
+      publishedAt: dto.isPublished === true ? (shop.publishedAt ?? new Date()) : dto.isPublished === false || dto.isVerified === false ? null : undefined,
+      publishedById: dto.isPublished === true ? currentUser.id : dto.isPublished === false || dto.isVerified === false ? null : undefined,
       openingHours: dto.openingHours,
       returnPolicy: dto.returnPolicy,
       payoutProvider: dto.payoutProvider,
@@ -277,7 +291,15 @@ export class ShopsService {
 
     return this.prisma.shop.update({
       where: { id: shopId },
-      data: { isPublished: false, isVerified: false },
+      data: {
+        isPublished: false,
+        publishedAt: null,
+        publishedById: null,
+        isVerified: false,
+        verifiedAt: null,
+        verifiedById: null,
+        verificationReason: 'Boutique désactivée par un administrateur.',
+      },
       select: { id: true, isPublished: true, isVerified: true },
     });
   }

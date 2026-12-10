@@ -1,0 +1,1 @@
+export default function DeliveryAnalytics() { return <section className="panel content-panel"><h3>Livraisons</h3><p className="helper-text">Les événements détaillés de livraison et les délais ne sont pas exposés par l'API Analytics actuelle.</p></section>; }

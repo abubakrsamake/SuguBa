@@ -35,6 +35,16 @@ import { randomUUID } from 'crypto';
 import { mkdirSync, existsSync, createReadStream, readFileSync, unlinkSync } from 'fs';
 import { join } from 'path';
 
+// Minimal Multer upload shape used by this controller; avoids relying on
+// the optional Express.Multer namespace augmentation during CI compilation.
+interface UploadedShopDocumentFile {
+  path: string;
+  originalname: string;
+  filename: string;
+  mimetype: string;
+  size: number;
+}
+
 @Controller('shops')
 @UseGuards(JwtAuthGuard)
 export class ShopsController {
@@ -141,7 +151,7 @@ export class ShopsController {
   async uploadDocument(
     @CurrentUser() user: RequestUser,
     @Param('shopId', ParseUUIDPipe) shopId: string,
-    @UploadedFile() file: Express.Multer.File,
+    @UploadedFile() file: UploadedShopDocumentFile,
     @Body('type') type: string,
   ) {
     if (!file) throw new BadRequestException('Veuillez sélectionner un document.');

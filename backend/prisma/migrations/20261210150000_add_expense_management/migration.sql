@@ -32,6 +32,7 @@ CREATE TABLE "expense_attachments" (
   "id" TEXT NOT NULL,
   "expenseId" TEXT NOT NULL,
   "url" TEXT NOT NULL,
+  "storageKey" TEXT NOT NULL,
   "originalName" TEXT NOT NULL,
   "mimeType" TEXT NOT NULL,
   "size" INTEGER NOT NULL,
@@ -65,6 +66,7 @@ CREATE TABLE "expense_audits" (
 CREATE INDEX "expenses_status_expenseDate_idx" ON "expenses"("status", "expenseDate");
 CREATE INDEX "expenses_category_expenseDate_idx" ON "expenses"("category", "expenseDate");
 CREATE INDEX "expenses_createdById_createdAt_idx" ON "expenses"("createdById", "createdAt");
+CREATE UNIQUE INDEX "expense_attachments_storageKey_key" ON "expense_attachments"("storageKey");
 CREATE INDEX "expense_attachments_expenseId_createdAt_idx" ON "expense_attachments"("expenseId", "createdAt");
 CREATE INDEX "expense_approvals_expenseId_createdAt_idx" ON "expense_approvals"("expenseId", "createdAt");
 CREATE INDEX "expense_approvals_actorId_createdAt_idx" ON "expense_approvals"("actorId", "createdAt");

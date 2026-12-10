@@ -137,7 +137,7 @@ export class ClaimsService {
         data: {
           status,
           resolution: resolution?.trim() ?? (status === ClaimStatus.IN_PROGRESS ? null : undefined),
-          resolvedAt: [ClaimStatus.RESOLVED, ClaimStatus.REJECTED].includes(status) ? now : null,
+          resolvedAt: status === ClaimStatus.RESOLVED || status === ClaimStatus.REJECTED ? now : null,
           closedAt: status === ClaimStatus.CLOSED ? now : null,
         },
       }),

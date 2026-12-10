@@ -26,6 +26,7 @@ import { ClaimsModule } from './claims/claims.module';
 import { ExpensesModule } from './expenses/expenses.module';
 import { FinanceClosingModule } from './finance-closing/finance-closing.module';
 import { PaymentReconciliationModule } from './payment-reconciliation/payment-reconciliation.module';
+import { NotificationSettingsModule } from './notification-settings/notification-settings.module';
 
 @Module({
   imports: [
@@ -55,6 +56,7 @@ import { PaymentReconciliationModule } from './payment-reconciliation/payment-re
     ExpensesModule,
     FinanceClosingModule,
     PaymentReconciliationModule,
+    NotificationSettingsModule,
   ],
   controllers: [],
   providers: [RolesGuard],

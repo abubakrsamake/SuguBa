@@ -1,5 +1,16 @@
-import type { CustomerActivity } from '../../types/customers.types';
-
-export default function CustomerActivityTab({ activity }: { activity: CustomerActivity[] }) {
-  return <div className="empty-state customer-integration-notice"><h4>Activité du compte</h4><p>{activity.length ? 'Aucune activité exploitable à afficher.' : "L'historique d'activité n'est pas encore exposé par le backend."}</p></div>;
+import { useEffect, useState } from 'react';
+import { apiRequest } from '../../services/api';
+type ActivityEvent = { id: string; type: string; occurredAt: string; orderId?: string; actor?: { name: string; role: string }; metadata?: Record<string, unknown> };
+export default function CustomerActivityTab({ customerId }: { customerId: string }) {
+  const [items, setItems] = useState<ActivityEvent[]>([]); const [loading, setLoading] = useState(true); const [error, setError] = useState('');
+  useEffect(() => { let active = true; setLoading(true);
+    apiRequest<{ items: ActivityEvent[] }>(`/users/${encodeURIComponent(customerId)}/activity`).then((result) => { if (active) setItems(result.items); })
+      .catch((reason) => { if (active) { setItems([]); setError(reason instanceof Error ? reason.message : 'Chargement de l’activité impossible.'); } })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [customerId]);
+  if (loading) return <div className="empty-state">Chargement de l’activité…</div>;
+  if (error) return <div className="error-box">{error}</div>;
+  if (!items.length) return <div className="empty-state">Aucune activité enregistrée.</div>;
+  return <ol className="customer-activity-list">{items.map((item) => <li key={item.id}><div><strong>{item.type.replaceAll('_', ' ')}</strong>{item.actor && <span> · {item.actor.name}</span>}<small>{new Date(item.occurredAt).toLocaleString('fr-FR')}</small></div>{item.orderId && <small>Commande : {item.orderId}</small>}{item.metadata?.subject && <p>{String(item.metadata.subject)}</p>}{item.metadata?.note && <p>{String(item.metadata.note)}</p>}</li>)}</ol>;
 }

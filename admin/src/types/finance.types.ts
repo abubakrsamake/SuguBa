@@ -26,3 +26,13 @@ export type AdminPayout = {
   failureReason: string | null; createdAt: string; shop: { name: string };
   audits: Array<{ action: string; reason: string; createdAt: string; actor: { name: string } }>;
 };
+
+export type ExpenseCategory='OPERATIONS'|'TRANSPORT'|'EQUIPMENT'|'MARKETING'|'SALARIES'|'UTILITIES'|'RENT'|'MAINTENANCE'|'OTHER';
+export type ExpenseStatus='DRAFT'|'PENDING_APPROVAL'|'APPROVED'|'REJECTED'|'PAID'|'CANCELLED';
+export type ExpensePaymentMethod='CASH'|'BANK_TRANSFER'|'MOBILE_MONEY'|'CARD';
+export type ExpenseAction='SUBMIT'|'APPROVE'|'REJECT'|'PAY';
+export type ExpenseAttachment={id:string;url:string;originalName:string;mimeType:string;size:number;createdAt:string};
+export type Expense={id:string;title:string;description:string|null;category:ExpenseCategory;amount:number|string;currency:string;vendor:string|null;reference:string|null;expenseDate:string;status:ExpenseStatus;createdById:string;submittedAt:string|null;approvedById:string|null;approvedAt:string|null;rejectionReason:string|null;paidById:string|null;paidAt:string|null;paymentMethod:ExpensePaymentMethod|null;paymentReference:string|null;createdAt:string;updatedAt:string;createdBy:{id:string;name:string};approvedBy:{id:string;name:string}|null;paidBy:{id:string;name:string}|null;attachments:ExpenseAttachment[];approvals?:Array<{id:string;decision:string;comment:string|null;createdAt:string;actor:{id:string;name:string}}>;audits?:Array<{id:string;action:string;fromStatus:ExpenseStatus|null;toStatus:ExpenseStatus|null;note:string|null;createdAt:string;actor:{id:string;name:string}}>;};
+export type ExpensePage={items:Expense[];pagination:{page:number;limit:number;total:number;totalPages:number}};
+export type ExpenseDashboard={byStatus:Array<{status:ExpenseStatus;_count:{_all:number};_sum:{amount:number|string|null}}>;paidAmount:number|string;paidCount:number;pendingAmount:number|string;pendingCount:number};
+export type CreateExpenseInput={title:string;description?:string;category:ExpenseCategory;amount:number;vendor?:string;reference?:string;expenseDate:string};

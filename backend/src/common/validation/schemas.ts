@@ -33,6 +33,28 @@ export const clientRegistrationSchema = z.object({
   password: z.string().min(8).max(128),
 });
 
+
+export const merchantRegistrationSchema = z.object({
+  name: z.string().trim().min(2).max(100),
+  username: z.string().trim().min(3).max(50)
+    .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, 'Le nom d’utilisateur doit commencer par une lettre et ne contenir que des lettres, chiffres, points, tirets ou underscores.'),
+  phone: z.string().trim().min(6).max(20).regex(/^[0-9+()\\-\\s]+$/, 'Le téléphone est invalide.'),
+  password: z.string().min(8).max(128),
+  shopName: z.string().trim().min(2).max(100),
+  description: z.string().trim().max(500).optional().or(z.literal('')),
+  sellerType: sellerTypeSchema.optional().default(SellerType.RETAIL_SHOP),
+  region: z.string().trim().min(2).max(100),
+  commune: z.string().trim().max(100).optional().or(z.literal('')),
+  neighborhood: z.string().trim().min(2).max(100),
+  addressLandmark: z.string().trim().max(255).optional().or(z.literal('')),
+  shopPhone: z.string().trim().min(8).max(30).regex(/^[0-9+()\\-\\s]+$/),
+  whatsappPhone: z.string().trim().max(30).optional().or(z.literal('')),
+  email: z.string().trim().email().max(128).optional().or(z.literal('')),
+  merchantCode: z.string().trim().max(100).optional().or(z.literal('')),
+  merchantCodeProvider: z.string().trim().max(50).optional().or(z.literal('')),
+});
+export type MerchantRegistrationInput = z.infer<typeof merchantRegistrationSchema>;
+
 export const googleLoginSchema = z.object({
   idToken: z.string().min(1).max(8192),
 });

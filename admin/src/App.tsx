@@ -5,6 +5,8 @@ import DriversModule from './components/drivers/DriversModule';
 import OrdersModule from './components/orders/OrdersModule';
 import FinanceModule from './components/finance/FinanceModule';
 import UsersModule from './components/users/UsersModule';
+import UsersDetails from './components/users/UserDetails';
+import ModularUserForm from './components/users/UserForm';
 import {
   AuthProfileResponse,
   AuthUser,
@@ -350,7 +352,7 @@ function App() {
       kind: 'form',
       title: user ? 'Modifier l’utilisateur' : 'Ajouter un utilisateur',
       content: (
-        <UserForm
+        <ModularUserForm
           user={user}
           canManageRole={currentUser?.isSuperAdmin ?? false}
           canManageStatus={currentUser?.permissions.includes('users.manage_user_status') ?? false}
@@ -857,7 +859,7 @@ function App() {
             onStatusChange={(value) => { setUserStatusFilter(value); setUserPage(1); }}
             onView={(user) => {
               void apiRequest<User>(`/users/${user.id}`).then((detail) =>
-                setModal({ kind: 'detail', title: detail.name, content: <UserDetail user={detail} /> }),
+                setModal({ kind: 'detail', title: detail.name, content: <UsersDetails user={detail} /> }),
               ).catch(showError);
             }}
             onEdit={(user) => openUserForm(user)}

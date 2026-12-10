@@ -1136,8 +1136,9 @@ function ShopForm({ shop, merchants, onSubmit, onCancel }: {
       <label>Téléphone<input required value={form.shopPhone} onChange={(e) => update('shopPhone', e.target.value)} /></label>
       <label>Type<select value={form.sellerType} onChange={(e) => update('sellerType', e.target.value)}><option>RETAIL_SHOP</option><option>WHOLESALER</option><option>INDIVIDUAL</option><option>MANUFACTURER</option></select></label>
       <label className="form-wide">Description<textarea value={form.description} onChange={(e) => update('description', e.target.value)} /></label>
-      <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
-      <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => update('isVerified', e.target.checked)} /> Vérifiée</label>
+      <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => setForm((current) => ({ ...current, isVerified: e.target.checked, isPublished: e.target.checked ? current.isPublished : false }))} /> Vérifiée</label>
+      <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isVerified} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
+      {!form.isVerified && <p className="form-wide warning-box">La boutique doit être vérifiée avant de pouvoir être publiée.</p>}
       <FormActions onCancel={onCancel} />
     </form>
   );
@@ -1413,8 +1414,11 @@ function ShopDetail({ shop }: { shop: Shop }) {
         <dt>Localisation</dt><dd>{shop.region}, {shop.neighborhood}</dd>
         <dt>Téléphone</dt><dd>{shop.shopPhone}</dd>
         <dt>Type de vendeur</dt><dd>{shop.sellerType}</dd>
-        <dt>Vérification</dt><dd><Status active={shop.isVerified} label={shop.isVerified ? 'Vérifiée' : 'À vérifier'} /></dd>
-        <dt>Publication</dt><dd><Status active={shop.isPublished} label={shop.isPublished ? 'Publiée' : 'Non publiée'} /></dd>
+        <dt>Vérification</dt><dd><Status active={shop.isVerified} label={shop.isVerified ? 'Vérifiée' : 'À vérifier'} />{shop.verifiedAt ? <small> · {new Date(shop.verifiedAt).toLocaleString('fr-FR')}</small> : null}</dd>
+        <dt>Vérifiée par</dt><dd>{shop.verifiedById ?? '—'}</dd>
+        <dt>Motif de vérification</dt><dd>{shop.verificationReason ?? '—'}</dd>
+        <dt>Publication</dt><dd><Status active={shop.isPublished} label={shop.isPublished ? 'Publiée' : 'Non publiée'} />{shop.publishedAt ? <small> · {new Date(shop.publishedAt).toLocaleString('fr-FR')}</small> : null}</dd>
+        <dt>Publiée par</dt><dd>{shop.publishedById ?? '—'}</dd>
         <dt>Disponibilité</dt><dd>{isShopAvailable(shop) ? 'Visible dans le catalogue' : getShopUnavailableReason(shop)}</dd>
         <dt>Description</dt><dd>{shop.description ?? '—'}</dd>
       </div>

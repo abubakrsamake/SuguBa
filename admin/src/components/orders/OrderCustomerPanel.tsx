@@ -1,0 +1,1 @@
+export default function OrderCustomerPanel({name}:{name?:string}){return <div><dt>Client</dt><dd>{name??'—'}</dd></div>}

@@ -4,3 +4,4 @@ export type PaymentSettings={orangePhone:string;moovPhone:string;orangeHolderNam
 export type SettingsTab='general'|'admins'|'roles'|'payments'|'notifications'|'security'|'audit'|'integrations'|'system';
 
 export type RolePermissionSettings={code:string;permissions:string[]};
+export type AdminAuditEvent={id:string;source:string;action:string;occurredAt:string;actor:{id:string;name:string;role:string};reference:string;details:Record<string,unknown>|null};

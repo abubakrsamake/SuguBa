@@ -48,6 +48,54 @@ export class AuthService {
     return this.issueSession(user);
   }
 
+  async loginMerchantDossier(loginInput: LoginInput) {
+    const user = loginInput.identifier
+      ? await this.findByIdentifier(loginInput.identifier)
+      : await this.prisma.user.findFirst({
+          where: {
+            AND: [
+              ...(loginInput.id ? [{ id: loginInput.id }] : []),
+              ...(loginInput.username ? [{ username: loginInput.username }] : []),
+              ...(loginInput.phone ? [{ phone: loginInput.phone }] : []),
+              ...(loginInput.email ? [{ email: { equals: loginInput.email, mode: 'insensitive' as const } }] : []),
+            ],
+          },
+        });
+
+    if (!user || user.role !== Role.MERCHANT || !user.passwordHash ||
+        !(await bcrypt.compare(loginInput.password, user.passwordHash))) {
+      throw new UnauthorizedException('Identifiants marchand invalides.');
+    }
+
+    const shop = await this.prisma.shop.findFirst({
+      where: { userId: user.id },
+      select: { id: true, name: true, isVerified: true, isPublished: true },
+    });
+    if (!shop) throw new UnauthorizedException('Aucun dossier marchand associé à ce compte.');
+
+    const access_token = user.status === UserStatus.PENDING
+      ? this.jwtService.sign(
+          { sub: user.id, onboarding: true, shopId: shop.id },
+          { expiresIn: '7d' },
+        )
+      : user.status === UserStatus.ACTIVE
+        ? (await this.issueSession(user)).access_token
+        : null;
+
+    if (!access_token) {
+      throw new UnauthorizedException('Ce compte marchand ne peut pas accéder au dossier. Contactez le support SuguBa.');
+    }
+
+    return {
+      access_token,
+      shopId: shop.id,
+      shopName: shop.name,
+      accountStatus: user.status,
+      isVerified: shop.isVerified,
+      isPublished: shop.isPublished,
+    };
+  }
+
   private async findByIdentifier(identifier: string) {
     const users = await this.prisma.user.findMany({
       where: {

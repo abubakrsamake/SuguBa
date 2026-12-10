@@ -7,7 +7,7 @@ function query(params: Record<string, string | number | undefined>) {
   return search.toString();
 }
 export const financeApi = {
-  summary: () => apiRequest<FinanceSummary>('/admin/finance/summary'),
+  summary: (days: number) => apiRequest<FinanceSummary>(`/admin/finance/summary?days=${days}`),
   commissions: (page: number, limit: number, status = '') =>
     apiRequest<FinancePage<CommissionRecord>>(`/admin/finance/commissions?${query({ page, limit, status })}`),
   balances: (page: number, limit: number, search = '') =>

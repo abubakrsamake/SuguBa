@@ -17,5 +17,11 @@ export const financeApi={
  approveExpense:(id:string,comment?:string)=>apiRequest<Expense>(`/admin/expenses/${id}/approve`,{method:'POST',body:JSON.stringify({comment})}),
  rejectExpense:(id:string,reason:string)=>apiRequest<Expense>(`/admin/expenses/${id}/reject`,{method:'POST',body:JSON.stringify({reason})}),
  payExpense:(id:string,method:ExpensePaymentMethod,paymentReference:string)=>apiRequest<Expense>(`/admin/expenses/${id}/pay`,{method:'POST',body:JSON.stringify({method,paymentReference})}),
- financePeriods:()=>apiRequest<FinancePeriod[]>('/admin/finance/periods'),\n createFinancePeriod:(month:string)=>apiRequest<FinancePeriod>('/admin/finance/periods',{method:'POST',body:JSON.stringify({month})}),\n financePeriodChecklist:(id:string)=>apiRequest<FinancePeriodChecklist>(`/admin/finance/periods/${id}/checklist`),\n prepareFinancePeriod:(id:string)=>apiRequest<FinancePeriod>(`/admin/finance/periods/${id}/prepare`,{method:'POST'}),\n approveFinancePeriod:(id:string)=>apiRequest<FinancePeriod>(`/admin/finance/periods/${id}/approve`,{method:'POST'}),\n lockFinancePeriod:(id:string)=>apiRequest<FinancePeriod>(`/admin/finance/periods/${id}/lock`,{method:'POST'}),\n uploadExpenseAttachments,downloadExpenseAttachment,
+ financePeriods:()=>apiRequest<FinancePeriod[]>('/admin/finance/periods'),
+ createFinancePeriod:(month:string)=>apiRequest<FinancePeriod>('/admin/finance/periods',{method:'POST',body:JSON.stringify({month})}),
+ financePeriodChecklist:(id:string)=>apiRequest<FinancePeriodChecklist>(`/admin/finance/periods/${id}/checklist`),
+ prepareFinancePeriod:(id:string)=>apiRequest<FinancePeriod>(`/admin/finance/periods/${id}/prepare`,{method:'POST'}),
+ approveFinancePeriod:(id:string)=>apiRequest<FinancePeriod>(`/admin/finance/periods/${id}/approve`,{method:'POST'}),
+ lockFinancePeriod:(id:string)=>apiRequest<FinancePeriod>(`/admin/finance/periods/${id}/lock`,{method:'POST'}),
+ uploadExpenseAttachments,downloadExpenseAttachment,
 };

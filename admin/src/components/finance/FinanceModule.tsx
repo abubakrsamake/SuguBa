@@ -38,6 +38,6 @@ export default function FinanceModule(){
   {tab==='reports'&&<FinancialReports/>}
   {tab==='closing'&&<><PeriodClosing/><ClosingChecklist/><ClosingApproval/></>}
   {tab==='audit'&&<FinanceAuditHistory payouts={payouts}/>}
-  <p className="finance-note">Consultation uniquement. Les remboursements sont gérés dans Transactions ; aucun ajustement de journal, paiement ou reversement n’est déclenché ici. Les modules Dépenses et Clôture restent désactivés tant que leurs modèles et contrôles backend ne sont pas définis.</p>
+  <p className="finance-note">Consultation uniquement. Les remboursements sont gérés dans Transactions ; aucun ajustement de journal, paiement ou reversement n’est déclenché ici. Les dépenses disposent désormais d’un registre et d’un circuit d’approbation. La clôture comptable reste désactivée jusqu’à la mise en place de son workflow.</p>
  </section>;
 }

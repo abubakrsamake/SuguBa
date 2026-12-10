@@ -27,9 +27,19 @@ export default function MerchantDocumentsPanel({ shopId, canReview }: { shopId: 
     finally { setBusy(false); }
   };
   const review = async (documentId: string, status: 'APPROVED' | 'REJECTED') => {
-    setBusy(true);
-    try { await apiRequest('/shops/' + shopId + '/documents/' + documentId + '/review', jsonOptions('PATCH', { status })); await load(); }
-    catch (error) { setMessage(error instanceof Error ? error.message : 'Action impossible.'); }
+    const note = status === 'REJECTED' ? window.prompt('Indiquez le motif du refus :')?.trim() : undefined;
+    if (status === 'REJECTED' && !note) { setMessage('Le motif est obligatoire pour refuser un document.'); return; }
+    setBusy(true); setMessage('');
+    try {
+      const result = await apiRequest<{ accountActivated?: boolean; allRequiredApproved?: boolean }>(
+        '/shops/' + shopId + '/documents/' + documentId + '/review',
+        jsonOptions('PATCH', { status, note }),
+      );
+      await load();
+      setMessage(result.accountActivated
+        ? 'Document accepté. Tous les justificatifs requis sont validés : le compte marchand est maintenant activé. La boutique reste non publiée.'
+        : status === 'REJECTED' ? 'Document refusé. Le motif a été enregistré.' : 'Document accepté.');
+    } catch (error) { setMessage(error instanceof Error ? error.message : 'Action impossible.'); }
     finally { setBusy(false); }
   };
   return <section className="form-wide merchant-documents">

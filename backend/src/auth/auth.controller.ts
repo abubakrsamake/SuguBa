@@ -27,6 +27,14 @@ export class AuthController {
     return this.authService.registerClient(body);
   }
 
+  @Post('merchant/dossier-login')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  loginMerchantDossier(@Body(new ZodValidationPipe(loginSchema)) body: LoginInput) {
+    return this.authService.loginMerchantDossier(body);
+  }
+
   @Post('register/merchant')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60_000, limit: 3 } })

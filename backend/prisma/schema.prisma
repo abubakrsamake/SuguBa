@@ -56,6 +56,7 @@ model User {
   approvedFinanceClosings FinancePeriod[] @relation("FinancePeriodApprover")
   lockedFinanceClosings FinancePeriod[] @relation("FinancePeriodLocker")
   financePeriodAudits FinancePeriodAudit[]
+  createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])

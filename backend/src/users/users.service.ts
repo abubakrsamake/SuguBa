@@ -225,6 +225,40 @@ export class UsersService {
     });
   }
 
+  async listRolePermissions(actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    const roles = await this.prisma.accessRole.findMany({
+      select: { code: true, permissions: { select: { permissionCode: true } } },
+      orderBy: { code: 'asc' },
+    });
+    return roles.map((role) => ({
+      code: role.code,
+      permissions: role.permissions.map((item) => item.permissionCode).sort(),
+    }));
+  }
+
+  async setRolePermissions(role: Role, permissions: string[], actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    if (role === Role.ADMIN) throw new ForbiddenException('Les permissions du rôle ADMIN sont protégées.');
+    if (new Set(permissions).size !== permissions.length) throw new BadRequestException('Permissions en double.');
+    return this.prisma.$transaction(async (tx) => {
+      const catalog = await tx.accessPermission.findMany({ select: { code: true } });
+      if (permissions.some((code) => !catalog.some((entry) => entry.code === code))) {
+        throw new BadRequestException('Permission inconnue.');
+      }
+      if ([...unavailablePermissions].some((code) => permissions.includes(code))) {
+        throw new BadRequestException('La gestion des permissions d’abonnement n’est pas encore disponible.');
+      }
+      await tx.rolePermission.deleteMany({ where: { roleCode: role } });
+      if (permissions.length) {
+        await tx.rolePermission.createMany({
+          data: permissions.map((permissionCode) => ({ roleCode: role, permissionCode })),
+        });
+      }
+      return { code: role, permissions: [...permissions].sort() };
+    });
+  }
+
   async permissionCatalog(actor: RequestUser) {
     if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
     const permissions = await this.prisma.accessPermission.findMany({ select: { code: true }, orderBy: { code: 'asc' } });

@@ -1,0 +1,1 @@
+export default function CustomersAnalytics({ users }: { users:number|null }) { return <section className="panel content-panel"><h3>Clients & utilisateurs</h3><p>{users === null ? 'Indicateur non disponible pour cette boutique.' : `${users} comptes utilisateurs`}</p></section>; }

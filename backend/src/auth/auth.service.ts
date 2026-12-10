@@ -6,7 +6,7 @@ import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { getEffectiveShopPermissions, resolvePermissions } from '../lib/permissions';
 import { LoginInput } from '../common/validation/schemas';
-import { ClientRegistrationInput } from '../common/validation/schemas';
+import { ClientRegistrationInput, MerchantRegistrationInput } from '../common/validation/schemas';
 import { GoogleIdentityService } from './google-identity.service';
 import { RequestUser } from '../common/types/request-user.type';
 
@@ -74,6 +74,65 @@ export class AuthService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('Ce nom d’utilisateur est déjà utilisé.');
+      }
+      throw error;
+    }
+  }
+
+
+  async registerMerchant(input: MerchantRegistrationInput) {
+    const passwordHash = await bcrypt.hash(input.password, 12);
+    const slugBase = input.shopName.toLowerCase().trim()
+      .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 65) || 'boutique';
+    const slug = `${slugBase}-${randomUUID().slice(0, 8)}`;
+
+    try {
+      const application = await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            name: input.name,
+            username: input.username,
+            phone: input.phone,
+            passwordHash,
+            role: Role.MERCHANT,
+            status: UserStatus.PENDING,
+          },
+          select: { id: true, name: true, username: true, phone: true, role: true, status: true },
+        });
+        const shop = await tx.shop.create({
+          data: {
+            userId: user.id,
+            name: input.shopName,
+            slug,
+            description: input.description || null,
+            sellerType: input.sellerType,
+            region: input.region,
+            commune: input.commune || null,
+            neighborhood: input.neighborhood,
+            addressLandmark: input.addressLandmark || null,
+            shopPhone: input.shopPhone,
+            whatsappPhone: input.whatsappPhone || null,
+            email: input.email || null,
+            merchantCode: input.merchantCode || null,
+            merchantCodeProvider: input.merchantCodeProvider || null,
+            isVerified: false,
+            isPublished: false,
+          },
+          select: { id: true, name: true, slug: true, region: true, neighborhood: true, isVerified: true, isPublished: true },
+        });
+        return { user, shop };
+      });
+      return {
+        ...application,
+        message: 'Votre demande d’inscription marchand a été reçue. Votre compte sera activé après vérification administrative.',
+      };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const target = Array.isArray(error.meta?.target) ? error.meta.target.join(',') : String(error.meta?.target ?? '');
+        if (target.includes('phone')) throw new ConflictException('Ce numéro de téléphone est déjà utilisé.');
+        if (target.includes('username')) throw new ConflictException('Ce nom d’utilisateur est déjà utilisé.');
+        throw new ConflictException('Certaines informations sont déjà utilisées.');
       }
       throw error;
     }

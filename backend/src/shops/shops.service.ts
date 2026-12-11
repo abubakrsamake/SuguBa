@@ -170,6 +170,27 @@ export class ShopsService {
     });
   }
 
+  async sendTestEmail(shopId: string): Promise<{ email: string; accepted: boolean; providerMessageId?: string }> {
+    const shop = await this.prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { name: true, email: true, externalNotificationsConsent: true },
+    });
+    if (!shop) throw new NotFoundException('Boutique introuvable.');
+    if (!shop.email) throw new BadRequestException('Aucune adresse e-mail n’est renseignée pour cette boutique.');
+    if (!shop.externalNotificationsConsent) {
+      throw new ForbiddenException('Le marchand n’a pas donné son consentement aux notifications externes.');
+    }
+    const settings = await this.prisma.platformNotificationSettings.findUnique({
+      where: { id: 'default' },
+      select: { emailEnabled: true },
+    });
+    if (!settings?.emailEnabled) {
+      throw new BadRequestException('Les notifications e-mail sont désactivées dans les paramètres de la plateforme.');
+    }
+    const result = await this.notificationDelivery.sendTestEmail(shop.email, shop.name);
+    return { email: shop.email, accepted: result.accepted, providerMessageId: result.id };
+  }
+
   async create(userId: string, dto: CreateShopDto) {
     const owner = await this.prisma.user.findUnique({
       where: { id: userId },

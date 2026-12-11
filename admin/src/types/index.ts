@@ -53,6 +53,7 @@ export type Shop = {
   region: string;
   neighborhood: string;
   shopPhone: string;
+  email?: string | null;
   merchantCode?: string | null;
   merchantCodeProvider?: string | null;
   documents?: ShopDocument[];

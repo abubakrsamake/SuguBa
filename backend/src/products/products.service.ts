@@ -375,6 +375,7 @@ export class ProductsService {
       },
     });
     if (dto.stockQty !== undefined && dto.stockQty !== variant.stockQty) {
+      const threshold = product.shop.lowStockThreshold ?? 5;
       if (variant.stockQty > 0 && updatedVariant.stockQty === 0) {
         await notifyShopMembers(this.prisma, product.shopId, PERMISSIONS.products.change_product, {
           type: 'PRODUCT_OUT_OF_STOCK',
@@ -387,6 +388,13 @@ export class ProductsService {
           type: 'PRODUCT_BACK_IN_STOCK',
           title: 'Stock réapprovisionné',
           message: `La variante du produit « ${product.name} » est de nouveau disponible.`,
+          link: '/products',
+        });
+      } else if (variant.stockQty > threshold && updatedVariant.stockQty > 0 && updatedVariant.stockQty <= threshold) {
+        await notifyShopMembers(this.prisma, product.shopId, PERMISSIONS.products.change_product, {
+          type: 'PRODUCT_LOW_STOCK',
+          title: 'Stock faible',
+          message: `Le stock de la variante du produit « ${product.name} » a atteint le seuil d’alerte (${threshold}).`,
           link: '/products',
         });
       }

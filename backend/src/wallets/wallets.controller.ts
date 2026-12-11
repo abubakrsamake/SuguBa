@@ -1,5 +1,5 @@
 import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
+import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, IsIn, IsDateString, Min, MinLength } from 'class-validator';
 import { MerchantPayoutMode, PaymentProvider, Role } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -18,6 +18,14 @@ class CreatePayoutDto {
 
 class ReviewPayoutDto {
   @IsString() @MinLength(5) reason!: string;
+}
+
+class ReconcilePayoutDto {
+  @IsString() @MinLength(3) providerReference!: string;
+  @IsInt() @Min(0) reportedAmount!: number;
+  @IsIn(['CONFIRMED_PAID', 'PENDING', 'NOT_FOUND']) providerStatus!: 'CONFIRMED_PAID' | 'PENDING' | 'NOT_FOUND';
+  @IsDateString() statementDate!: string;
+  @IsOptional() @IsString() @MinLength(5) notes?: string;
 }
 
 class ResolvePayoutDto {
@@ -101,6 +109,7 @@ export class WalletsController {
             actorId: true,
             action: true,
             reason: true,
+            details: true,
             createdAt: true,
             actor: { select: { name: true } },
           },
@@ -114,6 +123,18 @@ export class WalletsController {
     const summary = Object.fromEntries(allowedStatuses.map((key) => [key, { count: 0, amount: 0 }]));
     for (const row of grouped) summary[row.status] = { count: typeof row._count === 'object' ? (row._count._all ?? 0) : 0, amount: Number(row._sum?.amount ?? 0) };
     return { items, pagination: { page: currentPage, limit: pageSize, total, totalPages: Math.ceil(total / pageSize) }, summary: { ...summary, walletPending: Number(walletTotals._sum.pendingBalance ?? 0), walletAvailable: Number(walletTotals._sum.availableBalance ?? 0) } };
+  }
+
+  @Post('admin/payouts/:payoutId/reconcile')
+  async reconcilePayout(
+    @CurrentUser() user: RequestUser,
+    @Param('payoutId') payoutId: string,
+    @Body() dto: ReconcilePayoutDto,
+  ) {
+    if (!user.isSuperAdmin && !hasPermission(user, PERMISSIONS.wallets.manage_payout)) {
+      throw new ForbiddenException('Permission wallets.manage_payout requise.');
+    }
+    return this.wallets.recordPayoutReconciliation(payoutId, dto, user.id);
   }
 
   @Post('admin/payouts/:payoutId/review')

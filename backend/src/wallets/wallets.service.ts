@@ -1,6 +1,6 @@
-import { ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, ServiceUnavailableException } from '@nestjs/common';
 import { LedgerAccount, LedgerDirection, LedgerEntryType, MerchantPayoutMode, MerchantPayoutStatus, PaymentProvider, Prisma } from '@prisma/client';
-import { randomUUID } from 'crypto';
+import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { PAYMENT_ADAPTERS, PaymentProviderAdapter } from '../payments/payment-provider.port';
 

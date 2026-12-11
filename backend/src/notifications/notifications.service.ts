@@ -62,7 +62,11 @@ export async function notifyShopMembers(prisma: PrismaService, shopId: string, r
   } });
   if (!shop) return;
   const recipients = new Set<string>();
-  if (shop.user.role === 'MERCHANT' && shop.user.status === 'ACTIVE') recipients.add(shop.userId);
-  for (const member of shop.members) if (getEffectiveShopPermissions(member.role, member.customPermissions).includes(requiredPermission)) recipients.add(member.userId);
+  if (shop.user?.role === 'MERCHANT' && shop.user.status === 'ACTIVE') recipients.add(shop.userId);
+  for (const member of shop.members ?? []) {
+    if (getEffectiveShopPermissions(member.role, member.customPermissions).includes(requiredPermission)) {
+      recipients.add(member.userId);
+    }
+  }
   if (recipients.size) await prisma.notification.createMany({ data: [...recipients].map((userId) => ({ userId, ...notification })) });
 }

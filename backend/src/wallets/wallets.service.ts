@@ -112,6 +112,49 @@ export class WalletsService {
     return payout;
   }
 
+  /** Records operator-statement evidence without changing the payout's financial status. */
+  async recordPayoutReconciliation(payoutId: string, input: {
+    providerReference: string; reportedAmount: number;
+    providerStatus: 'CONFIRMED_PAID' | 'PENDING' | 'NOT_FOUND';
+    statementDate: string; notes?: string;
+  }, actorId: string) {
+    if (!Number.isSafeInteger(input.reportedAmount) || input.reportedAmount < 0) {
+      throw new ConflictException('Le montant relevé doit être un entier FCFA positif ou nul.');
+    }
+    const reference = input.providerReference.trim();
+    if (!reference) throw new ConflictException('La référence opérateur est obligatoire.');
+    const statementDate = new Date(input.statementDate);
+    if (Number.isNaN(statementDate.getTime())) throw new ConflictException('Date du relevé invalide.');
+    return this.prisma.$transaction(async (tx) => {
+      const payout = await tx.merchantPayout.findUnique({ where: { id: payoutId } });
+      if (!payout) throw new NotFoundException('Reversement introuvable.');
+      const amountMatches = Number(payout.amount.toFixed(0)) === input.reportedAmount;
+      const referenceMatches = !payout.providerReference || payout.providerReference === reference;
+      const reconciliationStatus = input.providerStatus === 'CONFIRMED_PAID' && amountMatches && referenceMatches
+        ? 'MATCHED'
+        : input.providerStatus === 'PENDING' ? 'PENDING'
+        : 'MISMATCH';
+      const reason = (input.notes?.trim() || 'Rapprochement manuel à partir du relevé opérateur.').slice(0, 1000);
+      const audit = await tx.merchantPayoutAudit.create({
+        data: {
+          payoutId, actorId, action: 'PAYOUT_RECONCILIATION_RECORDED', reason,
+          details: {
+            reconciliationStatus,
+            provider: payout.provider,
+            providerReference: reference,
+            expectedProviderReference: payout.providerReference,
+            expectedAmount: Number(payout.amount.toFixed(0)),
+            reportedAmount: input.reportedAmount,
+            providerStatus: input.providerStatus,
+            statementDate: statementDate.toISOString(),
+            recordedAt: new Date().toISOString(),
+          },
+        },
+      });
+      return { audit, reconciliationStatus, payoutStatusUnchanged: payout.status };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   /** First administrator records an independent review; no money/status changes occur here. */
   async reviewManualPayout(payoutId: string, reason: string, actorId: string) {
     const normalizedReason = reason.trim();

@@ -71,7 +71,7 @@ export class WalletsController {
     const currentPage = Math.max(1, Number.isInteger(Number(page)) ? Number(page) : 1);
     const pageSize = Math.min(100, Math.max(1, Number.isInteger(Number(limit)) ? Number(limit) : 50));
     const where = status ? { status: status as any } : {};
-    const [items, total, grouped] = await this.prisma.$transaction([
+    const [items, total, grouped, walletTotals] = await this.prisma.$transaction([
       this.prisma.merchantPayout.findMany({
       where,
       orderBy: { createdAt: 'desc' },
@@ -109,10 +109,11 @@ export class WalletsController {
       }),
       this.prisma.merchantPayout.count({ where }),
       this.prisma.merchantPayout.groupBy({ by: ['status'], _sum: { amount: true }, _count: { _all: true } }),
+      this.prisma.merchantWallet.aggregate({ _sum: { pendingBalance: true, availableBalance: true } }),
     ]);
     const summary = Object.fromEntries(allowedStatuses.map((key) => [key, { count: 0, amount: 0 }]));
     for (const row of grouped) summary[row.status] = { count: row._count._all, amount: Number(row._sum.amount ?? 0) };
-    return { items, pagination: { page: currentPage, limit: pageSize, total, totalPages: Math.ceil(total / pageSize) }, summary };
+    return { items, pagination: { page: currentPage, limit: pageSize, total, totalPages: Math.ceil(total / pageSize) }, summary: { ...summary, walletPending: Number(walletTotals._sum.pendingBalance ?? 0), walletAvailable: Number(walletTotals._sum.availableBalance ?? 0) } };
   }
 
   @Post('admin/payouts/:payoutId/review')

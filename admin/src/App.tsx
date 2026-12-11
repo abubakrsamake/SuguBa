@@ -1148,7 +1148,11 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
       onSubmit(creationPayload);
       return;
     }
-    onSubmit(payload);
+    // Le propriétaire n'est sélectionnable qu'à la création.
+    // Ne pas envoyer ownerId lors d'une simple modification de la boutique.
+    const updatePayload: Partial<typeof payload> = { ...payload };
+    delete updatePayload.ownerId;
+    onSubmit(updatePayload);
   };
   return (
     <form className="crud-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>

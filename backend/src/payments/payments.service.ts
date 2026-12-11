@@ -8,6 +8,8 @@ import {
 } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { notifyShopMembers } from '../notifications/notifications.service';
+import { PERMISSIONS } from '../lib/permissions';
 import { calculateCommission } from '../commissions/commission-calculator.service';
 import { PAYMENT_ADAPTERS, PaymentProviderAdapter } from './payment-provider.port';
 
@@ -106,7 +108,7 @@ export class PaymentsService {
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const settlement = await this.prisma.$transaction(async (tx) => {
       const payment = await tx.paymentTransaction.findUnique({
         where: { id: event.transactionId },
         include: { order: true },
@@ -214,6 +216,12 @@ export class PaymentsService {
       });
       return { accepted: true, paid: true, commission: calc };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (settlement.paid) {
+      const paymentRecord = await this.prisma.paymentTransaction.findUnique({ where: { id: event.transactionId }, select: { orderId: true } });
+      const paidOrder = paymentRecord ? await this.prisma.order.findUnique({ where: { id: paymentRecord.orderId }, select: { id: true, shopId: true } }) : null;
+      if (paidOrder) await notifyShopMembers(this.prisma, paidOrder.shopId, PERMISSIONS.orders.view_order, { type: 'PAYMENT_CONFIRMED', title: 'Paiement confirmé', message: `Le paiement de la commande ${paidOrder.id.slice(0, 8)} a été confirmé.`, link: '/orders' });
+    }
+    return settlement;
   }
 
   async listAdminTransactions(input: {

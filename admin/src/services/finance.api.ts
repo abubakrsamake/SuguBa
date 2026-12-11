@@ -11,6 +11,7 @@ export const financeApi={
  balances:(page:number,limit:number,search='')=>apiRequest<FinancePage<MerchantBalance>>(`/admin/finance/balances?${query({page,limit,search})}`),
  ledger:(page:number,limit:number,account='')=>apiRequest<FinancePage<FinanceLedgerEntry>>(`/admin/finance/ledger?${query({page,limit,account})}`),
  payouts:(page=1,limit=50,status='')=>apiRequest<AdminPayoutPage>(`/admin/payouts?${query({page,limit,status})}`),
+ reconcilePayout:(id:string,input:{providerReference:string;reportedAmount:number;providerStatus:'CONFIRMED_PAID'|'PENDING'|'NOT_FOUND';statementDate:string;notes?:string})=>apiRequest<{reconciliationStatus:string;payoutStatusUnchanged:string}>(`/admin/payouts/${id}/reconcile`,{method:'POST',body:JSON.stringify(input)}),
  expenses:(params:{page:number;limit:number;status?:string;category?:string;q?:string})=>apiRequest<ExpensePage>(`/admin/expenses?${query(params)}`),
  expenseDashboard:()=>apiRequest<ExpenseDashboard>('/admin/expenses/dashboard'),
  expense:(id:string)=>apiRequest<Expense>(`/admin/expenses/${id}`),

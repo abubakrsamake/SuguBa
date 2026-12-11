@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { financeApi } from '../../services/finance.api';
-import type { AdminPayout, AdminPayoutPage } from '../../types/finance.types';
+import type { AdminPayout, AdminPayoutPage, PayoutReconciliationBatch, PayoutReconciliationDetail } from '../../types/finance.types';
 
 const money=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'XOF',maximumFractionDigits:0});
 const labels:Record<string,string>={REQUESTED:'En attente de traitement',PROCESSING:'En cours',SUCCEEDED:'Payé',FAILED:'Échoué',CANCELLED:'Annulé'};
@@ -19,6 +19,20 @@ function PayoutReconciliation({payout,onSaved}:{payout:AdminPayout;onSaved:()=>v
  </form>}</div>;
 }
 
+function PayoutStatementImports(){
+ const [provider,setProvider]=useState<'ORANGE_MONEY'|'WAVE'|'MOOV_MONEY'>('ORANGE_MONEY');
+ const [file,setFile]=useState<File|null>(null),[batches,setBatches]=useState<PayoutReconciliationBatch[]>([]),[detail,setDetail]=useState<PayoutReconciliationDetail|null>(null),[loading,setLoading]=useState(false),[error,setError]=useState(''),[message,setMessage]=useState('');
+ const load=async()=>{try{setBatches(await financeApi.payoutReconciliationBatches());}catch(e){setError(e instanceof Error?e.message:'Historique indisponible.');}};
+ useEffect(()=>{void load();},[]);
+ const upload=async(e:React.FormEvent)=>{e.preventDefault();if(!file)return;setLoading(true);setError('');setMessage('');try{const batch=await financeApi.importPayoutReconciliation(provider,file);setMessage('Import terminé : '+batch.matchedRows+'/'+batch.totalRows+' ligne(s) rapprochée(s).');setFile(null);await load();setDetail(await financeApi.payoutReconciliationBatch(batch.id));}catch(e){setError(e instanceof Error?e.message:'Import impossible.');}finally{setLoading(false);}};
+ const statusLabel:Record<string,string>={MATCHED:'Rapproché',AMOUNT_MISMATCH:'Écart de montant',MISSING_INTERNAL:'Reversement SuguBa introuvable',DUPLICATE:'Doublon',NOT_SETTLED:'Non confirmé payé'};
+ return <section className="finance-section payout-statement-import"><div className="panel-heading"><div><h3>Importer un relevé opérateur</h3><p className="muted">Rapprochement des sorties Mobile Money par référence unique. CSV uniquement, 5 Mo maximum.</p></div></div>
+ <form className="finance-inline-form" onSubmit={upload}><label>Opérateur<select value={provider} onChange={e=>setProvider(e.target.value as typeof provider)}><option value="ORANGE_MONEY">Orange Money</option><option value="WAVE">Wave</option><option value="MOOV_MONEY">Moov Money</option></select></label><label>Relevé CSV<input type="file" accept=".csv,text/csv" onChange={e=>setFile(e.target.files?.[0]??null)} required /></label><button className="primary-btn" disabled={!file||loading}>{loading?'Import en cours…':'Importer et rapprocher'}</button></form>
+ {message&&<p role="status">{message}</p>}{error&&<p className="error-box" role="alert">{error}</p>}<h4>Historique des imports</h4>
+ {!batches.length?<p className="muted">Aucun relevé importé.</p>:<div className="table-wrap"><table className="data-table"><thead><tr><th>Opérateur</th><th>Fichier</th><th>Période</th><th>Lignes</th><th>Rapprochées</th><th>À examiner</th><th>Importé le</th><th>Détail</th></tr></thead><tbody>{batches.map(b=><tr key={b.id}><td>{b.provider}</td><td>{b.fileName}</td><td>{new Date(b.periodStart).toLocaleDateString('fr-FR')} – {new Date(b.periodEnd).toLocaleDateString('fr-FR')}</td><td>{b.totalRows}</td><td>{b.matchedRows}</td><td>{b.exceptionRows}</td><td>{new Date(b.createdAt).toLocaleString('fr-FR')}</td><td><button className="secondary-btn" type="button" onClick={async()=>{try{setDetail(await financeApi.payoutReconciliationBatch(b.id));setError('');}catch(e){setError(e instanceof Error?e.message:'Détail indisponible.');}}}>Voir</button></td></tr>)}</tbody></table></div>}
+ {detail&&<div className="payout-reconciliation-detail"><div className="panel-heading"><h4>Détail : {detail.fileName}</h4><button className="secondary-btn" type="button" onClick={()=>setDetail(null)}>Fermer</button></div><div className="table-wrap"><table className="data-table"><thead><tr><th>Ligne</th><th>Référence opérateur</th><th>Date</th><th>Montant relevé</th><th>Montant SuguBa</th><th>Boutique</th><th>Statut relevé</th><th>Résultat</th></tr></thead><tbody>{detail.lines.map(line=><tr key={line.id}><td>{line.rowNumber}</td><td>{line.providerReference??'—'}</td><td>{new Date(line.transactionDate).toLocaleString('fr-FR')}</td><td>{money.format(Number(line.amount))}</td><td>{line.merchantPayout?money.format(Number(line.merchantPayout.amount)):'—'}</td><td>{line.merchantPayout?.shop.name??'—'}</td><td>{line.providerStatus}</td><td>{statusLabel[line.status]??line.status}{line.difference!==null&&<small className="error-text">Écart : {money.format(Number(line.difference))}</small>}</td></tr>)}</tbody></table></div></div>}
+ </section>;
+}
 export default function PayoutsManagement(){
  const [data,setData]=useState<AdminPayoutPage|null>(null),[status,setStatus]=useState(''),[page,setPage]=useState(1),[loading,setLoading]=useState(false),[error,setError]=useState('');
  const load=async()=>{setLoading(true);setError('');try{setData(await financeApi.payouts(page,50,status));}catch(e){setError(e instanceof Error?e.message:'Chargement des reversements impossible.');}finally{setLoading(false);}};

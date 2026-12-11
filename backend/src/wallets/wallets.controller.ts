@@ -96,8 +96,9 @@ export class WalletsController {
         wallet: { select: { currency: true } },
         audits: {
           orderBy: { createdAt: 'desc' },
-          take: 10,
           select: {
+            id: true,
+            actorId: true,
             action: true,
             reason: true,
             createdAt: true,

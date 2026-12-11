@@ -1,7 +1,7 @@
 ﻿import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { notifyAdmins } from '../notifications/notifications.service';
+import { notifyAdmins, notifyShopMembers } from '../notifications/notifications.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { RequestUser } from '../common/types/request-user.type';
 import { PERMISSIONS, assertShopPermission, canTransitionOrderStatus, hasPermission } from '../lib/permissions';
@@ -285,6 +285,7 @@ export class OrdersService {
       message: `Une nouvelle commande vient d’être créée (${createdOrder.id.slice(0, 8)}).`,
       link: '/orders',
     });
+    await notifyShopMembers(this.prisma, dto.shopId, PERMISSIONS.orders.view_order, { type: 'NEW_ORDER', title: 'Nouvelle commande', message: `Une nouvelle commande vient d’être reçue (${createdOrder.id.slice(0, 8)}).`, link: '/orders' });
     return createdOrder;
   }
 
@@ -468,7 +469,7 @@ export class OrdersService {
       if (paymentInProgress) {
         throw new ConflictException('Un paiement Mobile Money est en cours. Attendez sa confirmation ou son annulation fournisseur.');
       }
-      return this.prisma.$transaction(async (tx) => {
+      const cancelledOrder = await this.prisma.$transaction(async (tx) => {
         const transition = await tx.order.updateMany({
           where: {
             id: orderId,
@@ -501,13 +502,15 @@ export class OrdersService {
           include: { items: true },
         });
       });
+      await notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.view_order, { type: 'ORDER_CANCELLED', title: 'Commande annulée', message: `La commande ${order.id.slice(0, 8)} a été annulée.`, link: '/orders' });
+      return cancelledOrder;
     }
 
     if (order.status === OrderStatus.CANCELLED) {
       throw new BadRequestException('Une commande annulée ne peut pas être réactivée.');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const updatedOrder = await this.prisma.$transaction(async (tx) => {
       const transition = await tx.order.updateMany({
         where: { id: orderId, status: order.status },
         data: { status, processedById: user.id },
@@ -523,5 +526,8 @@ export class OrdersService {
       });
       return tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
     });
+    const labels: Record<OrderStatus, string> = { [OrderStatus.PENDING]: 'en attente', [OrderStatus.CONFIRMED]: 'confirmée', [OrderStatus.DELIVERING]: 'en livraison', [OrderStatus.DELIVERED]: 'livrée', [OrderStatus.CANCELLED]: 'annulée' };
+    await notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.view_order, { type: 'ORDER_STATUS_CHANGED', title: 'Mise à jour de commande', message: `La commande ${order.id.slice(0, 8)} est maintenant ${labels[status]}.`, link: '/orders' });
+    return updatedOrder;
   }
 }

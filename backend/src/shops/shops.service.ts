@@ -173,7 +173,7 @@ export class ShopsService {
   async create(userId: string, dto: CreateShopDto) {
     const owner = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, status: true },
+      select: { role: true, status: true, email: true },
     });
     if (!owner || owner.role !== Role.MERCHANT || owner.status !== UserStatus.ACTIVE) {
       throw new BadRequestException('Le propriétaire doit être un marchand actif.');
@@ -208,7 +208,7 @@ export class ShopsService {
           longitude: dto.longitude ?? null,
           shopPhone: dto.shopPhone,
           whatsappPhone: dto.whatsappPhone ?? null,
-          email: dto.email ?? null,
+          email: dto.email?.trim() || owner.email,
           // A newly created shop is always private and unverified.
           isPublished: false,
           isVerified: false,

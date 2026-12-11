@@ -1,4 +1,4 @@
-import { BadRequestException, Controller, ForbiddenException, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -54,6 +54,24 @@ export class ReportingController {
     const parsed = Number(days);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 3650) throw new BadRequestException('Période invalide.');
     return this.reports.adminFinanceSummary(parsed);
+  }
+
+  @Get('admin/finance/commission-rate')
+  async commissionRate(@CurrentUser() user: RequestUser) {
+    this.assertAdmin(user);
+    return this.reports.getCommissionRate();
+  }
+
+  @Post('admin/finance/commission-rate')
+  async updateCommissionRate(
+    @CurrentUser() user: RequestUser,
+    @Body() body: { rateBps?: number; reason?: string },
+  ) {
+    this.assertAdmin(user);
+    if (typeof body?.rateBps !== 'number' || (body.reason !== undefined && typeof body.reason !== 'string')) {
+      throw new BadRequestException('Paramètres du taux invalides.');
+    }
+    return this.reports.updateCommissionRate(body.rateBps, user.id, body.reason);
   }
 
   @Get('admin/finance/commissions')

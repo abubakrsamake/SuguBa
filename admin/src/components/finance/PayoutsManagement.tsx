@@ -3,8 +3,8 @@ import { financeApi } from '../../services/finance.api';
 import type { AdminPayoutPage } from '../../types/finance.types';
 
 const money=new Intl.NumberFormat('fr-FR',{style:'currency',currency:'XOF',maximumFractionDigits:0});
-const labels:Record<string,string>={REQUESTED:'En attente de traitement',PROCESSING:'En cours',SUCCEEDED:'Payé',FAILED:'Échoué'};
-const filters=[{value:'',label:'Tous les statuts'},{value:'REQUESTED',label:'En attente'},{value:'PROCESSING',label:'En cours'},{value:'SUCCEEDED',label:'Payés'},{value:'FAILED',label:'Échoués'}];
+const labels:Record<string,string>={REQUESTED:'En attente de traitement',PROCESSING:'En cours',SUCCEEDED:'Payé',FAILED:'Échoué',CANCELLED:'Annulé'};
+const filters=[{value:'',label:'Tous les statuts'},{value:'REQUESTED',label:'En attente'},{value:'PROCESSING',label:'En cours'},{value:'SUCCEEDED',label:'Payés'},{value:'FAILED',label:'Échoués'},{value:'CANCELLED',label:'Annulés'}];
 export default function PayoutsManagement(){
  const [data,setData]=useState<AdminPayoutPage|null>(null),[status,setStatus]=useState(''),[page,setPage]=useState(1),[loading,setLoading]=useState(false),[error,setError]=useState('');
  const load=async()=>{setLoading(true);setError('');try{setData(await financeApi.payouts(page,50,status));}catch(e){setError(e instanceof Error?e.message:'Chargement des reversements impossible.');}finally{setLoading(false);}};

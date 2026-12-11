@@ -20,7 +20,7 @@ export type FinanceLedgerEntry = {
   direction: string; amount: number | string; currency: string; idempotencyKey: string; createdAt: string;
   shop: { name: string } | null;
 };
-export type AdminPayoutSummary = Record<'REQUESTED'|'PROCESSING'|'SUCCEEDED'|'FAILED',{count:number;amount:number}>;
+export type AdminPayoutSummary = Record<'REQUESTED'|'PROCESSING'|'SUCCEEDED'|'FAILED',{count:number;amount:number}> & {walletPending:number;walletAvailable:number};
 export type AdminPayoutPage = {items:AdminPayout[];pagination:{page:number;limit:number;total:number;totalPages:number};summary:AdminPayoutSummary};
 export type AdminPayout = {
   id: string; mode: string; provider: string | null; amount: number | string; currency: string;

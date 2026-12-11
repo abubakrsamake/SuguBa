@@ -362,7 +362,7 @@ export class ProductsService {
 
     const price = dto.price !== undefined ? new Prisma.Decimal(dto.price) : variant.price;
     const priceTiers = validatePriceTiers(price, dto.priceTiers ?? variant.priceTiers);
-    return this.prisma.productVariant.update({
+    const updatedVariant = await this.prisma.productVariant.update({
       where: { id: variantId },
       data: {
         size: dto.size ?? variant.size,
@@ -374,6 +374,24 @@ export class ProductsService {
         priceTiers,
       },
     });
+    if (dto.stockQty !== undefined && dto.stockQty !== variant.stockQty) {
+      if (variant.stockQty > 0 && updatedVariant.stockQty === 0) {
+        await notifyShopMembers(this.prisma, product.shopId, PERMISSIONS.products.change_product, {
+          type: 'PRODUCT_OUT_OF_STOCK',
+          title: 'Rupture de stock',
+          message: `La variante du produit « ${product.name} » est en rupture de stock.`,
+          link: '/products',
+        });
+      } else if (variant.stockQty === 0 && updatedVariant.stockQty > 0) {
+        await notifyShopMembers(this.prisma, product.shopId, PERMISSIONS.products.change_product, {
+          type: 'PRODUCT_BACK_IN_STOCK',
+          title: 'Stock réapprovisionné',
+          message: `La variante du produit « ${product.name} » est de nouveau disponible.`,
+          link: '/products',
+        });
+      }
+    }
+    return updatedVariant;
   }
 
   async deleteVariant(user: RequestUser, productId: string, variantId: string) {

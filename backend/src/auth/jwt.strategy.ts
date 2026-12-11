@@ -38,8 +38,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       const isNotificationRoute = /^\/api\/v1\/notifications(?:\/[^/]+\/read|\/read-all)?$/.test(path)
         || /^\/notifications(?:\/[^/]+\/read|\/read-all)?$/.test(path);
       const allowedDocumentRequest = isDocumentRoute && ['GET', 'POST'].includes(request.method);
-      const isNotificationPreferenceRoute = /^\\/api\\/v1\\/shops\\/[^/]+\\/notification-preferences$/.test(path)
-        || /^\\/shops\\/[^/]+\\/notification-preferences$/.test(path);
+      const isNotificationPreferenceRoute = path === `/api/v1/shops/${payload.shopId}/notification-preferences`
+        || path === `/shops/${payload.shopId}/notification-preferences`;
       const allowedNotificationPreferenceRequest = isNotificationPreferenceRoute && request.method === 'PATCH';
       const allowedNotificationRequest = isNotificationRoute && ['GET', 'PATCH'].includes(request.method);
       if (user.role !== 'MERCHANT' || user.status !== UserStatus.PENDING || !payload.shopId || (!allowedDocumentRequest && !allowedNotificationRequest && !allowedNotificationPreferenceRequest)) {

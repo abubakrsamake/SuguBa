@@ -192,6 +192,15 @@ export class ShopsController {
     return this.shopsService.reviewDocument(user, shopId, documentId, body.status, body.note);
   }
 
+  @Post(':shopId/test-email')
+  @RequireRoles(Role.ADMIN)
+  async sendTestEmail(@CurrentUser() user: RequestUser, @Param('shopId', ParseUUIDPipe) shopId: string) {
+    if (!hasPermission(user, PERMISSIONS.shops.change_shop)) {
+      throw new ForbiddenException('Permission manquante pour envoyer un e-mail de test.');
+    }
+    return this.shopsService.sendTestEmail(shopId);
+  }
+
   @Get(':id')
   @RequireRoles(Role.ADMIN, Role.MERCHANT, Role.CLIENT)
   async getOne(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {

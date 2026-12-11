@@ -1211,3 +1211,20 @@ model AdminSession {
   @@index([expiresAt, revokedAt])
   @@map("admin_sessions")
 }
+
+model WhatsAppInboundMessage {
+  id                String   @id @default(uuid())
+  waMessageId       String   @unique
+  fromPhone         String
+  profileName       String?
+  phoneNumberId     String?
+  messageType       String
+  textBody          String?
+  providerTimestamp DateTime?
+  payload           Json
+  receivedAt        DateTime @default(now())
+
+  @@index([fromPhone, receivedAt])
+  @@index([receivedAt])
+  @@map("whatsapp_inbound_messages")
+}

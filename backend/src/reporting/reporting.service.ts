@@ -90,7 +90,7 @@ export class ReportingService {
     if (!Number.isInteger(rateBps) || rateBps < 0 || rateBps > 10000) {
       throw new Error('Le taux doit être un nombre entier compris entre 0 et 10000 points de base.');
     }
-    return this.prisma.$transaction(async (tx) => {
+    await this.prisma.$transaction(async (tx) => {
       const current = await tx.platformCommissionSetting.upsert({
         where: { id: 'global' }, create: { id: 'global', rateBps: 1500 }, update: {},
       });
@@ -98,12 +98,12 @@ export class ReportingService {
         await tx.platformCommissionRateAudit.create({
           data: { previousRateBps: current.rateBps, newRateBps: rateBps, changedById, reason: reason?.trim() || null },
         });
-        return tx.platformCommissionSetting.update({
+        await tx.platformCommissionSetting.update({
           where: { id: 'global' }, data: { rateBps, updatedById: changedById },
         });
       }
-      return current;
     });
+    return this.getCommissionRate();
   }
 
   async adminFinanceCommissions(page = 1, limit = 20, status?: string) {

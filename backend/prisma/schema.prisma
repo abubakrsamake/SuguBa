@@ -60,6 +60,7 @@ model User {
   updatedNotificationSettings PlatformNotificationSettings[]
   adminSessions AdminSession[]
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
+  createdPayoutReconciliationBatches PayoutReconciliationBatch[] @relation("PayoutReconciliationCreator")
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])
@@ -790,6 +791,7 @@ model MerchantPayout {
   shop          Shop           @relation(fields: [shopId], references: [id], onDelete: Restrict)
   ledgerEntries LedgerEntry[]
   audits        MerchantPayoutAudit[]
+  reconciliationLines PayoutReconciliationLine[]
 
   @@unique([provider, externalPayoutId])
   @@index([shopId, status, createdAt])
@@ -1246,4 +1248,59 @@ model WhatsAppInboundMessage {
   @@index([fromPhone, receivedAt])
   @@index([receivedAt])
   @@map("whatsapp_inbound_messages")
+}
+
+
+enum PayoutReconciliationLineStatus {
+  MATCHED
+  AMOUNT_MISMATCH
+  MISSING_INTERNAL
+  DUPLICATE
+  NOT_SETTLED
+}
+
+model PayoutReconciliationBatch {
+  id            String   @id @default(uuid())
+  provider      PaymentProvider
+  fileName      String
+  fileHash      String
+  periodStart   DateTime
+  periodEnd     DateTime
+  totalRows     Int
+  matchedRows   Int      @default(0)
+  exceptionRows Int      @default(0)
+  totalAmount   Decimal  @default(0) @db.Decimal(16, 2)
+  createdById   String
+  createdAt     DateTime @default(now())
+  createdBy     User     @relation("PayoutReconciliationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  lines         PayoutReconciliationLine[]
+
+  @@unique([provider, fileHash])
+  @@index([provider, createdAt])
+  @@index([periodStart, periodEnd])
+  @@map("payout_reconciliation_batches")
+}
+
+model PayoutReconciliationLine {
+  id               String                        @id @default(uuid())
+  batchId          String
+  rowNumber        Int
+  providerReference String?
+  transactionDate  DateTime
+  amount           Decimal                       @db.Decimal(14, 2)
+  currency         String                        @default("XOF")
+  providerStatus   String
+  phone            String?
+  status           PayoutReconciliationLineStatus
+  difference       Decimal?                      @db.Decimal(14, 2)
+  merchantPayoutId String?
+  rawData          Json?
+  createdAt        DateTime                      @default(now())
+  batch            PayoutReconciliationBatch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  merchantPayout   MerchantPayout?               @relation(fields: [merchantPayoutId], references: [id], onDelete: Restrict)
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, status])
+  @@index([providerReference])
+  @@map("payout_reconciliation_lines")
 }

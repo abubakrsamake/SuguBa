@@ -29,9 +29,15 @@ export async function apiRequest<T>(
     if (isLogin && Array.isArray(data?.errors) && data.errors.every((item: unknown) => typeof item === 'string')) {
       throw new Error(data.errors.map((item: string) => item.replace(/^(identifier|password|body): /, '')).join(' '));
     }
-    const message = Array.isArray(data?.message)
+    const baseMessage = Array.isArray(data?.message)
       ? data.message.join(', ')
       : data?.message ?? data?.error ?? 'La requête a échoué.';
+    const validationDetails = Array.isArray(data?.errors)
+      ? data.errors.filter((item: unknown): item is string => typeof item === 'string')
+      : [];
+    const message = validationDetails.length
+      ? `${baseMessage} ${validationDetails.join(' · ')}`
+      : baseMessage;
     throw new Error(message);
   }
   return data as T;

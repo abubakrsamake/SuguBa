@@ -30,7 +30,7 @@ export default function FinanceModule(){
   <nav className="finance-tabs" aria-label="Sections financières">{tabs.map(t=><button type="button" key={t.id} className={tab===t.id?'active':''} onClick={()=>setTab(t.id)}>{t.label}</button>)}</nav>
   {error&&<div className="error-box" role="alert">{error}</div>}{loading&&!summary&&<p className="muted">Chargement des données financières…</p>}
   {summary&&tab==='overview'&&<><FinancePeriodFilter value={days} onChange={setDays}/><FinanceDashboard data={summary}/><RevenueOverview data={summary}/></>}
-  {tab==='commissions'&&<><CommissionManagement data={commissions}/><CommissionForm/></>}
+  {tab==='commissions'&&<><CommissionManagement data={commissions}/><CommissionForm onSaved={()=>void load()}/></>}
   {tab==='balances'&&<><MerchantBalances data={balances} onSelect={setBalance}/><MerchantBalanceDetails item={balance} onClose={()=>setBalance(null)}/></>}
   {tab==='expenses'&&<ExpensesModule/>}
   {tab==='ledger'&&<><FinancialLedger data={ledger} onSelect={setEntry}/><LedgerEntryDetails item={entry} onClose={()=>setEntry(null)}/><LedgerAdjustmentDialog/></>}

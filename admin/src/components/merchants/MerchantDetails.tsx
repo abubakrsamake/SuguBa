@@ -7,7 +7,7 @@ import MerchantOrdersTab from './MerchantOrdersTab';
 import MerchantFinanceTab from './MerchantFinanceTab';
 import MerchantActivityTab from './MerchantActivityTab';
 type Tab='info'|'documents'|'products'|'orders'|'finance'|'activity';
-export default function MerchantDetails({shop,ownerName,products,orders,onApproval,canReviewDocuments,onTestEmail}:{shop:MerchantShop;ownerName:string;products:Product[];orders?:Order[];onApproval:()=>void;canReviewDocuments:boolean;onTestEmail:()=>Promise<void>}) {
+export default function MerchantDetails({shop,ownerName,products,orders,onApproval,canReviewDocuments,onTestEmail}:{shop:MerchantShop;ownerName:string;products:Product[];orders?:Order[];onApproval:()=>void;canReviewDocuments:boolean;onTestEmail:()=>Promise<unknown>}) {
  const [tab,setTab]=useState<Tab>('info');
  const [emailTestLoading,setEmailTestLoading]=useState(false);
  const [emailTestMessage,setEmailTestMessage]=useState('');

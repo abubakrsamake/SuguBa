@@ -170,6 +170,28 @@ export class ShopsService {
     });
   }
 
+  async updateNotificationPreferences(user: RequestUser, shopId: string, enabled: boolean) {
+    if (typeof enabled !== 'boolean') {
+      throw new BadRequestException('La valeur du consentement doit être un booléen.');
+    }
+    const onboardingUser = user as RequestUser & { onboarding?: boolean; onboardingShopId?: string };
+    if (onboardingUser.onboarding) {
+      if (user.role !== Role.MERCHANT || onboardingUser.onboardingShopId !== shopId) {
+        throw new ForbiddenException('Accès limité à votre dossier marchand.');
+      }
+    } else {
+      await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.change_shop);
+    }
+    return this.prisma.shop.update({
+      where: { id: shopId },
+      data: {
+        externalNotificationsConsent: enabled,
+        ...(enabled ? { externalNotificationsConsentAt: new Date() } : {}),
+      },
+      select: { externalNotificationsConsent: true, externalNotificationsConsentAt: true },
+    });
+  }
+
   async sendTestEmail(shopId: string): Promise<{ email: string; accepted: boolean; providerMessageId?: string }> {
     const shop = await this.prisma.shop.findUnique({
       where: { id: shopId },

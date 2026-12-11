@@ -1131,8 +1131,23 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
     merchantCodeProvider: shop?.merchantCodeProvider ?? '',
   });
   const update = (key: keyof typeof form, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
+  const submit = () => {
+    const payload = {
+      ...form,
+      slug: form.slug.trim() || undefined,
+      merchantCode: form.merchantCode.trim() || undefined,
+      merchantCodeProvider: form.merchantCodeProvider.trim() || undefined,
+    };
+    // La création ne doit jamais valider ou publier directement une boutique.
+    if (!shop) {
+      const { isVerified: _isVerified, isPublished: _isPublished, ...creationPayload } = payload;
+      onSubmit(creationPayload);
+      return;
+    }
+    onSubmit(payload);
+  };
   return (
-    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); onSubmit(form); }}>
+    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
       {!shop && <label>Propriétaire<select required value={form.ownerId} onChange={(e) => update('ownerId', e.target.value)}>{merchants.map((merchant) => <option key={merchant.id} value={merchant.id}>{merchant.name}</option>)}</select></label>}
       <label>Nom<input required minLength={2} value={form.name} onChange={(e) => update('name', e.target.value)} /></label>
       <label>Slug<input value={form.slug} onChange={(e) => update('slug', e.target.value)} placeholder="auto-généré" /></label>
@@ -1143,9 +1158,11 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
       <label>Code marchand (si disponible)<input value={form.merchantCode} onChange={(e) => update('merchantCode', e.target.value)} placeholder="Code fourni par un opérateur ou organisme" /></label>
       <label>Opérateur ou organisme émetteur<input value={form.merchantCodeProvider} onChange={(e) => update('merchantCodeProvider', e.target.value)} placeholder="Orange Money, Wave, Moov…" /></label>
       <label className="form-wide">Description<textarea value={form.description} onChange={(e) => update('description', e.target.value)} /></label>
-      <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => setForm((current) => ({ ...current, isVerified: e.target.checked, isPublished: e.target.checked ? current.isPublished : false }))} /> Vérifiée</label>
-      <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isVerified} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
-      {!form.isVerified && <p className="form-wide warning-box">La boutique doit être vérifiée avant de pouvoir être publiée.</p>}
+      {shop && canReview && <>
+        <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => setForm((current) => ({ ...current, isVerified: e.target.checked, isPublished: e.target.checked ? current.isPublished : false }))} /> Vérifiée</label>
+        <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isVerified} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
+        {!form.isVerified && <p className="form-wide warning-box">La boutique doit être vérifiée avant de pouvoir être publiée.</p>}
+      </>}
       {shop ? <MerchantDocumentsPanel shopId={shop.id} canReview={canReview} /> : <p className="form-wide">Enregistrez d’abord la boutique pour pouvoir joindre les justificatifs.</p>}
       <FormActions onCancel={onCancel} />
     </form>

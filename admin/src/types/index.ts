@@ -54,6 +54,8 @@ export type Shop = {
   neighborhood: string;
   shopPhone: string;
   email?: string | null;
+  externalNotificationsConsent?: boolean;
+  externalNotificationsConsentAt?: string | null;
   merchantCode?: string | null;
   merchantCodeProvider?: string | null;
   documents?: ShopDocument[];

@@ -59,3 +59,7 @@ export type PaymentReconciliationDetail=PaymentReconciliationBatch&{lines:Array<
 
 export type CommissionRateAudit = { id:string; previousRateBps:number; newRateBps:number; changedById:string; reason:string|null; createdAt:string };
 export type CommissionRateSettings = { rateBps:number; updatedAt:string; history:CommissionRateAudit[] };
+
+export type PayoutReconciliationStatus='MATCHED'|'AMOUNT_MISMATCH'|'MISSING_INTERNAL'|'DUPLICATE'|'NOT_SETTLED';
+export type PayoutReconciliationBatch={id:string;provider:'ORANGE_MONEY'|'WAVE'|'MOOV_MONEY';fileName:string;periodStart:string;periodEnd:string;totalRows:number;matchedRows:number;exceptionRows:number;totalAmount:number|string;createdAt:string;createdBy:{id:string;name:string}};
+export type PayoutReconciliationDetail=PayoutReconciliationBatch&{lines:Array<{id:string;rowNumber:number;providerReference:string|null;transactionDate:string;amount:number|string;currency:string;providerStatus:string;phone:string|null;status:PayoutReconciliationStatus;difference:number|string|null;merchantPayout:{id:string;amount:number|string;status:string;providerReference:string|null;destinationPhone:string;shop:{name:string}}|null}>};

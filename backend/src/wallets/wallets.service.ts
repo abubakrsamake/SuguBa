@@ -86,6 +86,19 @@ export class WalletsService {
       return created;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
 
+    const shopOwner = await this.prisma.shop.findUnique({ where: { id: input.shopId }, select: { userId: true } });
+    if (shopOwner) {
+      await this.prisma.notification.create({
+        data: {
+          userId: shopOwner.userId,
+          type: 'PAYOUT_REQUESTED',
+          title: 'Demande de reversement enregistrée',
+          message: `Une demande de reversement de ${input.amount} FCFA a été enregistrée.`,
+          link: '/?view=merchant-space',
+        },
+      });
+    }
+
     if (input.mode === MerchantPayoutMode.AUTOMATIC && adapter) {
       // Keep PROCESSING on transport ambiguity; reconcile with provider status before retrying.
       const result = await adapter.payout({
@@ -103,7 +116,7 @@ export class WalletsService {
   async reviewManualPayout(payoutId: string, reason: string, actorId: string) {
     const normalizedReason = reason.trim();
     if (normalizedReason.length < 5) throw new ConflictException('Un motif d’au moins 5 caractères est obligatoire.');
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const payout = await tx.merchantPayout.findUnique({ where: { id: payoutId } });
       if (!payout) throw new NotFoundException('Reversement introuvable.');
       if (payout.mode !== MerchantPayoutMode.MANUAL || payout.status !== MerchantPayoutStatus.REQUESTED) {
@@ -181,5 +194,21 @@ export class WalletsService {
       await tx.merchantPayoutAudit.create({ data: { payoutId, actorId, action: 'MANUAL_PAYOUT_FAILED', reason: normalizedReason } });
       return updated;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    const shop = await this.prisma.shop.findUnique({ where: { id: result.shopId }, select: { userId: true } });
+    if (shop) {
+      await this.prisma.notification.create({
+        data: {
+          userId: shop.userId,
+          type: result.status === MerchantPayoutStatus.SUCCEEDED ? 'PAYOUT_SUCCEEDED' : 'PAYOUT_FAILED',
+          title: result.status === MerchantPayoutStatus.SUCCEEDED ? 'Reversement effectué' : 'Reversement refusé',
+          message: result.status === MerchantPayoutStatus.SUCCEEDED
+            ? 'Votre demande de reversement a été exécutée.'
+            : `Votre demande de reversement a échoué : ${result.failureReason ?? 'motif communiqué par l’administration'}.`,
+          link: '/?view=merchant-space',
+        },
+      });
+    }
+    return result;
   }
 }

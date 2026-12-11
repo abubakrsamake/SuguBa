@@ -1,0 +1,16 @@
+.claims-center { display: grid; gap: 16px; }
+.claims-toolbar { display: flex; align-items: end; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.claims-toolbar label, .claim-resolution-form label { display: grid; gap: 6px; }
+.claims-toolbar select, .claim-resolution-form select, .claim-resolution-form textarea { min-width: 220px; padding: 9px 11px; border: 1px solid var(--border-color, #d9d9d9); border-radius: 8px; background: var(--surface, #fff); color: inherit; }
+.claims-layout { display: grid; grid-template-columns: minmax(220px, 0.85fr) minmax(0, 1.5fr); gap: 16px; }
+.claims-list { display: grid; gap: 8px; align-content: start; }
+.claim-list-item { display: grid; gap: 6px; text-align: left; padding: 12px; border: 1px solid var(--border-color, #ddd); border-radius: 10px; background: transparent; color: inherit; cursor: pointer; }
+.claim-list-item.selected { border-color: var(--primary, #e2a900); background: var(--surface-muted, #fff9e6); }
+.claim-list-item small, .claim-history p { color: var(--muted, #777); font-size: 12px; }
+.claim-detail-pane { display: grid; gap: 14px; align-content: start; min-width: 0; }
+.claim-history { border-top: 1px solid var(--border-color, #ddd); padding-top: 10px; }
+.claim-resolution-form { display: grid; gap: 12px; }
+.customer-activity-list { display: grid; gap: 12px; padding-left: 22px; }
+.customer-activity-list li { padding: 10px 12px; border-left: 2px solid var(--primary, #e2a900); }
+.customer-activity-list small { display: block; color: var(--muted, #777); margin-top: 4px; }
+@media (max-width: 760px) { .claims-layout { grid-template-columns: 1fr; } }

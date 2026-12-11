@@ -13,10 +13,14 @@ import { RequestUser } from '../common/types/request-user.type';
 import { PERMISSIONS, assertShopPermission, hasPermission } from '../lib/permissions';
 import { CreateShopMemberDto, UpdateShopMemberDto } from './dto/shop-member.dto';
 import { isShopPublic, publicShopWhere } from '../common/shop-availability';
+import { NotificationDeliveryService } from '../notifications/notification-delivery.service';
 
 @Injectable()
 export class ShopsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificationDelivery: NotificationDeliveryService,
+  ) {}
 
   async list(
     query: {
@@ -205,11 +209,15 @@ export class ShopsService {
           shopPhone: dto.shopPhone,
           whatsappPhone: dto.whatsappPhone ?? null,
           email: dto.email ?? null,
-          isPublished: dto.isPublished ?? false,
+          // A newly created shop is always private and unverified.
+          isPublished: false,
+          isVerified: false,
           openingHours: dto.openingHours ?? null,
           returnPolicy: dto.returnPolicy ?? null,
           payoutProvider: dto.payoutProvider ?? null,
           payoutPhone: dto.payoutPhone ?? null,
+          merchantCode: dto.merchantCode?.trim() || null,
+          merchantCodeProvider: dto.merchantCodeProvider?.trim() || null,
         },
       });
       return tx.shop.findUniqueOrThrow({
@@ -228,8 +236,15 @@ export class ShopsService {
     const isAdmin = currentUser.role === Role.ADMIN;
     await assertShopPermission(this.prisma, currentUser, shopId, PERMISSIONS.shops.change_shop);
 
-    if (dto.isVerified !== undefined && (!isAdmin || !hasPermission(currentUser, PERMISSIONS.shops.verify_shop))) {
-      throw new ForbiddenException('Seul un administrateur peut valider une boutique.');
+    const canModerateShop = isAdmin && hasPermission(currentUser, PERMISSIONS.shops.verify_shop);
+    if ((dto.isVerified !== undefined || dto.isPublished !== undefined) && !canModerateShop) {
+      throw new ForbiddenException('Seul un administrateur autorisé peut vérifier ou publier une boutique.');
+    }
+
+    const nextVerified = dto.isVerified ?? shop.isVerified;
+    const nextPublished = dto.isPublished ?? shop.isPublished;
+    if (nextPublished && !nextVerified) {
+      throw new BadRequestException('Une boutique doit être vérifiée avant sa publication.');
     }
 
     if (dto.slug) {
@@ -256,11 +271,18 @@ export class ShopsService {
       whatsappPhone: dto.whatsappPhone,
       email: dto.email,
       isVerified: dto.isVerified,
-      isPublished: dto.isPublished,
+      verifiedAt: dto.isVerified === true ? (shop.verifiedAt ?? new Date()) : dto.isVerified === false ? null : undefined,
+      verifiedById: dto.isVerified === true ? currentUser.id : dto.isVerified === false ? null : undefined,
+      verificationReason: dto.isVerified === true ? null : dto.isVerified === false ? 'Vérification retirée par un administrateur.' : undefined,
+      isPublished: dto.isVerified === false ? false : dto.isPublished,
+      publishedAt: dto.isPublished === true ? (shop.publishedAt ?? new Date()) : dto.isPublished === false || dto.isVerified === false ? null : undefined,
+      publishedById: dto.isPublished === true ? currentUser.id : dto.isPublished === false || dto.isVerified === false ? null : undefined,
       openingHours: dto.openingHours,
       returnPolicy: dto.returnPolicy,
       payoutProvider: dto.payoutProvider,
       payoutPhone: dto.payoutPhone,
+      merchantCode: dto.merchantCode === undefined ? undefined : dto.merchantCode.trim() || null,
+      merchantCodeProvider: dto.merchantCodeProvider === undefined ? undefined : dto.merchantCodeProvider.trim() || null,
       lowStockThreshold: dto.lowStockThreshold,
     };
 
@@ -277,9 +299,179 @@ export class ShopsService {
 
     return this.prisma.shop.update({
       where: { id: shopId },
-      data: { isPublished: false, isVerified: false },
+      data: {
+        isPublished: false,
+        publishedAt: null,
+        publishedById: null,
+        isVerified: false,
+        verifiedAt: null,
+        verifiedById: null,
+        verificationReason: 'Boutique désactivée par un administrateur.',
+      },
       select: { id: true, isPublished: true, isVerified: true },
     });
+  }
+
+
+  async listDocuments(user: RequestUser, shopId: string) {
+    if ((user as RequestUser & { onboarding?: boolean; onboardingShopId?: string }).onboarding) {
+      const scoped = user as RequestUser & { onboardingShopId?: string };
+      if (scoped.onboardingShopId !== shopId) throw new ForbiddenException('Accès limité à votre dossier marchand.');
+    } else {
+      await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.view_shop);
+    }
+    return this.prisma.shopDocument.findMany({
+      where: { shopId },
+      select: {
+        id: true, shopId: true, type: true, status: true, originalName: true,
+        mimeType: true, size: true, createdAt: true, reviewedAt: true, reviewNote: true,
+      },
+      orderBy: { createdAt: 'desc' },
+    });
+  }
+
+  async addDocument(user: RequestUser, shopId: string, file: {
+    originalname: string; filename: string; mimetype: string; size: number;
+  }, type: string) {
+    if ((user as RequestUser & { onboarding?: boolean; onboardingShopId?: string }).onboarding) {
+      const scoped = user as RequestUser & { onboardingShopId?: string };
+      if (scoped.onboardingShopId !== shopId) throw new ForbiddenException('Accès limité à votre dossier marchand.');
+    } else {
+      await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.change_shop);
+    }
+    const allowed = ['BUSINESS_REGISTRATION', 'TAX_CERTIFICATE', 'OWNER_IDENTITY', 'PROOF_OF_ADDRESS', 'OTHER'];
+    if (!allowed.includes(type)) throw new BadRequestException('Type de document invalide.');
+    return this.prisma.shopDocument.create({
+      data: {
+        shopId, type: type as any, originalName: file.originalname,
+        storedName: file.filename, mimeType: file.mimetype, size: file.size,
+        uploadedById: user.id,
+      },
+      select: {
+        id: true, shopId: true, type: true, status: true, originalName: true,
+        mimeType: true, size: true, createdAt: true,
+      },
+    });
+  }
+
+  async getDocumentFile(user: RequestUser, shopId: string, documentId: string) {
+    if ((user as RequestUser & { onboarding?: boolean; onboardingShopId?: string }).onboarding) {
+      const scoped = user as RequestUser & { onboardingShopId?: string };
+      if (scoped.onboardingShopId !== shopId) throw new ForbiddenException('Accès limité à votre dossier marchand.');
+    } else {
+      await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.view_shop);
+    }
+    const document = await this.prisma.shopDocument.findFirst({ where: { id: documentId, shopId } });
+    if (!document) throw new NotFoundException('Document introuvable.');
+    return document;
+  }
+
+  async reviewDocument(user: RequestUser, shopId: string, documentId: string, status: 'APPROVED' | 'REJECTED', note?: string) {
+    if (user.role !== Role.ADMIN || !hasPermission(user, PERMISSIONS.shops.verify_shop)) {
+      throw new ForbiddenException('Seul un administrateur autorisé peut examiner les documents.');
+    }
+    if (status === 'REJECTED' && !note?.trim()) {
+      throw new BadRequestException('Un motif est obligatoire pour refuser un document.');
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const document = await tx.shopDocument.findFirst({ where: { id: documentId, shopId } });
+      if (!document) throw new NotFoundException('Document introuvable.');
+
+      const reviewed = await tx.shopDocument.update({
+        where: { id: documentId },
+        data: { status, reviewedAt: new Date(), reviewedById: user.id, reviewNote: note?.trim() || null },
+        select: { id: true, type: true, status: true, reviewedAt: true, reviewNote: true },
+      });
+
+      const shopOwner = await tx.shop.findUnique({
+        where: { id: shopId },
+        select: { id: true, userId: true, name: true, email: true, whatsappPhone: true, externalNotificationsConsent: true },
+      });
+      if (!shopOwner) throw new NotFoundException('Boutique introuvable.');
+
+      const title = status === 'APPROVED' ? 'Document validé' : 'Document à remplacer';
+      const message = status === 'APPROVED'
+        ? 'Votre document « ' + document.type + ' » pour ' + shopOwner.name + ' a été validé.'
+        : 'Votre document « ' + document.type + ' » pour ' + shopOwner.name + ' a été refusé. Motif : ' + note!.trim();
+
+      await tx.notification.create({
+        data: {
+          userId: shopOwner.userId,
+          type: status === 'APPROVED' ? 'MERCHANT_DOCUMENT_APPROVED' : 'MERCHANT_DOCUMENT_REJECTED',
+          title,
+          message,
+          link: '/?view=merchant-space',
+        },
+      });
+
+      const requiredTypes = ['BUSINESS_REGISTRATION', 'OWNER_IDENTITY', 'PROOF_OF_ADDRESS'];
+      const latestDocuments = await tx.shopDocument.findMany({
+        where: { shopId, type: { in: requiredTypes as any } },
+        select: { type: true, status: true, createdAt: true },
+        orderBy: { createdAt: 'desc' },
+      });
+      const latestStatusByType = new Map<string, string>();
+      for (const item of latestDocuments) {
+        if (!latestStatusByType.has(item.type)) latestStatusByType.set(item.type, item.status);
+      }
+      const allRequiredApproved = requiredTypes.every((type) => latestStatusByType.get(type) === 'APPROVED');
+      let accountActivated = false;
+      let activationMessage: string | null = null;
+
+      if (allRequiredApproved) {
+        const owner = await tx.user.findUnique({ where: { id: shopOwner.userId }, select: { role: true, status: true } });
+        if (owner?.role === Role.MERCHANT && owner.status === UserStatus.PENDING) {
+          await tx.shop.update({
+            where: { id: shopId },
+            data: {
+              isVerified: true,
+              verifiedAt: new Date(),
+              verifiedById: user.id,
+              verificationReason: null,
+            },
+          });
+          await tx.user.update({ where: { id: shopOwner.userId }, data: { status: UserStatus.ACTIVE } });
+          activationMessage = 'Félicitations ! Le dossier de ' + shopOwner.name + ' est vérifié et votre compte marchand est maintenant actif. La publication de la boutique reste une étape distincte.';
+          await tx.notification.create({
+            data: {
+              userId: shopOwner.userId,
+              type: 'MERCHANT_ACCOUNT_ACTIVATED',
+              title: 'Votre compte marchand est activé',
+              message: activationMessage,
+              link: '/?view=merchant-space',
+            },
+          });
+          accountActivated = true;
+        }
+      }
+
+      return {
+        reviewed,
+        allRequiredApproved,
+        accountActivated,
+        merchantContact: {
+          name: shopOwner.name,
+          email: shopOwner.email,
+          whatsappPhone: shopOwner.whatsappPhone,
+          externalNotificationsConsent: shopOwner.externalNotificationsConsent,
+        },
+        externalEvents: [
+          { title, message },
+          ...(activationMessage ? [{ title: 'Votre compte marchand est activé', message: activationMessage }] : []),
+        ],
+      };
+    });
+
+    for (const event of result.externalEvents) {
+      await this.notificationDelivery.sendMerchantUpdate(result.merchantContact, event);
+    }
+
+    return {
+      ...result.reviewed,
+      allRequiredApproved: result.allRequiredApproved,
+      accountActivated: result.accountActivated,
+    };
   }
 
   async listMembers(currentUser: RequestUser, shopId: string) {

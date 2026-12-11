@@ -1,0 +1,1 @@
+export default function AnalyticsReports() { return <section className="panel content-panel"><h3>Rapports</h3><p className="helper-text">L'export disponible porte actuellement sur les commandes CSV. Les rapports PDF/Excel ne sont pas encore implémentés.</p></section>; }

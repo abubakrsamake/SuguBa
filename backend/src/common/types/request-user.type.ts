@@ -5,4 +5,5 @@ export type RequestUser = {
   status?: string;
   permissions?: string[];
   isSuperAdmin?: boolean;
+  sessionId?: string;
 };

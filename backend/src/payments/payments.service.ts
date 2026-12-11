@@ -215,4 +215,102 @@ export class PaymentsService {
       return { accepted: true, paid: true, commission: calc };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
+
+  async listAdminTransactions(input: {
+    page?: number; limit?: number; status?: PaymentTransactionStatus;
+    provider?: PaymentProvider; from?: Date; to?: Date; search?: string;
+  }) {
+    const page = Math.max(1, Math.floor(input.page ?? 1));
+    const limit = Math.min(100, Math.max(1, Math.floor(input.limit ?? 20)));
+    const where: Prisma.PaymentTransactionWhereInput = {
+      ...(input.status ? { status: input.status } : {}),
+      ...(input.provider ? { provider: input.provider } : {}),
+      ...(input.from || input.to ? { createdAt: {
+        ...(input.from ? { gte: input.from } : {}),
+        ...(input.to ? { lte: input.to } : {}),
+      } } : {}),
+      ...(input.search ? { OR: [
+        { id: { contains: input.search, mode: 'insensitive' } },
+        { phone: { contains: input.search, mode: 'insensitive' } },
+        { providerReference: { contains: input.search, mode: 'insensitive' } },
+        { externalTransactionId: { contains: input.search, mode: 'insensitive' } },
+        { order: { id: { contains: input.search, mode: 'insensitive' } } },
+        { order: { customer: { name: { contains: input.search, mode: 'insensitive' } } } },
+        { order: { shop: { name: { contains: input.search, mode: 'insensitive' } } } },
+      ] } : {}),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.paymentTransaction.findMany({
+        where, orderBy: { createdAt: 'desc' }, skip: (page - 1) * limit, take: limit,
+        select: {
+          id: true, orderId: true, provider: true, status: true, amount: true,
+          mobileMoneyFee: true, currency: true, phone: true, providerReference: true,
+          externalTransactionId: true, paidAt: true, createdAt: true, updatedAt: true,
+          order: { select: {
+            id: true, status: true, totalAmount: true,
+            customer: { select: { id: true, name: true, phone: true } },
+            shop: { select: { id: true, name: true } },
+          } },
+        },
+      }),
+      this.prisma.paymentTransaction.count({ where }),
+    ]);
+    return { items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  }
+
+  async getAdminDashboard(days = 30) {
+    const safeDays = Math.min(365, Math.max(1, Math.floor(days)));
+    const from = new Date();
+    from.setDate(from.getDate() - safeDays);
+    const where = { createdAt: { gte: from } };
+    const [total, paid, pending, processing, failed, cancelled, paidAggregate, providerVolumes] =
+      await Promise.all([
+        this.prisma.paymentTransaction.count({ where }),
+        this.prisma.paymentTransaction.count({ where: { ...where, status: PaymentTransactionStatus.PAID } }),
+        this.prisma.paymentTransaction.count({ where: { ...where, status: PaymentTransactionStatus.PENDING } }),
+        this.prisma.paymentTransaction.count({ where: { ...where, status: PaymentTransactionStatus.PROCESSING } }),
+        this.prisma.paymentTransaction.count({ where: { ...where, status: PaymentTransactionStatus.FAILED } }),
+        this.prisma.paymentTransaction.count({ where: { ...where, status: PaymentTransactionStatus.CANCELLED } }),
+        this.prisma.paymentTransaction.aggregate({
+          where: { ...where, status: PaymentTransactionStatus.PAID },
+          _sum: { amount: true, mobileMoneyFee: true },
+        }),
+        this.prisma.paymentTransaction.groupBy({
+          by: ['provider'], where: { ...where, status: PaymentTransactionStatus.PAID },
+          _sum: { amount: true }, _count: { _all: true },
+        }),
+      ]);
+    return {
+      periodDays: safeDays, total, paid, pending, processing, failed, cancelled,
+      paidAmount: paidAggregate._sum.amount ?? 0,
+      mobileMoneyFees: paidAggregate._sum.mobileMoneyFee ?? 0,
+      providerVolumes,
+    };
+  }
+
+  async getAdminTransaction(id: string) {
+    const transaction = await this.prisma.paymentTransaction.findUnique({
+      where: { id },
+      include: {
+        order: {
+          select: {
+            id: true, status: true, totalAmount: true, createdAt: true, paidAt: true,
+            customer: { select: { id: true, name: true, phone: true } },
+            shop: { select: { id: true, name: true, shopPhone: true } },
+          },
+        },
+        refunds: { orderBy: { createdAt: 'desc' } },
+        webhookEvents: { orderBy: { receivedAt: 'desc' }, select: {
+          id: true, provider: true, status: true, receivedAt: true, processedAt: true,
+        } },
+        ledgerEntries: { orderBy: { createdAt: 'asc' }, select: {
+          id: true, journalId: true, type: true, account: true, direction: true,
+          amount: true, currency: true, idempotencyKey: true, createdAt: true,
+        } },
+      },
+    });
+    if (!transaction) throw new NotFoundException('Transaction de paiement introuvable.');
+    return transaction;
+  }
+
 }

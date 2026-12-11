@@ -1,0 +1,23 @@
+.payments-page { display: flex; flex-direction: column; gap: 20px; }
+.payments-dashboard { background: #fff; border: 1px solid #e2e8f0; border-radius: 20px; padding: 20px; box-shadow: 0 12px 30px rgba(15,23,42,.04); }
+.payments-kpis { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 14px; margin: 18px 0; }
+.payments-kpis article { display: flex; flex-direction: column; gap: 6px; border: 1px solid #e2e8f0; background: #f8fafc; border-radius: 14px; padding: 15px; }
+.payments-kpis span,.payments-status-line { color: #64748b; font-size: .88rem; }
+.payments-kpis strong { font-size: clamp(1.1rem,2vw,1.65rem); color: #0f172a; }
+.payments-status-line { display: flex; flex-wrap: wrap; gap: 18px; padding: 12px 0; border-top: 1px solid #e2e8f0; border-bottom: 1px solid #e2e8f0; }
+.payments-provider-list { display: grid; gap: 10px; margin-top: 18px; }
+.payments-provider-list h4,.payment-detail-section h4 { margin: 0 0 8px; }
+.payment-period,.payment-filters label { display: flex; flex-direction: column; gap: 5px; color: #475569; font-size: .85rem; font-weight: 600; }
+.payments-layout { display: grid; grid-template-columns: minmax(0,1.65fr) minmax(320px,.9fr); gap: 18px; align-items: start; }
+.payment-filters { display: grid; grid-template-columns: repeat(4,minmax(120px,1fr)) auto; gap: 10px; align-items: end; margin-bottom: 16px; }
+.payment-filters input,.payment-filters select { width: 100%; min-width: 0; border: 1px solid #dbe3f0; border-radius: 9px; padding: 9px 10px; background: #f8fafc; }
+.payment-detail-panel { position: sticky; top: 20px; max-height: calc(100vh - 40px); overflow-y: auto; }
+.payment-detail-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin: 14px 0; }
+.payment-detail-heading strong { font-size: 1.5rem; }
+.payment-detail-section { display: grid; gap: 10px; margin-top: 20px; padding-top: 16px; border-top: 1px solid #e2e8f0; }
+.pay-status.processing { background: #dbeafe; color: #1d4ed8; }
+.pay-status.cancelled { background: #f1f5f9; color: #475569; }
+.pay-status.refunded,.pay-status.partially_refunded { background: #ede9fe; color: #5b21b6; }
+.pay-status.failed { background: #fee2e2; color: #991b1b; }
+@media (max-width: 1150px) { .payments-layout { grid-template-columns: 1fr; } .payment-detail-panel { position: static; max-height: none; } }
+@media (max-width: 760px) { .payments-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); } .payment-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .payments-status-line { gap: 10px; } }

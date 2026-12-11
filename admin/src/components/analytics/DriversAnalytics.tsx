@@ -1,0 +1,1 @@
+export default function DriversAnalytics() { return <section className="panel content-panel"><h3>Chauffeurs</h3><p className="helper-text">Les statistiques chauffeurs ne sont pas encore disponibles dans l'API Analytics.</p></section>; }

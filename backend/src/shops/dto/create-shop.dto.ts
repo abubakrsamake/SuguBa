@@ -121,4 +121,10 @@ export class CreateShopDto {
   @IsString()
   @MaxLength(30)
   payoutPhone?: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
+  merchantCode?: string;
+
+  @IsOptional() @IsString() @MaxLength(50)
+  merchantCodeProvider?: string;
 }

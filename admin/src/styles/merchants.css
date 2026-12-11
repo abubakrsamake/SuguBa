@@ -1,0 +1,8 @@
+/* Styles du module Commerçants. */
+.merchants-summary { margin: 0 0 18px; }
+.merchants-summary .stat-card { padding: 14px 16px; }
+.merchant-tabs { display:flex; flex-wrap:wrap; gap:8px; margin-bottom:20px; border-bottom:1px solid #e2e8f0; padding-bottom:12px; }
+.merchant-tabs button { background:#f1f5f9; color:#334155; border-radius:9px; padding:9px 13px; font-weight:650; }
+.merchant-tabs button.active { background:#2563EB; color:#fff; }
+.status-pill.inactive { background:#e2e8f0; color:#475569; }
+@media (max-width:640px) { .merchant-tabs { gap:5px; } .merchant-tabs button { padding:8px 10px; font-size:.82rem; } }

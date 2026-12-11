@@ -1,0 +1,5 @@
+/* Styles spécifiques au module Utilisateurs. Les composants réutilisent les primitives globales. */
+.users-summary { margin: 0 0 18px; }
+.users-summary .stat-card { padding: 14px 16px; }
+.users-summary .stat-card strong { font-size: 1.6rem; }
+.users-summary .stat-card span { font-size: .82rem; }

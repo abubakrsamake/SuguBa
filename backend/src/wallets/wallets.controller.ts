@@ -5,7 +5,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
 import { PrismaService } from '../prisma/prisma.service';
-import { assertShopPermission, PERMISSIONS } from '../lib/permissions';
+import { assertShopPermission, hasPermission, PERMISSIONS } from '../lib/permissions';
 import { WalletsService } from './wallets.service';
 
 class CreatePayoutDto {
@@ -16,9 +16,13 @@ class CreatePayoutDto {
   @IsString() @MinLength(12) idempotencyKey!: string;
 }
 
+class ReviewPayoutDto {
+  @IsString() @MinLength(5) reason!: string;
+}
+
 class ResolvePayoutDto {
   @IsBoolean() succeeded!: boolean;
-  @IsOptional() @IsString() failureReason?: string;
+  @IsString() @MinLength(5) reason!: string;
 }
 
 @Controller()
@@ -52,15 +56,66 @@ export class WalletsController {
     });
   }
 
+  @Get('admin/payouts')
+  async listAdminPayouts(@CurrentUser() user: RequestUser) {
+    if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
+      throw new ForbiddenException('Accès réservé à ADMIN/SUPERADMIN.');
+    }
+    return this.prisma.merchantPayout.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+      select: {
+        id: true,
+        shopId: true,
+        mode: true,
+        provider: true,
+        amount: true,
+        currency: true,
+        destinationPhone: true,
+        status: true,
+        providerReference: true,
+        requestedById: true,
+        processedAt: true,
+        failureReason: true,
+        createdAt: true,
+        updatedAt: true,
+        shop: { select: { name: true } },
+        wallet: { select: { currency: true } },
+        audits: {
+          orderBy: { createdAt: 'desc' },
+          take: 10,
+          select: {
+            action: true,
+            reason: true,
+            createdAt: true,
+            actor: { select: { name: true } },
+          },
+        },
+      },
+    });
+  }
+
+  @Post('admin/payouts/:payoutId/review')
+  async reviewPayout(
+    @CurrentUser() user: RequestUser,
+    @Param('payoutId') payoutId: string,
+    @Body() dto: ReviewPayoutDto,
+  ) {
+    if (!user.isSuperAdmin && !hasPermission(user, PERMISSIONS.wallets.approve_payout)) {
+      throw new ForbiddenException('Permission wallets.approve_payout requise.');
+    }
+    return this.wallets.reviewManualPayout(payoutId, dto.reason, user.id);
+  }
+
   @Patch('admin/payouts/:payoutId/resolve')
   async resolvePayout(
     @CurrentUser() user: RequestUser,
     @Param('payoutId') payoutId: string,
     @Body() dto: ResolvePayoutDto,
   ) {
-    if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
-      throw new ForbiddenException('Accès réservé à ADMIN/SUPERADMIN.');
+    if (!user.isSuperAdmin && !hasPermission(user, PERMISSIONS.wallets.manage_payout)) {
+      throw new ForbiddenException('Permission wallets.manage_payout requise.');
     }
-    return this.wallets.resolveManualPayout(payoutId, dto.succeeded, dto.failureReason);
+    return this.wallets.resolveManualPayout(payoutId, dto.succeeded, dto.reason, user.id);
   }
 }

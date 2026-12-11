@@ -24,10 +24,21 @@ model User {
   googleSubject       String?            @unique
   email               String?            @unique
   isSuperAdmin        Boolean            @default(false)
+  driverAvailable     Boolean            @default(false)
+  driverLastLatitude  Float?
+  driverLastLongitude Float?
+  driverLocationUpdatedAt DateTime?
   favorites           Favorite[]
   customerOrders      Order[]            @relation("CustomerOrders")
   processedOrders     Order[]            @relation("ProcessedOrders")
   assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
+  driverAudits         DriverAudit[]       @relation("DriverAuditSubject")
+  performedDriverAudits DriverAudit[]     @relation("DriverAuditActor")
+  performedOrderAudits  OrderAudit[]      @relation("OrderAuditActor")
+  customerClaims Claim[] @relation("CustomerClaims")
+  assignedClaims Claim[] @relation("AssignedClaims")
+  claimMessages ClaimMessage[]
+  claimAudits ClaimAudit[]
   conversations       ShopConversation[]
   shopMemberships     ShopMember[]
   messages            ShopMessage[]
@@ -35,10 +46,40 @@ model User {
   permissionOverrides UserPermission[]
   paymentInstructionUpdates PaymentInstructionSettings[]
   paymentInstructionAudits PaymentInstructionAudit[]
+  notifications Notification[]
+  payoutAudits          MerchantPayoutAudit[]
+  createdExpenses       Expense[] @relation("ExpenseCreator")
+  approvedExpenses      Expense[] @relation("ExpenseApprover")
+  paidExpenses          Expense[] @relation("ExpensePayer")
+  expenseApprovals      ExpenseApproval[]
+  expenseAudits         ExpenseAudit[]
+  createdFinanceClosings FinancePeriod[] @relation("FinancePeriodCreator")
+  approvedFinanceClosings FinancePeriod[] @relation("FinancePeriodApprover")
+  lockedFinanceClosings FinancePeriod[] @relation("FinancePeriodLocker")
+  financePeriodAudits FinancePeriodAudit[]
+  updatedNotificationSettings PlatformNotificationSettings[]
+  adminSessions AdminSession[]
+  createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])
   @@map("users")
+}
+
+model DriverAudit {
+  id        String   @id @default(uuid())
+  driverId  String
+  actorId   String
+  action    String
+  details   Json?
+  createdAt DateTime @default(now())
+
+  driver User @relation("DriverAuditSubject", fields: [driverId], references: [id], onDelete: Restrict)
+  actor  User @relation("DriverAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([driverId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("driver_audits")
 }
 
 model AccessRole {
@@ -86,6 +127,8 @@ model Shop {
   description       String?
   logoUrl           String?
   isPublished       Boolean               @default(false)
+  publishedAt       DateTime?
+  publishedById     String?
   createdAt         DateTime              @default(now())
   updatedAt         DateTime              @updatedAt
   addressLandmark   String?
@@ -93,17 +136,24 @@ model Shop {
   commune           String?
   email             String?
   isVerified        Boolean               @default(false)
+  verifiedAt        DateTime?
+  verifiedById      String?
+  verificationReason String?
   latitude          Float?
   longitude         Float?
   neighborhood      String
   openingHours      String?
   payoutPhone       String?
   payoutProvider    String?
+  merchantCode      String?
+  merchantCodeProvider String?
   region            String
   returnPolicy      String?
   sellerType        SellerType            @default(RETAIL_SHOP)
   shopPhone         String
   whatsappPhone     String?
+  externalNotificationsConsent Boolean @default(false)
+  externalNotificationsConsentAt DateTime?
   lowStockThreshold Int                   @default(5)
   subscription      MerchantSubscription?
   wallet            MerchantWallet?
@@ -112,6 +162,7 @@ model Shop {
   payouts           MerchantPayout[]
   orders            Order[]
   products          Product[]
+  documents         ShopDocument[]
   shop_categories   ShopCategory[]
   conversations     ShopConversation[]
   members           ShopMember[]
@@ -120,6 +171,42 @@ model Shop {
   @@index([userId])
   @@index([region, neighborhood, isPublished])
   @@map("shops")
+}
+
+
+enum ShopDocumentType {
+  BUSINESS_REGISTRATION
+  TAX_CERTIFICATE
+  OWNER_IDENTITY
+  PROOF_OF_ADDRESS
+  OTHER
+}
+
+enum ShopDocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+model ShopDocument {
+  id             String             @id @default(uuid())
+  shopId         String
+  type           ShopDocumentType
+  status         ShopDocumentStatus @default(PENDING)
+  originalName   String
+  storedName     String             @unique
+  mimeType       String
+  size           Int
+  uploadedById   String
+  reviewedAt     DateTime?
+  reviewedById   String?
+  reviewNote     String?
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+  shop           Shop               @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, status, createdAt])
+  @@map("shop_documents")
 }
 
 model MerchantSubscription {
@@ -268,6 +355,7 @@ model Order {
   deliveryOtpVerifiedAt      DateTime?
   deliveryConfirmationMethod DeliveryConfirmationMethod?
   notes                      String?
+  cancellationReason         String?
   createdAt                  DateTime                    @default(now())
   updatedAt                  DateTime                    @updatedAt
   processedById              String?
@@ -277,6 +365,8 @@ model Order {
   commission                 OrderCommission?
   refunds                    PaymentRefund[]
   ledgerEntries              LedgerEntry[]
+  audits                     OrderAudit[]
+  claims                     Claim[]
   customer                   User                        @relation("CustomerOrders", fields: [customerId], references: [id])
   processedBy                User?                       @relation("ProcessedOrders", fields: [processedById], references: [id])
   driver                      User?                       @relation("AssignedDriverOrders", fields: [driverId], references: [id], onDelete: SetNull)
@@ -451,6 +541,7 @@ enum LedgerEntryType {
   REFUND_ADJUSTMENT
   MERCHANT_PAYOUT
   PAYOUT_REVERSAL
+  EXPENSE_PAYMENT
 }
 
 enum LedgerAccount {
@@ -462,6 +553,8 @@ enum LedgerAccount {
   PAYMENT_FEES
   CUSTOMER_REFUND
   PAYOUT_CLEARING
+  OPERATING_EXPENSE
+  CASH_BANK
 }
 
 enum LedgerDirection {
@@ -531,6 +624,7 @@ model PaymentTransaction {
   order         Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
   refunds       PaymentRefund[]
   webhookEvents PaymentWebhookEvent[]
+  reconciliationLines PaymentReconciliationLine[]
   ledgerEntries LedgerEntry[]
 
   @@unique([provider, externalTransactionId])
@@ -582,6 +676,7 @@ model LedgerEntry {
   paymentTransactionId String?
   paymentRefundId      String?
   merchantPayoutId     String?
+  expenseId            String?
   type                 LedgerEntryType
   account              LedgerAccount
   direction            LedgerDirection
@@ -598,6 +693,7 @@ model LedgerEntry {
   paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
   paymentRefund      PaymentRefund?      @relation(fields: [paymentRefundId], references: [id], onDelete: Restrict)
   merchantPayout     MerchantPayout?     @relation(fields: [merchantPayoutId], references: [id], onDelete: Restrict)
+  expense            Expense?            @relation(fields: [expenseId], references: [id], onDelete: Restrict)
 
   @@index([journalId])
   @@index([walletId, createdAt])
@@ -674,10 +770,29 @@ model MerchantPayout {
   wallet        MerchantWallet @relation(fields: [walletId], references: [id], onDelete: Restrict)
   shop          Shop           @relation(fields: [shopId], references: [id], onDelete: Restrict)
   ledgerEntries LedgerEntry[]
+  audits        MerchantPayoutAudit[]
 
   @@unique([provider, externalPayoutId])
   @@index([shopId, status, createdAt])
   @@map("merchant_payouts")
+}
+
+
+model MerchantPayoutAudit {
+  id          String   @id @default(uuid())
+  payoutId    String
+  actorId     String
+  action      String
+  reason      String
+  details     Json?
+  createdAt   DateTime @default(now())
+
+  payout MerchantPayout @relation(fields: [payoutId], references: [id], onDelete: Restrict)
+  actor  User           @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([payoutId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("merchant_payout_audits")
 }
 
 
@@ -712,4 +827,404 @@ model PaymentInstructionAudit {
   @@index([createdAt])
   @@index([actorId, createdAt])
   @@map("payment_instruction_audits")
+}
+
+
+model OrderAudit {
+  id              String      @id @default(uuid())
+  orderId         String
+  actorId         String
+  action          String
+  fromStatus      OrderStatus?
+  toStatus        OrderStatus?
+  previousDriverId String?
+  newDriverId     String?
+  reason          String?
+  details         Json?
+  createdAt       DateTime    @default(now())
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  actor User  @relation("OrderAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([orderId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("order_audits")
+}
+
+
+enum ClaimStatus {
+  OPEN
+  IN_PROGRESS
+  WAITING_CUSTOMER
+  RESOLVED
+  REJECTED
+  CLOSED
+}
+
+enum ClaimPriority {
+  LOW
+  NORMAL
+  HIGH
+  URGENT
+}
+
+enum ClaimCategory {
+  ORDER
+  PAYMENT
+  DELIVERY
+  PRODUCT
+  OTHER
+}
+
+model Claim {
+  id           String        @id @default(uuid())
+  customerId   String
+  orderId      String?
+  assignedToId String?
+  category     ClaimCategory
+  priority     ClaimPriority @default(NORMAL)
+  status       ClaimStatus   @default(OPEN)
+  subject      String
+  description  String
+  resolution   String?
+  resolvedAt   DateTime?
+  closedAt     DateTime?
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  customer   User          @relation("CustomerClaims", fields: [customerId], references: [id], onDelete: Restrict)
+  assignedTo User?         @relation("AssignedClaims", fields: [assignedToId], references: [id], onDelete: SetNull)
+  order      Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  messages   ClaimMessage[]
+  audits     ClaimAudit[]
+
+  @@index([customerId, createdAt])
+  @@index([status, priority, createdAt])
+  @@index([assignedToId, status])
+  @@index([orderId])
+  @@map("claims")
+}
+
+model ClaimMessage {
+  id        String   @id @default(uuid())
+  claimId   String
+  senderId  String
+  body      String
+  isInternal Boolean @default(false)
+  createdAt DateTime @default(now())
+
+  claim  Claim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  sender User  @relation(fields: [senderId], references: [id], onDelete: Restrict)
+
+  @@index([claimId, createdAt])
+  @@map("claim_messages")
+}
+
+model ClaimAudit {
+  id        String       @id @default(uuid())
+  claimId   String
+  actorId   String
+  action    String
+  fromStatus ClaimStatus?
+  toStatus   ClaimStatus?
+  note      String?
+  details   Json?
+  createdAt DateTime     @default(now())
+
+  claim Claim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  actor User  @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([claimId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("claim_audits")
+}
+
+
+enum ExpenseCategory {
+  OPERATIONS
+  TRANSPORT
+  EQUIPMENT
+  MARKETING
+  SALARIES
+  UTILITIES
+  RENT
+  MAINTENANCE
+  OTHER
+}
+
+enum ExpenseStatus {
+  DRAFT
+  PENDING_APPROVAL
+  APPROVED
+  REJECTED
+  PAID
+  CANCELLED
+}
+
+enum ExpensePaymentMethod {
+  CASH
+  BANK_TRANSFER
+  MOBILE_MONEY
+  CARD
+}
+
+enum ExpenseApprovalDecision {
+  APPROVED
+  REJECTED
+}
+
+model Expense {
+  id              String                @id @default(uuid())
+  title           String
+  description     String?
+  category        ExpenseCategory
+  amount          Decimal               @db.Decimal(14, 2)
+  currency        String                @default("XOF")
+  vendor          String?
+  reference       String?
+  expenseDate     DateTime
+  status          ExpenseStatus         @default(DRAFT)
+  createdById     String
+  submittedAt     DateTime?
+  approvedById    String?
+  approvedAt      DateTime?
+  rejectionReason String?
+  paidById        String?
+  paidAt          DateTime?
+  paymentMethod   ExpensePaymentMethod?
+  paymentReference String?
+  createdAt       DateTime              @default(now())
+  updatedAt       DateTime              @updatedAt
+
+  createdBy  User @relation("ExpenseCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy User? @relation("ExpenseApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  paidBy     User? @relation("ExpensePayer", fields: [paidById], references: [id], onDelete: Restrict)
+  attachments ExpenseAttachment[]
+  approvals   ExpenseApproval[]
+  audits      ExpenseAudit[]
+  ledgerEntries LedgerEntry[]
+
+  @@index([status, expenseDate])
+  @@index([category, expenseDate])
+  @@index([createdById, createdAt])
+  @@map("expenses")
+}
+
+model ExpenseAttachment {
+  id           String   @id @default(uuid())
+  expenseId    String
+  url          String
+  storageKey   String   @unique
+  originalName String
+  mimeType     String
+  size         Int
+  createdAt    DateTime @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Cascade)
+
+  @@index([expenseId, createdAt])
+  @@map("expense_attachments")
+}
+
+model ExpenseApproval {
+  id         String                 @id @default(uuid())
+  expenseId  String
+  actorId    String
+  decision   ExpenseApprovalDecision
+  comment    String?
+  createdAt  DateTime               @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  actor   User    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([expenseId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("expense_approvals")
+}
+
+model ExpenseAudit {
+  id        String         @id @default(uuid())
+  expenseId String
+  actorId   String
+  action    String
+  fromStatus ExpenseStatus?
+  toStatus   ExpenseStatus?
+  note      String?
+  details   Json?
+  createdAt DateTime       @default(now())
+
+  expense Expense @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  actor   User    @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([expenseId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("expense_audits")
+}
+
+
+enum ReconciliationLineStatus {
+  MATCHED
+  AMOUNT_MISMATCH
+  MISSING_INTERNAL
+  DUPLICATE
+  NOT_SETTLED
+}
+
+enum FinancePeriodStatus {
+  OPEN
+  READY
+  APPROVED
+  LOCKED
+}
+
+model FinancePeriod {
+  id             String              @id @default(uuid())
+  periodKey      String              @unique
+  startsAt       DateTime
+  endsAt         DateTime
+  status         FinancePeriodStatus @default(OPEN)
+  debitTotal     Decimal             @default(0) @db.Decimal(16, 2)
+  creditTotal    Decimal             @default(0) @db.Decimal(16, 2)
+  snapshot       Json?
+  createdById    String
+  approvedById   String?
+  lockedById     String?
+  approvedAt     DateTime?
+  lockedAt       DateTime?
+  createdAt      DateTime            @default(now())
+  updatedAt      DateTime            @updatedAt
+  createdBy      User                @relation("FinancePeriodCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  approvedBy     User?               @relation("FinancePeriodApprover", fields: [approvedById], references: [id], onDelete: Restrict)
+  lockedBy       User?               @relation("FinancePeriodLocker", fields: [lockedById], references: [id], onDelete: Restrict)
+  audits         FinancePeriodAudit[]
+
+  @@index([startsAt, endsAt])
+  @@index([status, startsAt])
+  @@map("finance_periods")
+}
+
+model FinancePeriodAudit {
+  id          String        @id @default(uuid())
+  periodId    String
+  actorId     String
+  action      String
+  details     Json?
+  createdAt   DateTime      @default(now())
+  period      FinancePeriod @relation(fields: [periodId], references: [id], onDelete: Restrict)
+  actor       User          @relation(fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([periodId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("finance_period_audits")
+}
+
+model PaymentReconciliationBatch {
+  id             String   @id @default(uuid())
+  provider       PaymentProvider
+  fileName       String
+  fileHash       String
+  currency       String   @default("XOF")
+  periodStart    DateTime
+  periodEnd      DateTime
+  totalRows      Int
+  matchedRows    Int      @default(0)
+  exceptionRows  Int      @default(0)
+  totalAmount    Decimal  @default(0) @db.Decimal(16, 2)
+  createdById    String
+  createdAt      DateTime @default(now())
+  createdBy      User     @relation("ReconciliationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  lines          PaymentReconciliationLine[]
+
+  @@unique([provider, fileHash])
+  @@index([provider, createdAt])
+  @@index([periodStart, periodEnd])
+  @@map("payment_reconciliation_batches")
+}
+
+model PaymentReconciliationLine {
+  id                    String                   @id @default(uuid())
+  batchId               String
+  rowNumber             Int
+  externalTransactionId String?
+  providerReference     String?
+  transactionDate       DateTime
+  amount                Decimal                  @db.Decimal(14, 2)
+  currency              String                   @default("XOF")
+  providerStatus        String
+  phone                 String?
+  status                ReconciliationLineStatus
+  difference            Decimal?                 @db.Decimal(14, 2)
+  paymentTransactionId  String?
+  rawData               Json?
+  createdAt             DateTime                 @default(now())
+  batch                 PaymentReconciliationBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  paymentTransaction    PaymentTransaction?      @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, status])
+  @@index([externalTransactionId])
+  @@index([providerReference])
+  @@map("payment_reconciliation_lines")
+}
+
+model PlatformNotificationSettings {
+  id             String   @id @default("default")
+  emailEnabled   Boolean  @default(false)
+  smsEnabled     Boolean  @default(false)
+  whatsappEnabled Boolean @default(false)
+  pushEnabled    Boolean  @default(true)
+  updatedById    String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  updatedBy      User?    @relation(fields: [updatedById], references: [id], onDelete: SetNull)
+
+  @@map("platform_notification_settings")
+}
+
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  type      String
+  title     String
+  message   String
+  link      String?
+  readAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model AdminSession {
+  id        String   @id @default(uuid())
+  userId    String
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+  revokedAt DateTime?
+  userAgent String?
+  ipAddress String?
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt, revokedAt])
+  @@map("admin_sessions")
+}
+
+model WhatsAppInboundMessage {
+  id                String   @id @default(uuid())
+  waMessageId       String   @unique
+  fromPhone         String
+  profileName       String?
+  phoneNumberId     String?
+  messageType       String
+  textBody          String?
+  providerTimestamp DateTime?
+  payload           Json
+  receivedAt        DateTime @default(now())
+
+  @@index([fromPhone, receivedAt])
+  @@index([receivedAt])
+  @@map("whatsapp_inbound_messages")
 }

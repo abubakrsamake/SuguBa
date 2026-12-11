@@ -99,19 +99,59 @@ export class WalletsService {
     return payout;
   }
 
-  /** ADMIN/SUPERADMIN confirms a manual transfer or records its failure. */
-  async resolveManualPayout(payoutId: string, succeeded: boolean, failureReason?: string) {
+  /** First administrator records an independent review; no money/status changes occur here. */
+  async reviewManualPayout(payoutId: string, reason: string, actorId: string) {
+    const normalizedReason = reason.trim();
+    if (normalizedReason.length < 5) throw new ConflictException('Un motif d’au moins 5 caractères est obligatoire.');
+    return this.prisma.$transaction(async (tx) => {
+      const payout = await tx.merchantPayout.findUnique({ where: { id: payoutId } });
+      if (!payout) throw new NotFoundException('Reversement introuvable.');
+      if (payout.mode !== MerchantPayoutMode.MANUAL || payout.status !== MerchantPayoutStatus.REQUESTED) {
+        throw new ConflictException('Ce reversement ne peut pas être examiné manuellement.');
+      }
+      if (payout.requestedById === actorId) {
+        throw new ConflictException('Le demandeur ne peut pas examiner son propre reversement.');
+      }
+      const priorReview = await tx.merchantPayoutAudit.findFirst({
+        where: { payoutId, action: 'MANUAL_PAYOUT_REVIEWED' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (priorReview) throw new ConflictException('Ce reversement a déjà été examiné et attend une décision par un autre administrateur.');
+      await tx.merchantPayoutAudit.create({
+        data: { payoutId, actorId, action: 'MANUAL_PAYOUT_REVIEWED', reason: normalizedReason },
+      });
+      return { id: payoutId, reviewRecorded: true };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  /** A second administrator records the externally verified outcome. */
+  async resolveManualPayout(payoutId: string, succeeded: boolean, reason: string, actorId: string) {
     return this.prisma.$transaction(async (tx) => {
       const payout = await tx.merchantPayout.findUnique({ where: { id: payoutId } });
       if (!payout) throw new NotFoundException('Reversement introuvable.');
       if (payout.mode !== MerchantPayoutMode.MANUAL || payout.status !== MerchantPayoutStatus.REQUESTED) {
         throw new ConflictException('Ce reversement ne peut pas être traité manuellement.');
       }
+      const normalizedReason = reason.trim();
+      if (normalizedReason.length < 5) throw new ConflictException('Un motif d’au moins 5 caractères est obligatoire.');
+      if (payout.requestedById === actorId) {
+        throw new ConflictException('Le demandeur ne peut pas traiter son propre reversement.');
+      }
+      const review = await tx.merchantPayoutAudit.findFirst({
+        where: { payoutId, action: 'MANUAL_PAYOUT_REVIEWED' },
+        orderBy: { createdAt: 'desc' },
+      });
+      if (!review) throw new ConflictException('Un premier examen par un administrateur est obligatoire.');
+      if (review.actorId === actorId) {
+        throw new ConflictException('La décision finale doit être prise par un administrateur différent de celui qui a examiné le reversement.');
+      }
       if (succeeded) {
-        return tx.merchantPayout.update({
+        const updated = await tx.merchantPayout.update({
           where: { id: payoutId },
           data: { status: MerchantPayoutStatus.SUCCEEDED, processedAt: new Date() },
         });
+        await tx.merchantPayoutAudit.create({ data: { payoutId, actorId, action: 'MANUAL_PAYOUT_SUCCEEDED', reason: normalizedReason } });
+        return updated;
       }
 
       const wallet = await tx.merchantWallet.findUniqueOrThrow({ where: { id: payout.walletId } });
@@ -134,10 +174,12 @@ export class WalletsService {
           },
         });
       }
-      return tx.merchantPayout.update({
+      const updated = await tx.merchantPayout.update({
         where: { id: payoutId },
-        data: { status: MerchantPayoutStatus.FAILED, failureReason: failureReason ?? 'Reversement manuel échoué', processedAt: new Date() },
+        data: { status: MerchantPayoutStatus.FAILED, failureReason: normalizedReason, processedAt: new Date() },
       });
+      await tx.merchantPayoutAudit.create({ data: { payoutId, actorId, action: 'MANUAL_PAYOUT_FAILED', reason: normalizedReason } });
+      return updated;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 }

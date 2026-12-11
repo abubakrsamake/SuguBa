@@ -46,21 +46,23 @@ export class ReportingService {
     };
   }
 
-  async adminFinanceSummary() {
+  async adminFinanceSummary(days = 365) {
+    const from = new Date();
+    from.setDate(from.getDate() - Math.min(3650, Math.max(1, days)));
     const [earned, held, wallets, byProvider] = await Promise.all([
       this.prisma.ledgerEntry.aggregate({
-        where: { account: 'PLATFORM_EARNED', direction: 'CREDIT' },
+        where: { account: 'PLATFORM_EARNED', direction: 'CREDIT', createdAt: { gte: from } },
         _sum: { amount: true },
       }),
       this.prisma.ledgerEntry.aggregate({
-        where: { account: 'PLATFORM_PENDING', direction: 'CREDIT' },
+        where: { account: 'PLATFORM_PENDING', direction: 'CREDIT', createdAt: { gte: from } },
         _sum: { amount: true },
       }),
       this.prisma.merchantWallet.aggregate({
         _sum: { pendingBalance: true, availableBalance: true },
       }),
       this.prisma.paymentTransaction.groupBy({
-        by: ['provider'], where: { status: 'PAID' },
+        by: ['provider'], where: { status: 'PAID', createdAt: { gte: from } },
         _sum: { amount: true }, _count: { _all: true },
       }),
     ]);
@@ -70,6 +72,61 @@ export class ReportingService {
       merchantPending: wallets._sum.pendingBalance ?? 0,
       merchantAvailable: wallets._sum.availableBalance ?? 0,
       providerVolumes: byProvider,
+      periodDays: days,
     };
+  }
+
+  async adminFinanceCommissions(page = 1, limit = 20, status?: string) {
+    const safePage = Math.max(1, Math.floor(page));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    const where = status ? { status: status as any } : {};
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.orderCommission.findMany({
+        where, orderBy: { createdAt: 'desc' }, skip: (safePage - 1) * safeLimit, take: safeLimit,
+        select: {
+          id: true, orderId: true, shopId: true, commissionRateBps: true, commissionBase: true,
+          grossPlatformCommission: true, netPlatformAmount: true, netMerchantAmount: true,
+          status: true, createdAt: true, earnedAt: true, shop: { select: { name: true } },
+        },
+      }),
+      this.prisma.orderCommission.count({ where }),
+    ]);
+    return { items, pagination: { page: safePage, limit: safeLimit, total, totalPages: Math.ceil(total / safeLimit) } };
+  }
+
+  async adminFinanceBalances(page = 1, limit = 20, search = '') {
+    const safePage = Math.max(1, Math.floor(page));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    const where = search ? { shop: { name: { contains: search, mode: 'insensitive' as const } } } : {};
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.merchantWallet.findMany({
+        where, orderBy: { updatedAt: 'desc' }, skip: (safePage - 1) * safeLimit, take: safeLimit,
+        select: {
+          id: true, shopId: true, currency: true, pendingBalance: true, availableBalance: true,
+          debtBalance: true, updatedAt: true,
+          shop: { select: { name: true, region: true, neighborhood: true } },
+        },
+      }),
+      this.prisma.merchantWallet.count({ where }),
+    ]);
+    return { items, pagination: { page: safePage, limit: safeLimit, total, totalPages: Math.ceil(total / safeLimit) } };
+  }
+
+  async adminFinanceLedger(page = 1, limit = 20, account?: string) {
+    const safePage = Math.max(1, Math.floor(page));
+    const safeLimit = Math.min(100, Math.max(1, Math.floor(limit)));
+    const where = account ? { account: account as any } : {};
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.ledgerEntry.findMany({
+        where, orderBy: { createdAt: 'desc' }, skip: (safePage - 1) * safeLimit, take: safeLimit,
+        select: {
+          id: true, journalId: true, shopId: true, orderId: true, expenseId: true, type: true, account: true,
+          direction: true, amount: true, currency: true, idempotencyKey: true, createdAt: true,
+          shop: { select: { name: true } },
+        },
+      }),
+      this.prisma.ledgerEntry.count({ where }),
+    ]);
+    return { items, pagination: { page: safePage, limit: safeLimit, total, totalPages: Math.ceil(total / safeLimit) } };
   }
 }

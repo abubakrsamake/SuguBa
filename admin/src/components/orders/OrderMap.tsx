@@ -1,0 +1,1 @@
+export default function OrderMap(){return <section className="order-map-panel"><h4>Localisation de livraison</h4><p className="order-note">Aucune coordonnée GPS ni adresse exploitable n’est actuellement exposée par le modèle de commande. La carte sera activée lorsque ces données seront disponibles.</p></section>}

@@ -21,6 +21,13 @@ import { ReportingModule } from './reporting/reporting.module';
 import { WalletsModule } from './wallets/wallets.module';
 import { RefundsModule } from './refunds/refunds.module';
 import { PaymentInstructionsModule } from './payment-instructions/payment-instructions.module';
+import { DriversModule } from './drivers/drivers.module';
+import { ClaimsModule } from './claims/claims.module';
+import { ExpensesModule } from './expenses/expenses.module';
+import { FinanceClosingModule } from './finance-closing/finance-closing.module';
+import { PaymentReconciliationModule } from './payment-reconciliation/payment-reconciliation.module';
+import { NotificationSettingsModule } from './notification-settings/notification-settings.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -45,6 +52,13 @@ import { PaymentInstructionsModule } from './payment-instructions/payment-instru
     WalletsModule,
     RefundsModule,
     PaymentInstructionsModule,
+    DriversModule,
+    ClaimsModule,
+    ExpensesModule,
+    FinanceClosingModule,
+    PaymentReconciliationModule,
+    NotificationSettingsModule,
+    NotificationsModule,
   ],
   controllers: [],
   providers: [RolesGuard],

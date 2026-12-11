@@ -1,0 +1,1 @@
+export default function OrderMerchantPanel({name}:{name?:string}){return <div><dt>Boutique</dt><dd>{name??'—'}</dd></div>}

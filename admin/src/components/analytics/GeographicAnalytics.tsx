@@ -1,0 +1,1 @@
+export default function GeographicAnalytics() { return <section className="panel content-panel"><h3>Analyse géographique</h3><p className="helper-text">Les agrégats par région et quartier ne sont pas encore exposés par le backend.</p></section>; }

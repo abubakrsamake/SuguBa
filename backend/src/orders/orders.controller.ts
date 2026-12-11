@@ -35,6 +35,11 @@ export class OrdersController {
     return this.ordersService.list(user, query);
   }
 
+  @Get('dashboard')
+  async dashboard(@CurrentUser() user: RequestUser) {
+    return this.ordersService.getDashboard(user);
+  }
+
   @Get('export')
   async export(@CurrentUser() user: RequestUser, @Query(new ZodValidationPipe(z.object({ shopId: z.string().uuid().optional() }))) query: { shopId?: string }) {
     const rows = await this.ordersService.exportCsv(user, query.shopId);
@@ -78,6 +83,6 @@ export class OrdersController {
     @Param('id', ParseUUIDPipe) id: string,
     @Body(new ZodValidationPipe(updateOrderStatusSchema)) dto: UpdateOrderStatusDto,
   ) {
-    return this.ordersService.updateStatus(user, id, dto.status);
+    return this.ordersService.updateStatus(user, id, dto.status, dto.reason);
   }
 }

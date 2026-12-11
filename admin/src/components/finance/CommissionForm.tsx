@@ -1,0 +1,1 @@
+export default function CommissionForm() { return <p className="finance-note">Le taux est enregistré par commande dans le journal des commissions. La modification globale du barème n’est pas activée : elle nécessite une règle métier versionnée et une validation administrative.</p>; }

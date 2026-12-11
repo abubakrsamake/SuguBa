@@ -1,0 +1,1 @@
+export default function SystemAlerts(){return <div className="settings-card"><h4>Alertes système</h4><p>Aucun flux d’alertes centralisé n’est encore disponible. Les erreurs des modules sont présentées directement dans leurs écrans.</p></div>}

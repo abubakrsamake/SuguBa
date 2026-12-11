@@ -2,10 +2,11 @@ import { ConflictException, Injectable, NotFoundException, UnauthorizedException
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, Role, SubscriptionStatus, User, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { getEffectiveShopPermissions, resolvePermissions } from '../lib/permissions';
 import { LoginInput } from '../common/validation/schemas';
-import { ClientRegistrationInput } from '../common/validation/schemas';
+import { ClientRegistrationInput, MerchantRegistrationInput } from '../common/validation/schemas';
 import { GoogleIdentityService } from './google-identity.service';
 import { RequestUser } from '../common/types/request-user.type';
 
@@ -47,6 +48,54 @@ export class AuthService {
     return this.issueSession(user);
   }
 
+  async loginMerchantDossier(loginInput: LoginInput) {
+    const user = loginInput.identifier
+      ? await this.findByIdentifier(loginInput.identifier)
+      : await this.prisma.user.findFirst({
+          where: {
+            AND: [
+              ...(loginInput.id ? [{ id: loginInput.id }] : []),
+              ...(loginInput.username ? [{ username: loginInput.username }] : []),
+              ...(loginInput.phone ? [{ phone: loginInput.phone }] : []),
+              ...(loginInput.email ? [{ email: { equals: loginInput.email, mode: 'insensitive' as const } }] : []),
+            ],
+          },
+        });
+
+    if (!user || user.role !== Role.MERCHANT || !user.passwordHash ||
+        !(await bcrypt.compare(loginInput.password, user.passwordHash))) {
+      throw new UnauthorizedException('Identifiants marchand invalides.');
+    }
+
+    const shop = await this.prisma.shop.findFirst({
+      where: { userId: user.id },
+      select: { id: true, name: true, isVerified: true, isPublished: true },
+    });
+    if (!shop) throw new UnauthorizedException('Aucun dossier marchand associé à ce compte.');
+
+    const access_token = user.status === UserStatus.PENDING
+      ? this.jwtService.sign(
+          { sub: user.id, onboarding: true, shopId: shop.id },
+          { expiresIn: '7d' },
+        )
+      : user.status === UserStatus.ACTIVE
+        ? (await this.issueSession(user)).access_token
+        : null;
+
+    if (!access_token) {
+      throw new UnauthorizedException('Ce compte marchand ne peut pas accéder au dossier. Contactez le support SuguBa.');
+    }
+
+    return {
+      access_token,
+      shopId: shop.id,
+      shopName: shop.name,
+      accountStatus: user.status,
+      isVerified: shop.isVerified,
+      isPublished: shop.isPublished,
+    };
+  }
+
   private async findByIdentifier(identifier: string) {
     const users = await this.prisma.user.findMany({
       where: {
@@ -73,6 +122,72 @@ export class AuthService {
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
         throw new ConflictException('Ce nom d’utilisateur est déjà utilisé.');
+      }
+      throw error;
+    }
+  }
+
+
+  async registerMerchant(input: MerchantRegistrationInput) {
+    const passwordHash = await bcrypt.hash(input.password, 12);
+    const slugBase = input.shopName.toLowerCase().trim()
+      .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+      .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 65) || 'boutique';
+    const slug = `${slugBase}-${randomUUID().slice(0, 8)}`;
+
+    try {
+      const application = await this.prisma.$transaction(async (tx) => {
+        const user = await tx.user.create({
+          data: {
+            name: input.name,
+            username: input.username,
+            phone: input.phone,
+            passwordHash,
+            role: Role.MERCHANT,
+            status: UserStatus.PENDING,
+          },
+          select: { id: true, name: true, username: true, phone: true, role: true, status: true },
+        });
+        const shop = await tx.shop.create({
+          data: {
+            userId: user.id,
+            name: input.shopName,
+            slug,
+            description: input.description || null,
+            sellerType: input.sellerType,
+            region: input.region,
+            commune: input.commune || null,
+            neighborhood: input.neighborhood,
+            addressLandmark: input.addressLandmark || null,
+            shopPhone: input.shopPhone,
+            whatsappPhone: input.whatsappPhone || null,
+            externalNotificationsConsent: input.externalNotificationsConsent ?? false,
+            externalNotificationsConsentAt: input.externalNotificationsConsent ? new Date() : null,
+            email: input.email || null,
+            merchantCode: input.merchantCode || null,
+            merchantCodeProvider: input.merchantCodeProvider || null,
+            isVerified: false,
+            isPublished: false,
+          },
+          select: { id: true, name: true, slug: true, region: true, neighborhood: true, isVerified: true, isPublished: true },
+        });
+        return { user, shop };
+      });
+      const onboardingToken = this.jwtService.sign(
+        { sub: application.user.id, onboarding: true, shopId: application.shop.id },
+        { expiresIn: '7d' },
+      );
+      return {
+        ...application,
+        onboardingToken,
+        message: 'Votre demande d’inscription marchand a été reçue. Vous pouvez maintenant transmettre vos justificatifs.',
+      };
+    } catch (error) {
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const target = Array.isArray(error.meta?.target) ? error.meta.target.join(',') : String(error.meta?.target ?? '');
+        if (target.includes('phone')) throw new ConflictException('Ce numéro de téléphone est déjà utilisé.');
+        if (target.includes('username')) throw new ConflictException('Ce nom d’utilisateur est déjà utilisé.');
+        throw new ConflictException('Certaines informations sont déjà utilisées.');
       }
       throw error;
     }
@@ -105,8 +220,12 @@ export class AuthService {
       access.permissionOverrides,
       access.isSuperAdmin,
     );
+    const sessionId = user.role === Role.ADMIN
+      ? (await this.prisma.adminSession.create({ data: { userId: user.id, expiresAt: this.adminSessionExpiry() }, select: { id: true } })).id
+      : undefined;
     const payload = {
       sub: user.id,
+      ...(sessionId ? { sid: sessionId, jti: randomUUID() } : {}),
       phone: user.phone,
       username: user.username ?? user.name,
       role: user.role,
@@ -127,6 +246,13 @@ export class AuthService {
         permissions,
       },
     };
+  }
+
+  private adminSessionExpiry() {
+    const configured = process.env.JWT_EXPIRES_IN ?? '15m';
+    const match = /^(\d+)(s|m|h|d)$/.exec(configured);
+    const duration = match ? Number(match[1]) * ({ s: 1000, m: 60_000, h: 3_600_000, d: 86_400_000 }[match[2] as 's'|'m'|'h'|'d']) : 15 * 60_000;
+    return new Date(Date.now() + duration);
   }
 
   async getMe(requestUser: RequestUser) {

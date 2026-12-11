@@ -226,6 +226,18 @@ export class DeliveryService {
           },
         });
       }
+      if (order.driverId) {
+        await tx.orderAudit.create({
+          data: {
+            orderId,
+            actorId: order.driverId,
+            action: 'DELIVERY_CONFIRMED',
+            fromStatus: OrderStatus.DELIVERING,
+            toStatus: OrderStatus.DELIVERED,
+            details: { confirmationMethod: method },
+          },
+        });
+      }
       return tx.order.update({
         where: { id: orderId },
         data: {

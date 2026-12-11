@@ -1,6 +1,20 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
-import { API_BASE, apiRequest, jsonOptions, uploadImages } from './api';
-import AnalyticsDashboard from './AnalyticsDashboard';
+import { API_BASE, apiRequest, jsonOptions, uploadImages } from './services/api';
+import AnalyticsModule from './components/analytics/AnalyticsModule';
+import SettingsModule from './components/settings/SettingsModule';
+import DriversModule from './components/drivers/DriversModule';
+import OrdersModule from './components/orders/OrdersModule';
+import FinanceModule from './components/finance/FinanceModule';
+import PaymentsModule from './components/payments/PaymentsModule';
+import UsersModule from './components/users/UsersModule';
+import UsersDetails from './components/users/UserDetails';
+import ModularUserForm from './components/users/UserForm';
+import MerchantsModule from './components/merchants/MerchantsModule';
+import CustomersModule from './components/customers/CustomersModule';
+import NotificationsBell from './components/notifications/NotificationsBell';
+import MerchantDetails from './components/merchants/MerchantDetails';
+import MerchantDocumentsPanel from './components/merchants/MerchantDocumentsPanel';
+import MerchantApprovalDialog from './components/merchants/MerchantApprovalDialog';
 import {
   AuthProfileResponse,
   AuthUser,
@@ -19,13 +33,19 @@ import {
 type Section =
   | 'dashboard'
   | 'shops'
+  | 'my-shop'
   | 'categories'
   | 'products'
   | 'members'
   | 'orders'
   | 'users'
+  | 'customers'
+  | 'drivers'
   | 'finance'
-  | 'payment-settings';
+  | 'payments'
+  | 'payment-settings'
+  | 'profile'
+  | 'settings';
 type ModalState =
   | { kind: 'detail'; title: string; content: ReactNode }
   | { kind: 'form'; title: string; content: ReactNode }
@@ -43,6 +63,7 @@ const PERMISSIONS = [
   'orders.view_order',
   'orders.change_order_status',
   'orders.cancel_order',
+  'orders.assign_driver',
   'subscriptions.view_subscription',
 ];
 const ORDER_STATUSES = ['PENDING', 'CONFIRMED', 'DELIVERING', 'DELIVERED', 'CANCELLED'];
@@ -83,8 +104,15 @@ function App() {
   const [categories, setCategories] = useState<Category[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [users, setUsers] = useState<User[]>([]);
+  const [userTotal, setUserTotal] = useState(0);
+  const [userPage, setUserPage] = useState(1);
+  const [userRoleFilter, setUserRoleFilter] = useState('');
+  const [userStatusFilter, setUserStatusFilter] = useState('');
+  const [shopVerificationFilter, setShopVerificationFilter] = useState('');
+  const [shopPublicationFilter, setShopPublicationFilter] = useState('');
   const [members, setMembers] = useState<Member[]>([]);
   const [selectedShopId, setSelectedShopId] = useState('');
+  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
 
   const showError = (reason: unknown) => {
@@ -145,17 +173,6 @@ function App() {
         setCategories([]);
         failures.push(`Catégories : ${categoryResult.reason instanceof Error ? categoryResult.reason.message : 'chargement impossible'}`);
       }
-      if (currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user')) {
-        try {
-          const userData = await apiRequest<Paginated<User>>('/users?limit=100');
-          setUsers(userData.items);
-        } catch (reason) {
-          setUsers([]);
-          failures.push(`Utilisateurs : ${reason instanceof Error ? reason.message : 'chargement impossible'}`);
-        }
-      } else {
-        setUsers([]);
-      }
       setError(failures.join(' · '));
     } catch (reason) {
       showError(reason);
@@ -163,6 +180,27 @@ function App() {
       setWorking(false);
     }
   }, [currentUser]);
+
+  const loadUsers = useCallback(async () => {
+    if (currentUser?.role !== 'ADMIN' || !currentUser.permissions.includes('users.view_user')) {
+      setUsers([]);
+      setUserTotal(0);
+      return;
+    }
+    const params = new URLSearchParams({ page: String(userPage), limit: '20' });
+    if (search.trim()) params.set('q', search.trim());
+    if (userRoleFilter) params.set('role', userRoleFilter);
+    if (userStatusFilter) params.set('status', userStatusFilter);
+    try {
+      const result = await apiRequest<Paginated<User>>(`/users?${params.toString()}`);
+      setUsers(result.items);
+      setUserTotal(result.total);
+    } catch (reason) {
+      setUsers([]);
+      setUserTotal(0);
+      showError(reason);
+    }
+  }, [currentUser, userPage, search, userRoleFilter, userStatusFilter]);
 
   const loadMembers = useCallback(async () => {
     if (!selectedShopId) {
@@ -187,6 +225,10 @@ function App() {
   useEffect(() => {
     if (section === 'members') void loadMembers();
   }, [section, loadMembers]);
+
+  useEffect(() => {
+    if (section === 'users') void loadUsers();
+  }, [section, loadUsers]);
 
   const submitLogin = async (event: FormEvent) => {
     event.preventDefault();
@@ -213,6 +255,7 @@ function App() {
     setNotice(message);
     await loadData();
     if (section === 'members') await loadMembers();
+    if (section === 'users') await loadUsers();
     window.setTimeout(() => setNotice(''), 3500);
   };
 
@@ -240,8 +283,16 @@ function App() {
     return needle ? items.filter((item) => text(item).toLowerCase().includes(needle)) : items;
   };
 
-  const openShopForm = (shop?: Shop) => {
-    const merchants = users.filter((user) => user.role === 'MERCHANT' && user.status === 'ACTIVE');
+  const openShopForm = async (shop?: Shop) => {
+    let merchants = users.filter((user) => user.role === 'MERCHANT' && user.status === 'ACTIVE');
+    if (!shop && merchants.length === 0) {
+      const result = await apiRequest<Paginated<User>>('/users?role=MERCHANT&status=ACTIVE&limit=100');
+      merchants = result.items;
+    }
+    if (!shop && merchants.length === 0) {
+      setError('Aucun compte marchand actif. Créez ou activez d’abord un utilisateur avec le rôle MERCHANT.');
+      return;
+    }
     setModal({
       kind: 'form',
       title: shop ? 'Modifier la boutique' : 'Ajouter une boutique',
@@ -249,6 +300,7 @@ function App() {
         <ShopForm
           shop={shop}
           merchants={merchants}
+          canReview={currentUser?.role === 'ADMIN' && (currentUser.permissions.includes('shops.verify_shop') || currentUser.isSuperAdmin)}
           onCancel={() => setModal(null)}
           onSubmit={(payload) =>
             void mutate(
@@ -319,8 +371,10 @@ function App() {
       kind: 'form',
       title: user ? 'Modifier l’utilisateur' : 'Ajouter un utilisateur',
       content: (
-        <UserForm
+        <ModularUserForm
           user={user}
+          canManageRole={currentUser?.isSuperAdmin ?? false}
+          canManageStatus={currentUser?.permissions.includes('users.manage_user_status') ?? false}
           onCancel={() => setModal(null)}
           onSubmit={(payload) =>
             void mutate(
@@ -406,16 +460,20 @@ function App() {
     });
   };
 
-  const navItems: Array<{ id: Section; label: string }> = [
-    { id: 'dashboard', label: 'Tableau de bord' },
-    { id: 'shops', label: 'Boutiques' },
-    { id: 'categories', label: 'Catégories' },
-    { id: 'products', label: 'Produits' },
-    { id: 'members', label: 'Agents & permissions' },
-    { id: 'orders', label: 'Commandes' },
-    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs' }] : []),
-    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('finance.view_global')? [{ id: 'finance' as const, label: 'Finances' }]: []),
-    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payment-settings' as const, label: 'Paiements Mobile Money' }] : []),
+  const navItems: Array<{ id: Section; label: string; icon: string }> = [
+    { id: 'dashboard', label: 'Tableau de bord', icon: '▦' },
+    ...(currentUser?.role === 'ADMIN' ? [{ id: 'shops' as const, label: 'Boutiques', icon: '▣' }] : []),
+    ...(currentUser?.role === 'MERCHANT' ? [{ id: 'my-shop' as const, label: 'Ma boutique', icon: '⌂' }] : []),
+    { id: 'categories', label: 'Catégories', icon: '▤' },
+    { id: 'products', label: 'Produits', icon: '◇' },
+    { id: 'members', label: 'Agents & permissions', icon: '♙' },
+    { id: 'orders', label: 'Commandes', icon: '▱' },
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs', icon: '♧' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'customers' as const, label: 'Clients', icon: '♙' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs', icon: '➤' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances', icon: '▥' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payments' as const, label: 'Transactions', icon: '◈' }] : []),
+
   ];
 
   if (loading) {
@@ -456,8 +514,8 @@ function App() {
 
   return (
     <div className="admin-shell">
-      <aside className="sidebar">
-        <Brand />
+      <aside className={`sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
+        <div className="sidebar-heading"><Brand /><button type="button" className="sidebar-toggle" aria-label={sidebarCollapsed ? 'Développer le menu' : 'Réduire le menu'} onClick={() => setSidebarCollapsed((value) => !value)}>{sidebarCollapsed ? '☰' : '‹'}</button></div>
         <nav className="nav-links" aria-label="Navigation administration">
           {navItems.map((item) => (
             <button
@@ -468,25 +526,17 @@ function App() {
                 setSearch('');
               }}
             >
-              {item.label}
+              <span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-label">{item.label}</span>
             </button>
           ))}
         </nav>
-        <div className="sidebar-card">
-          <p className="small-label">Session</p>
-          <strong>{currentUser.name}</strong>
-          <span>{currentUser.role}</span>
-          <button
-            className="ghost-btn logout-btn"
-            onClick={() => {
-              localStorage.removeItem('suguba-admin-token');
-              setCurrentUser(null);
-              setProfile(null);
-              setSection('dashboard');
-            }}
-          >
-            Déconnexion
+        <div className="sidebar-account">
+          <button type="button" className={`account-profile ${section === 'profile' ? 'active' : ''}`} onClick={() => setSection('profile')} title="Mon profil">
+            {currentUser.photoUrl ? <img className="account-avatar" src={currentUser.photoUrl} alt="Photo de profil" /> : <span className="account-avatar avatar-fallback">{currentUser.name.trim().charAt(0).toUpperCase()}</span>}
+            <span className="account-meta"><strong>{currentUser.name}</strong><small>{currentUser.role}</small></span>
           </button>
+          <button type="button" className={`account-link ${section === 'settings' ? 'active' : ''}`} onClick={() => setSection('settings')}><span className="nav-icon">⚙</span><span className="nav-label">Paramètres</span></button>
+          <button type="button" className="account-link logout-btn" onClick={() => { localStorage.removeItem('suguba-admin-token'); setCurrentUser(null); setProfile(null); setSection('dashboard'); }}><span className="nav-icon">↪</span><span className="nav-label">Déconnexion</span></button>
         </div>
       </aside>
 
@@ -494,7 +544,7 @@ function App() {
         <header className="topbar admin-topbar">
           <div>
             <p className="small-label">Administration</p>
-            <h2>{navItems.find((item) => item.id === section)?.label}</h2>
+            <h2>{section === 'profile' ? 'Mon profil' : section === 'settings' ? 'Paramètres' : navItems.find((item) => item.id === section)?.label}</h2>
           </div>
           {section !== 'dashboard' && (
             <label className="search-box">
@@ -503,56 +553,78 @@ function App() {
                 aria-label="Rechercher"
                 placeholder="Rechercher…"
                 value={search}
-                onChange={(event) => setSearch(event.target.value)}
+                onChange={(event) => { setSearch(event.target.value); if (section === 'users') setUserPage(1); }}
               />
             </label>
           )}
-          <button className="ghost-btn" onClick={() => { void loadData(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
+          <div className="topbar-actions">
+            {currentUser.role === 'ADMIN' && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); }} />}
+            <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
             {working ? 'Actualisation…' : 'Actualiser'}
-          </button>
+            </button>
+          </div>
         </header>
 
         {error && <div className="error-box global-message">{error}</div>}
         {notice && <div className="success-box global-message">{notice}</div>}
 
-        {section === 'dashboard' && (
-          <AnalyticsDashboard user={currentUser} profile={profile} refresh={dashboardRefresh} />
+        {section === 'drivers' && (
+          <DriversModule
+            search={search}
+            canManageAvailability={currentUser?.permissions.includes('users.manage_user_status') ?? false}
+          />
         )}
 
-        {section === 'shops' && (
+        {section === 'dashboard' && (
+          <AnalyticsModule user={currentUser} profile={profile} refresh={dashboardRefresh} />
+        )}
+
+        {section === 'my-shop' && currentUser.role === 'MERCHANT' && (
           <section className="panel content-panel">
-            <PanelHeader
-              label="Catalogue boutique"
-              title={`${shops.length} boutiques`}
-              action={<button className="primary-btn" onClick={() => openShopForm()}>Ajouter</button>}
-            />
-            <DataTable
-              columns={['Boutique', 'Propriétaire', 'Zone', 'État', 'Actions']}
-              empty="Aucune boutique trouvée."
-              rows={filtered(shops, (shop) => `${shop.name} ${shop.region} ${shop.neighborhood}`).map((shop) => [
-                <EntityTitle key="name" title={shop.name} subtitle={shop.slug} />,
-                users.find((user) => user.id === shop.userId)?.name ?? shop.userId.slice(0, 8),
-                `${shop.region} / ${shop.neighborhood}`,
-                isShopAvailable(shop) ? 'Active' : 'Inactive',
-                <Status
-                  key="status"
-                  active={isShopAvailable(shop)}
-                  label={isShopAvailable(shop) ? 'Active' : 'Inactive'}
-                />,
-                <RowActions
-                  key="actions"
-                  onView={() => setModal({ kind: 'detail', title: shop.name, content: <ShopDetail shop={shop} /> })}
-                  onEdit={() => openShopForm(shop)}
-                  onDelete={() =>
-                    confirmDelete(
-                      'Désactiver cette boutique ? Elle sera retirée du catalogue.',
-                      () => apiRequest(`/shops/${shop.id}`, jsonOptions('DELETE')),
-                    )
-                  }
-                />,
-              ])}
-            />
+            <PanelHeader label="Espace commerçant" title="Ma boutique" action={shops[0] ? <button className="primary-btn" onClick={() => { void openShopForm(shops[0]).catch(showError); }}>Modifier ma boutique</button> : undefined} />
+            {shops[0] ? <><div className="shop-owner-summary"><div><h3>{shops[0].name}</h3><p>{shops[0].region} · {shops[0].neighborhood}</p></div><Status active={isShopAvailable(shops[0])} label={isShopAvailable(shops[0]) ? 'Active' : 'En attente de validation'} /></div><p className="helper-text">Vous gérez uniquement votre boutique et les agents autorisés. La création et l’administration des comptes commerçants sont réservées à l’administration.</p></> : <div className="empty-state"><h3>Aucune boutique associée</h3><p>Contactez l’administration pour créer ou rattacher votre boutique à votre compte.</p></div>}
           </section>
+        )}
+
+        {section === 'shops' && currentUser.role === 'ADMIN' && (
+          <MerchantsModule
+            shops={shops}
+            users={users}
+            search={search}
+            verification={shopVerificationFilter}
+            publication={shopPublicationFilter}
+            products={products}
+            onVerificationChange={setShopVerificationFilter}
+            onPublicationChange={setShopPublicationFilter}
+            canCreate={currentUser.isSuperAdmin}
+            onCreate={() => { void openShopForm().catch(showError); }}
+            onView={(shop) => setModal({ kind: 'detail', title: shop.name, content: (
+              <MerchantDetails
+                shop={shop}
+                ownerName={users.find((user) => user.id === shop.userId)?.name ?? shop.userId}
+                products={products.filter((product) => product.shopId === shop.id)}
+                canReviewDocuments={currentUser.permissions.includes('shops.verify_shop')}
+                onApproval={() => setModal({ kind: 'form', title: `Validation : ${shop.name}`, content: (
+                  <MerchantApprovalDialog
+                    open
+                    shopName={shop.name}
+                    verified={shop.isVerified}
+                    published={shop.isPublished}
+                    onCancel={() => setModal(null)}
+                    onConfirm={(payload) => void mutate(
+                      () => apiRequest(`/shops/${shop.id}`, jsonOptions('PATCH', payload)),
+                      'Statut de la boutique mis à jour.',
+                    )}
+                  />
+                ) })}
+              />
+            ) })}
+            onEdit={(shop) => { void openShopForm(shop).catch(showError); }}
+            onDeactivate={(shop) => confirmDelete(
+              'Désactiver cette boutique ? Elle sera retirée du catalogue.',
+              () => apiRequest(`/shops/${shop.id}`, jsonOptions('DELETE')),
+            )}
+          />
         )}
 
         {section === 'products' && (
@@ -718,11 +790,11 @@ function App() {
             <PanelHeader
               label="Equipe et droits"
               title="Agents de boutique"
-              action={<button className="primary-btn" disabled={!selectedShopId} onClick={() => openMemberForm()}>Ajouter</button>}
+              action={<button className="primary-btn" disabled={!selectedShopId || (currentUser.role !== 'ADMIN' && currentUser.role !== 'MERCHANT')} onClick={() => openMemberForm()}>Ajouter un agent</button>}
             />
             <label className="inline-field shop-selector">
               Boutique
-              <select value={selectedShopId} onChange={(event) => setSelectedShopId(event.target.value)}>
+              <select value={selectedShopId} disabled={currentUser.role === 'MERCHANT'} onChange={(event) => setSelectedShopId(event.target.value)}>
                 {shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}
               </select>
             </label>
@@ -753,84 +825,63 @@ function App() {
         )}
 
         {section === 'orders' && (
-          <section className="panel content-panel">
-            <PanelHeader
-              label="Opérations"
-              title={`${orders.length} commandes`}
-              action={<button className="primary-btn" onClick={openOrderForm}>Ajouter</button>}
-            />
-            <DataTable
-              columns={['Commande', 'Boutique', 'Montant', 'Paiement', 'Statut', 'Actions']}
-              empty="Aucune commande trouvée."
-              rows={filtered(orders, (order) => `${order.id} ${order.status}`).map((order) => [
-                <EntityTitle key="id" title={`#${order.id.slice(0, 8)}`} subtitle={new Date(order.createdAt).toLocaleString('fr-FR')} />,
-                order.shop?.name ?? shops.find((shop) => shop.id === order.shopId)?.name ?? order.shopId,
-                money.format(Number(order.totalAmount)),
-                order.paymentMethod,
-                <select
-                  key="status"
-                  value={order.status}
-                  aria-label={`Statut de la commande ${order.id}`}
-                  onChange={(event) =>
-                    void mutate(
-                      () => apiRequest(`/orders/${order.id}/status`, jsonOptions('PATCH', { status: event.target.value })),
-                      'Statut de commande mis à jour.',
-                    )
-                  }
-                >
-                  {ORDER_STATUSES.map((status) => <option key={status}>{status}</option>)}
-                </select>,
-                <button
-                  key="actions"
-                  className="table-action"
-                  onClick={() => setModal({ kind: 'detail', title: `Commande ${order.id}`, content: <OrderDetail order={order} /> })}
-                >
-                  Détails
-                </button>,
-              ])}
-            />
-          </section>
+          <OrdersModule
+            search={search}
+            canAssignDriver={currentUser.permissions.includes('orders.assign_driver') && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user')}
+            canChangeStatus={currentUser.permissions.includes('orders.change_order_status')}
+            canCancel={currentUser.permissions.includes('orders.cancel_order')}
+          />
+        )}
+
+        {section === 'finance' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
+          <FinanceModule />
+        )}
+
+        {section === 'payments' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (
+          <PaymentsModule search={search} />
         )}
 
         {section === 'payment-settings' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (
           <PaymentSettingsPanel />
         )}
 
+        {section === 'profile' && <ProfilePanel user={currentUser} profile={profile} />}
+
+        {section === 'settings' && currentUser.role === 'ADMIN' && <SettingsModule user={currentUser} onLogout={() => {
+          localStorage.removeItem('suguba-admin-token');
+          setCurrentUser(null);
+          setProfile(null);
+          setSection('dashboard');
+        }} />}
+
+        {section === 'customers' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
+          <CustomersModule search={search} />
+        )}
+
         {section === 'users' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
-          <section className="panel content-panel">
-            <PanelHeader
-              label="Identités"
-              title={`${users.length} utilisateurs`}
-              action={currentUser.isSuperAdmin ? <button className="primary-btn" onClick={() => openUserForm()}>Ajouter</button> : undefined}
-            />
-            <DataTable
-              columns={['Utilisateur', 'Contact', 'Rôle', 'Permissions', 'État', 'Actions']}
-              empty="Aucun utilisateur trouvé."
-              rows={filtered(users, (user) => `${user.name} ${user.phone} ${user.username ?? ''} ${user.email ?? ''}`).map((user) => [
-                <EntityTitle key="name" title={user.name} subtitle={user.username ?? user.id} />,
-                <span key="contact">{user.phone ?? '—'}{user.email && <><br />{user.email}</>}</span>,
-                user.role,
-                user.permissions?.length ?? 0,
-                <Status key="status" active={user.status === 'ACTIVE'} label={user.status} />,
-                <div key="actions">
-                  {currentUser.isSuperAdmin && !user.isSuperAdmin && <button type="button" onClick={() => void openUserPermissions(user)}>Permissions</button>}
-                  <RowActions
-                  onView={() => {
-                    void apiRequest<User>(`/users/${user.id}`).then((detail) =>
-                      setModal({ kind: 'detail', title: detail.name, content: <UserDetail user={detail} /> }),
-                    ).catch(showError);
-                  }}
-                  onEdit={() => openUserForm(user)}
-                  onDelete={() =>
-                    confirmDelete('Désactiver cet utilisateur ?', () =>
-                      apiRequest(`/users/${user.id}`, jsonOptions('DELETE')),
-                    )
-                  }
-                  />
-                </div>,
-              ])}
-            />
-          </section>
+          <UsersModule
+            users={users}
+            total={userTotal}
+            page={userPage}
+            role={userRoleFilter}
+            status={userStatusFilter}
+            search={search}
+            canCreate={currentUser.isSuperAdmin}
+            canManage={currentUser.isSuperAdmin}
+            onRoleChange={(value) => { setUserRoleFilter(value); setUserPage(1); }}
+            onStatusChange={(value) => { setUserStatusFilter(value); setUserPage(1); }}
+            onView={(user) => {
+              void apiRequest<User>(`/users/${user.id}`).then((detail) =>
+                setModal({ kind: 'detail', title: detail.name, content: <UsersDetails user={detail} /> }),
+              ).catch(showError);
+            }}
+            onEdit={(user) => openUserForm(user)}
+            onDisable={(user) => confirmDelete('Désactiver cet utilisateur ?', () =>
+              apiRequest(`/users/${user.id}`, jsonOptions('DELETE')),
+            )}
+            onCreate={() => openUserForm()}
+            onPageChange={setUserPage}
+          />
         )}
       </main>
 
@@ -843,6 +894,58 @@ function App() {
   );
 }
 
+
+function ProfilePanel({ user, profile }: { user: AuthUser; profile: AuthProfileResponse | null }) {
+  return (
+    <section className="panel content-panel">
+      <PanelHeader label="Compte personnel" title="Mon profil" />
+      <div className="profile-hero">{user.photoUrl ? <img src={user.photoUrl} alt={`Photo de ${user.name}`} /> : <span className="profile-avatar-fallback">{user.name.trim().charAt(0).toUpperCase()}</span>}<div><h3>{user.name}</h3><p>{user.role} · {user.status}</p></div></div>
+      <div className="detail-grid">
+        <strong>Nom complet</strong><span>{user.name}</span>
+        <strong>Identifiant</strong><span>{user.username || user.id}</span>
+        <strong>Téléphone</strong><span>{user.phone || 'Non renseigné'}</span>
+        <strong>E-mail</strong><span>{user.email || 'Non renseigné'}</span>
+        <strong>Rôle</strong><span>{user.role}</span>
+        <strong>Statut du compte</strong><span>{user.status}</span>
+        <strong>Compte privilégié</strong><span>{user.isSuperAdmin ? 'Oui' : 'Non'}</span>
+      </div>
+      {profile?.accessibleShops?.length ? (
+        <>
+          <h4>Boutiques accessibles</h4>
+          <div className="list-stack">
+            {profile.accessibleShops.map((shop) => (
+              <div className="info-row" key={shop.shopId}>
+                <div><strong>{shop.shopName}</strong><small>{shop.neighborhood || shop.shopSlug}</small></div>
+                <span>{shop.isOwner ? 'Propriétaire' : shop.accessRole}</span>
+              </div>
+            ))}
+          </div>
+        </>
+      ) : null}
+      <p className="helper-text">Pour modifier les informations personnelles ou le mot de passe, contactez un administrateur tant que la procédure sécurisée de modification n'est pas activée.</p>
+    </section>
+  );
+}
+
+function SessionSettingsPanel({ user, profile, onLogout }: {
+  user: AuthUser;
+  profile: AuthProfileResponse | null;
+  onLogout: () => void;
+}) {
+  return (
+    <section className="panel content-panel">
+      <PanelHeader label="Préférences et sécurité" title="Paramètres de session" />
+      <div className="list-stack">
+        <div className="info-row"><div><strong>Session</strong><small>Votre compte est actuellement connecté.</small></div><Status active label="Active" /></div>
+        <div className="info-row"><div><strong>Compte</strong><small>{user.name} · {user.role}</small></div><span>{user.status}</span></div>
+        <div className="info-row"><div><strong>Boutique active</strong><small>Contexte d'accès actuel</small></div><span>{profile?.accessibleShops?.find((shop) => shop.shopId === profile.activeShopId)?.shopName ?? 'Aucune'}</span></div>
+      </div>
+      <h4>Sécurité</h4>
+      <p className="helper-text">Ne partagez jamais votre mot de passe ni votre session. Déconnectez-vous après chaque utilisation sur un appareil partagé.</p>
+      <button className="ghost-btn" type="button" onClick={onLogout}>Se déconnecter</button>
+    </section>
+  );
+}
 
 function PaymentSettingsPanel() {
   const [settings, setSettings] = useState<PaymentInstructionSettings | null>(null);
@@ -946,7 +1049,7 @@ function Brand() {
       <div className="brand-mark">S</div>
       <div>
         <p className="eyebrow">Administration</p>
-        <h2>SuguBa Pro</h2>
+        <h2>SuguBa Admin</h2>
       </div>
     </div>
   );
@@ -1010,8 +1113,8 @@ function FormActions({ onCancel }: { onCancel: () => void }) {
   return <div className="form-actions"><button type="button" className="ghost-btn" onClick={onCancel}>Annuler</button><button className="primary-btn">Enregistrer</button></div>;
 }
 
-function ShopForm({ shop, merchants, onSubmit, onCancel }: {
-  shop?: Shop; merchants: User[]; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
+function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
+  shop?: Shop; merchants: User[]; canReview?: boolean; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
 }) {
   const [form, setForm] = useState({
     ownerId: shop?.userId ?? merchants[0]?.id ?? '',
@@ -1024,6 +1127,8 @@ function ShopForm({ shop, merchants, onSubmit, onCancel }: {
     sellerType: shop?.sellerType ?? 'RETAIL_SHOP',
     isPublished: shop?.isPublished ?? false,
     isVerified: shop?.isVerified ?? false,
+    merchantCode: shop?.merchantCode ?? '',
+    merchantCodeProvider: shop?.merchantCodeProvider ?? '',
   });
   const update = (key: keyof typeof form, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
   return (
@@ -1035,9 +1140,13 @@ function ShopForm({ shop, merchants, onSubmit, onCancel }: {
       <label>Quartier<input required value={form.neighborhood} onChange={(e) => update('neighborhood', e.target.value)} /></label>
       <label>Téléphone<input required value={form.shopPhone} onChange={(e) => update('shopPhone', e.target.value)} /></label>
       <label>Type<select value={form.sellerType} onChange={(e) => update('sellerType', e.target.value)}><option>RETAIL_SHOP</option><option>WHOLESALER</option><option>INDIVIDUAL</option><option>MANUFACTURER</option></select></label>
+      <label>Code marchand (si disponible)<input value={form.merchantCode} onChange={(e) => update('merchantCode', e.target.value)} placeholder="Code fourni par un opérateur ou organisme" /></label>
+      <label>Opérateur ou organisme émetteur<input value={form.merchantCodeProvider} onChange={(e) => update('merchantCodeProvider', e.target.value)} placeholder="Orange Money, Wave, Moov…" /></label>
       <label className="form-wide">Description<textarea value={form.description} onChange={(e) => update('description', e.target.value)} /></label>
-      <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
-      <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => update('isVerified', e.target.checked)} /> Vérifiée</label>
+      <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => setForm((current) => ({ ...current, isVerified: e.target.checked, isPublished: e.target.checked ? current.isPublished : false }))} /> Vérifiée</label>
+      <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isVerified} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
+      {!form.isVerified && <p className="form-wide warning-box">La boutique doit être vérifiée avant de pouvoir être publiée.</p>}
+      {shop ? <MerchantDocumentsPanel shopId={shop.id} canReview={canReview} /> : <p className="form-wide">Enregistrez d’abord la boutique pour pouvoir joindre les justificatifs.</p>}
       <FormActions onCancel={onCancel} />
     </form>
   );
@@ -1162,8 +1271,12 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   );
 }
 
-function UserForm({ user, onSubmit, onCancel }: {
-  user?: User; onSubmit: (payload: Record<string, unknown>) => void; onCancel: () => void;
+function UserForm({ user, canManageRole = true, canManageStatus = true, onSubmit, onCancel }: {
+  user?: User;
+  canManageRole?: boolean;
+  canManageStatus?: boolean;
+  onSubmit: (payload: Record<string, unknown>) => void;
+  onCancel: () => void;
 }) {
   const [form, setForm] = useState({
     name: user?.name ?? '', username: user?.username ?? '', phone: user?.phone ?? '', email: user?.email ?? '',
@@ -1189,8 +1302,8 @@ function UserForm({ user, onSubmit, onCancel }: {
       <label>Pseudo<input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
       <label>Adresse e-mail<input type="email" maxLength={254} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
       <label>Téléphone<input required={!user || Boolean(user.phone)} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
-      <label>Rôle<select value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map((role) => <option key={role}>{role}</option>)}</select></label>
-      <label>Statut<select value={form.status} onChange={(e) => setForm({ ...form, status: e.target.value as UserStatus })}>{USER_STATUSES.map((status) => <option key={status}>{status}</option>)}</select></label>
+      <label>Rôle<select value={form.role} disabled={Boolean(user) && !canManageRole} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map((role) => <option key={role}>{role}</option>)}</select>{Boolean(user) && !canManageRole && <small>Seul le superadmin peut modifier le rôle.</small>}</label>
+      <label>Statut<select value={form.status} disabled={Boolean(user) && !canManageStatus} onChange={(e) => setForm({ ...form, status: e.target.value as UserStatus })}>{USER_STATUSES.map((status) => <option key={status}>{status}</option>)}</select>{Boolean(user) && !canManageStatus && <small>Permission de gestion du statut requise.</small>}</label>
       <label>{user ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe'}<input type="password" required={!user} minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
       <label>Photo de profil<input type="file" accept="image/jpeg,image/png,image/webp" onChange={(e) => setPhoto(e.target.files?.[0] ?? null)} /></label>
       {(photo || user?.photoUrl) && <ImagePreviews files={photo ? [photo] : []} urls={user?.photoUrl ? [user.photoUrl] : []} />}
@@ -1297,7 +1410,46 @@ function variantTotal(variant: Product['variants'][number], quantity: number) {
 }
 
 function ShopDetail({ shop }: { shop: Shop }) {
-  return <dl className="detail-grid"><dt>Identifiant</dt><dd>{shop.id}</dd><dt>Propriétaire</dt><dd>{shop.userId}</dd><dt>Localisation</dt><dd>{shop.region}, {shop.neighborhood}</dd><dt>Téléphone</dt><dd>{shop.shopPhone}</dd><dt>Type</dt><dd>{shop.sellerType}</dd><dt>État</dt><dd>{isShopAvailable(shop) ? 'Active' : 'Inactive'}</dd><dt>Description</dt><dd>{shop.description ?? '—'}</dd></dl>;
+  const productCount = shop.products?.length ?? 0;
+  const activeProducts = shop.products?.filter((product) => product.isPublished).length ?? 0;
+  const stockUnits = shop.products?.flatMap((product) => product.variants).reduce((sum, variant) => sum + variant.stockQty, 0) ?? 0;
+  return (
+    <div>
+      <div className="detail-grid">
+        <dt>Identifiant</dt><dd>{shop.id}</dd>
+        <dt>Propriétaire</dt><dd>{shop.userId}</dd>
+        <dt>Slug</dt><dd>{shop.slug}</dd>
+        <dt>Localisation</dt><dd>{shop.region}, {shop.neighborhood}</dd>
+        <dt>Téléphone</dt><dd>{shop.shopPhone}</dd>
+        <dt>Type de vendeur</dt><dd>{shop.sellerType}</dd>
+        <dt>Vérification</dt><dd><Status active={shop.isVerified} label={shop.isVerified ? 'Vérifiée' : 'À vérifier'} />{shop.verifiedAt ? <small> · {new Date(shop.verifiedAt).toLocaleString('fr-FR')}</small> : null}</dd>
+        <dt>Vérifiée par</dt><dd>{shop.verifiedById ?? '—'}</dd>
+        <dt>Motif de vérification</dt><dd>{shop.verificationReason ?? '—'}</dd>
+        <dt>Publication</dt><dd><Status active={shop.isPublished} label={shop.isPublished ? 'Publiée' : 'Non publiée'} />{shop.publishedAt ? <small> · {new Date(shop.publishedAt).toLocaleString('fr-FR')}</small> : null}</dd>
+        <dt>Publiée par</dt><dd>{shop.publishedById ?? '—'}</dd>
+        <dt>Disponibilité</dt><dd>{isShopAvailable(shop) ? 'Visible dans le catalogue' : getShopUnavailableReason(shop)}</dd>
+        <dt>Description</dt><dd>{shop.description ?? '—'}</dd>
+      </div>
+      <h4>Abonnement</h4>
+      {shop.subscription ? (
+        <dl className="detail-grid">
+          <dt>Offre</dt><dd>{shop.subscription.plan}</dd>
+          <dt>Statut</dt><dd>{shop.subscription.status}</dd>
+          <dt>Fin</dt><dd>{shop.subscription.endsAt ? new Date(shop.subscription.endsAt).toLocaleDateString('fr-FR') : '—'}</dd>
+          <dt>Limite produits</dt><dd>{shop.subscription.maxProducts ?? '—'}</dd>
+          <dt>Limite agents</dt><dd>{shop.subscription.maxAgents ?? '—'}</dd>
+        </dl>
+      ) : <p>Aucun abonnement associé.</p>}
+      <h4>Catalogue ({productCount} produits)</h4>
+      <p>{activeProducts} publié(s) · {stockUnits} unité(s) en stock cumulé</p>
+      {shop.products?.length ? <div className="list-stack">{shop.products.map((product) => (
+        <div className="info-row" key={product.id}>
+          <EntityTitle title={product.name} subtitle={product.slug} />
+          <Status active={product.isPublished} label={product.isPublished ? 'Publié' : 'Brouillon'} />
+        </div>
+      ))}</div> : <p>Aucun produit associé dans les données reçues.</p>}
+    </div>
+  );
 }
 
 function ProductDetail({
@@ -1418,7 +1570,53 @@ function OrderDetail({ order }: { order: Order }) {
 }
 
 function UserDetail({ user }: { user: User }) {
-  return <div><dl className="detail-grid"><dt>Identifiant</dt><dd>{user.id}</dd><dt>Téléphone</dt><dd>{user.phone}</dd><dt>Pseudo</dt><dd>{user.username ?? '—'}</dd><dt>E-mail</dt><dd>{user.email ?? '—'}</dd><dt>Rôle</dt><dd>{user.role}</dd><dt>Statut</dt><dd>{user.status}</dd></dl><h4>Permissions globales</h4><div className="permission-list">{user.permissions.map((permission) => <span className="permission-chip" key={permission}>{permission}</span>)}</div><h4>Accès aux boutiques</h4>{user.shopMemberships?.length ? <div className="list-stack">{user.shopMemberships.map((membership) => <div className="info-row" key={membership.id}><EntityTitle title={membership.shop.name} subtitle={membership.role} /><span>{membership.customPermissions.length} permissions additionnelles</span></div>)}</div> : <p>Aucun accès agent.</p>}</div>;
+  return (
+    <div>
+      <dl className="detail-grid">
+        <dt>Identifiant</dt><dd>{user.id}</dd>
+        <dt>Téléphone</dt><dd>{user.phone ?? '—'}</dd>
+        <dt>Pseudo</dt><dd>{user.username ?? '—'}</dd>
+        <dt>E-mail</dt><dd>{user.email ?? '—'}</dd>
+        <dt>Rôle</dt><dd>{user.role}</dd>
+        <dt>Statut</dt><dd>{user.status}</dd>
+        <dt>Compte créé le</dt><dd>{new Date(user.createdAt).toLocaleString('fr-FR')}</dd>
+        <dt>Dernière mise à jour</dt><dd>{new Date(user.updatedAt).toLocaleString('fr-FR')}</dd>
+      </dl>
+      {user.role === 'CLIENT' && (
+        <>
+          <h4>Activité client</h4>
+          <div className="metric-grid">
+            <div className="metric-card"><span>Commandes passées</span><strong>{user._count?.customerOrders ?? 0}</strong></div>
+            <div className="metric-card"><span>Commandes traitées</span><strong>{user._count?.processedOrders ?? 0}</strong></div>
+          </div>
+        </>
+      )}
+      {user.role === 'MERCHANT' && (
+        <>
+          <h4>Activité commerçant</h4>
+          <div className="metric-grid">
+            <div className="metric-card"><span>Boutiques possédées</span><strong>{user._count?.shops ?? user.shops?.length ?? 0}</strong></div>
+            <div className="metric-card"><span>Accès agent</span><strong>{user._count?.shopMemberships ?? user.shopMemberships?.length ?? 0}</strong></div>
+          </div>
+          {user.shops?.length ? <div className="list-stack">{user.shops.map((shop) => (
+            <div className="info-row" key={shop.id}>
+              <EntityTitle title={shop.name} subtitle={shop.id} />
+              <Status active={shop.isVerified && shop.isPublished} label={shop.isVerified && shop.isPublished ? 'Active' : 'À régulariser'} />
+            </div>
+          ))}</div> : <p>Aucune boutique associée.</p>}
+        </>
+      )}
+      <h4>Permissions globales</h4>
+      <div className="permission-list">{user.permissions.map((permission) => <span className="permission-chip" key={permission}>{permission}</span>)}</div>
+      <h4>Accès aux boutiques</h4>
+      {user.shopMemberships?.length ? <div className="list-stack">{user.shopMemberships.map((membership) => (
+        <div className="info-row" key={membership.id}>
+          <EntityTitle title={membership.shop.name} subtitle={membership.role} />
+          <span>{membership.isActive ? 'Actif' : 'Désactivé'} · {membership.customPermissions.length} permissions additionnelles</span>
+        </div>
+      ))}</div> : <p>Aucun accès agent.</p>}
+    </div>
+  );
 }
 
 export default App;

@@ -225,6 +225,40 @@ export class UsersService {
     });
   }
 
+  async listRolePermissions(actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    const roles = await this.prisma.accessRole.findMany({
+      select: { code: true, permissions: { select: { permissionCode: true } } },
+      orderBy: { code: 'asc' },
+    });
+    return roles.map((role) => ({
+      code: role.code,
+      permissions: role.permissions.map((item) => item.permissionCode).sort(),
+    }));
+  }
+
+  async setRolePermissions(role: Role, permissions: string[], actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    if (role === Role.ADMIN) throw new ForbiddenException('Les permissions du rôle ADMIN sont protégées.');
+    if (new Set(permissions).size !== permissions.length) throw new BadRequestException('Permissions en double.');
+    return this.prisma.$transaction(async (tx) => {
+      const catalog = await tx.accessPermission.findMany({ select: { code: true } });
+      if (permissions.some((code) => !catalog.some((entry) => entry.code === code))) {
+        throw new BadRequestException('Permission inconnue.');
+      }
+      if ([...unavailablePermissions].some((code) => permissions.includes(code))) {
+        throw new BadRequestException('La gestion des permissions d’abonnement n’est pas encore disponible.');
+      }
+      await tx.rolePermission.deleteMany({ where: { roleCode: role } });
+      if (permissions.length) {
+        await tx.rolePermission.createMany({
+          data: permissions.map((permissionCode) => ({ roleCode: role, permissionCode })),
+        });
+      }
+      return { code: role, permissions: [...permissions].sort() };
+    });
+  }
+
   async permissionCatalog(actor: RequestUser) {
     if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
     const permissions = await this.prisma.accessPermission.findMany({ select: { code: true }, orderBy: { code: 'asc' } });
@@ -266,6 +300,216 @@ export class UsersService {
       if (overrides.length) await tx.userPermission.createMany({ data: overrides });
       return { permissions: [...selected] };
     });
+  }
+
+
+  async adminSessions(actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    const items = await this.prisma.adminSession.findMany({ where: { user: { role: Role.ADMIN } }, orderBy: { createdAt: 'desc' }, take: 100, select: { id:true,userId:true,createdAt:true,expiresAt:true,revokedAt:true,userAgent:true,ipAddress:true,user:{select:{name:true,email:true,role:true,isSuperAdmin:true}} } });
+    return { items: items.map(item=>({...item,isCurrent:item.id===actor.sessionId,isActive:!item.revokedAt&&item.expiresAt>new Date()})), total:items.length };
+  }
+
+  async revokeAdminSession(id: string, actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    const result = await this.prisma.adminSession.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date() } });
+    if (!result.count) throw new NotFoundException('Session introuvable ou déjà révoquée.');
+    return { id, revoked: true };
+  }
+
+  async adminAuditLogs(actor: RequestUser) {
+    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    const take = 100;
+    const [orders, claims, expenses, periods, paymentInstructions, payouts] = await Promise.all([
+      this.prisma.orderAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, reason:true, fromStatus:true, toStatus:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, order:{select:{id:true}} } }),
+      this.prisma.claimAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, note:true, fromStatus:true, toStatus:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, claim:{select:{id:true,subject:true}} } }),
+      this.prisma.expenseAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, note:true, fromStatus:true, toStatus:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, expense:{select:{id:true,title:true}} } }),
+      this.prisma.financePeriodAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, details:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, period:{select:{id:true,periodKey:true}} } }),
+      this.prisma.paymentInstructionAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, reason:true, createdAt:true, actor:{select:{id:true,name:true,role:true}} } }),
+      this.prisma.merchantPayoutAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, reason:true, details:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, payout:{select:{id:true,status:true}} } }),
+    ]);
+    const items = [
+      ...orders.map((event) => ({ id: `order:${event.id}`, source:'ORDER', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.order.id, details:{ reason:event.reason, fromStatus:event.fromStatus, toStatus:event.toStatus } })),
+      ...claims.map((event) => ({ id: `claim:${event.id}`, source:'CLAIM', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.claim.id, details:{ subject:event.claim.subject, note:event.note, fromStatus:event.fromStatus, toStatus:event.toStatus } })),
+      ...expenses.map((event) => ({ id: `expense:${event.id}`, source:'EXPENSE', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.expense.id, details:{ title:event.expense.title, note:event.note, fromStatus:event.fromStatus, toStatus:event.toStatus } })),
+      ...periods.map((event) => ({ id: `finance-period:${event.id}`, source:'FINANCE_PERIOD', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.period.periodKey, details:event.details })),
+      ...paymentInstructions.map((event) => ({ id: `payment-instructions:${event.id}`, source:'PAYMENT_SETTINGS', action:'PAYMENT_INSTRUCTIONS_UPDATED', occurredAt:event.createdAt, actor:event.actor, reference:event.id, details:{ reason:event.reason } })),
+      ...payouts.map((event) => ({ id: `payout:${event.id}`, source:'PAYOUT', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.payout.id, details:{ reason:event.reason, status:event.payout.status, metadata:event.details } })),
+    ].sort((a,b)=>b.occurredAt.getTime()-a.occurredAt.getTime()).slice(0,200);
+    return { items, total: items.length };
+  }
+
+  async customerPayments(customerId: string) {
+    const customer = await this.prisma.user.findUnique({
+      where: { id: customerId },
+      select: { id: true, role: true },
+    });
+    if (!customer || customer.role !== Role.CLIENT) throw new NotFoundException('Client introuvable.');
+
+    const payments = await this.prisma.paymentTransaction.findMany({
+      where: { order: { customerId } },
+      select: {
+        id: true,
+        orderId: true,
+        provider: true,
+        status: true,
+        amount: true,
+        mobileMoneyFee: true,
+        currency: true,
+        phone: true,
+        providerReference: true,
+        externalTransactionId: true,
+        paidAt: true,
+        createdAt: true,
+        updatedAt: true,
+        order: { select: { id: true, status: true, totalAmount: true, createdAt: true } },
+        refunds: {
+          select: { id: true, amount: true, currency: true, status: true, reason: true, processedAt: true, createdAt: true },
+          orderBy: { createdAt: 'desc' },
+        },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 200,
+    });
+
+    return {
+      items: payments.map((payment) => ({
+        ...payment,
+        amount: payment.amount.toString(),
+        mobileMoneyFee: payment.mobileMoneyFee.toString(),
+        order: { ...payment.order, totalAmount: payment.order.totalAmount.toString() },
+        refunds: payment.refunds.map((refund) => ({ ...refund, amount: refund.amount.toString() })),
+      })),
+      total: payments.length,
+    };
+  }
+
+  async customerActivity(customerId: string) {
+    const customer = await this.prisma.user.findUnique({
+      where: { id: customerId },
+      select: { id: true, role: true },
+    });
+    if (!customer || customer.role !== Role.CLIENT) throw new NotFoundException('Client introuvable.');
+
+    const [orders, payments, claims] = await Promise.all([
+      this.prisma.order.findMany({
+        where: { customerId },
+        select: {
+          id: true,
+          createdAt: true,
+          status: true,
+          audits: {
+            select: {
+              id: true,
+              action: true,
+              fromStatus: true,
+              toStatus: true,
+              reason: true,
+              details: true,
+              createdAt: true,
+              actor: { select: { id: true, name: true, role: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 100,
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+      this.prisma.paymentTransaction.findMany({
+        where: { order: { customerId } },
+        select: {
+          id: true,
+          orderId: true,
+          status: true,
+          provider: true,
+          amount: true,
+          currency: true,
+          paidAt: true,
+          createdAt: true,
+          updatedAt: true,
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),      this.prisma.claim.findMany({
+        where: { customerId },
+        select: {
+          id: true,
+          subject: true,
+          createdAt: true,
+          status: true,
+          audits: {
+            select: {
+              id: true, action: true, fromStatus: true, toStatus: true,
+              note: true, createdAt: true,
+              actor: { select: { id: true, name: true, role: true } },
+            },
+            orderBy: { createdAt: 'desc' },
+            take: 100,
+          },
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 100,
+      }),
+
+    ]);
+
+    const events = [
+      ...orders.map((order) => ({
+        id: `order-created:${order.id}`,
+        type: 'ORDER_CREATED',
+        occurredAt: order.createdAt,
+        orderId: order.id,
+        metadata: { status: order.status },
+      })),
+      ...orders.flatMap((order) => order.audits.map((audit) => ({
+        id: `order-audit:${audit.id}`,
+        type: audit.action,
+        occurredAt: audit.createdAt,
+        orderId: order.id,
+        actor: audit.actor,
+        metadata: {
+          fromStatus: audit.fromStatus,
+          toStatus: audit.toStatus,
+          reason: audit.reason,
+          details: audit.details,
+        },
+      }))),
+      ...claims.map((claim) => ({
+        id: `claim-created:${claim.id}`,
+        type: 'CLAIM_CREATED',
+        occurredAt: claim.createdAt,
+        metadata: { claimId: claim.id, subject: claim.subject, status: claim.status },
+      })),
+      ...claims.flatMap((claim) => claim.audits.map((audit) => ({
+        id: `claim-audit:${audit.id}`,
+        type: audit.action,
+        occurredAt: audit.createdAt,
+        actor: audit.actor,
+        metadata: {
+          claimId: claim.id,
+          subject: claim.subject,
+          fromStatus: audit.fromStatus,
+          toStatus: audit.toStatus,
+          note: audit.note,
+        },
+      }))),
+      ...payments.map((payment) => ({
+        id: `payment:${payment.id}`,
+        type: `PAYMENT_${payment.status}`,
+        occurredAt: payment.paidAt ?? payment.updatedAt ?? payment.createdAt,
+        orderId: payment.orderId,
+        metadata: {
+          paymentId: payment.id,
+          provider: payment.provider,
+          amount: payment.amount.toString(),
+          currency: payment.currency,
+          status: payment.status,
+        },
+      })),
+    ];
+
+    events.sort((a, b) => b.occurredAt.getTime() - a.occurredAt.getTime());
+    return { items: events.slice(0, 200), total: events.length };
   }
 
   private async assertUniqueIdentity(

@@ -1,4 +1,4 @@
-import { Controller, ForbiddenException, Get, Param, Query, UseGuards } from '@nestjs/common';
+import { BadRequestException, Controller, ForbiddenException, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
@@ -35,11 +35,48 @@ export class ReportingController {
     return this.reports.merchantSalesSummary(shopId);
   }
 
-  @Get('admin/finance/summary')
-  async adminSummary(@CurrentUser() user: RequestUser) {
-    if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
-      throw new ForbiddenException('Accès réservé à ADMIN/SUPERADMIN.');
+  private assertAdmin(user: RequestUser) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Accès réservé aux administrateurs.');
+  }
+
+  private pagination(page?: string, limit?: string) {
+    const parsedPage = page === undefined ? 1 : Number(page);
+    const parsedLimit = limit === undefined ? 20 : Number(limit);
+    if (!Number.isInteger(parsedPage) || parsedPage < 1 || !Number.isInteger(parsedLimit) || parsedLimit < 1 || parsedLimit > 100) {
+      throw new BadRequestException('Pagination invalide.');
     }
-    return this.reports.adminFinanceSummary();
+    return { page: parsedPage, limit: parsedLimit };
+  }
+
+  @Get('admin/finance/summary')
+  async adminSummary(@CurrentUser() user: RequestUser, @Query('days') days = '365') {
+    this.assertAdmin(user);
+    const parsed = Number(days);
+    if (!Number.isInteger(parsed) || parsed < 1 || parsed > 3650) throw new BadRequestException('Période invalide.');
+    return this.reports.adminFinanceSummary(parsed);
+  }
+
+  @Get('admin/finance/commissions')
+  async adminCommissions(@CurrentUser() user: RequestUser, @Query('page') page?: string, @Query('limit') limit?: string, @Query('status') status?: string) {
+    this.assertAdmin(user);
+    if (status && !['HELD', 'EARNED', 'CANCELLED', 'ADJUSTED'].includes(status)) throw new BadRequestException('Statut de commission invalide.');
+    const p = this.pagination(page, limit);
+    return this.reports.adminFinanceCommissions(p.page, p.limit, status);
+  }
+
+  @Get('admin/finance/balances')
+  async adminBalances(@CurrentUser() user: RequestUser, @Query('page') page?: string, @Query('limit') limit?: string, @Query('search') search?: string) {
+    this.assertAdmin(user);
+    const p = this.pagination(page, limit);
+    return this.reports.adminFinanceBalances(p.page, p.limit, search?.trim().slice(0, 100) ?? '');
+  }
+
+  @Get('admin/finance/ledger')
+  async adminLedger(@CurrentUser() user: RequestUser, @Query('page') page?: string, @Query('limit') limit?: string, @Query('account') account?: string) {
+    this.assertAdmin(user);
+    const allowed = ['MOBILE_MONEY_CLEARING', 'MERCHANT_PENDING', 'MERCHANT_AVAILABLE', 'PLATFORM_PENDING', 'PLATFORM_EARNED', 'PAYMENT_FEES', 'CUSTOMER_REFUND', 'PAYOUT_CLEARING', 'OPERATING_EXPENSE', 'CASH_BANK'];
+    if (account && !allowed.includes(account)) throw new BadRequestException('Compte comptable invalide.');
+    const p = this.pagination(page, limit);
+    return this.reports.adminFinanceLedger(p.page, p.limit, account);
   }
 }

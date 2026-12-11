@@ -1,6 +1,7 @@
 ﻿import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
+import { notifyAdmins } from '../notifications/notifications.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { RequestUser } from '../common/types/request-user.type';
 import { PERMISSIONS, assertShopPermission, canTransitionOrderStatus, hasPermission } from '../lib/permissions';
@@ -11,6 +12,40 @@ import { priceTiersSchema } from '../common/validation/schemas';
 @Injectable()
 export class OrdersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async getDashboard(user: RequestUser) {
+    if (user.role !== Role.ADMIN || !hasPermission(user, PERMISSIONS.orders.view_order)) {
+      throw new ForbiddenException('Permission manquante pour consulter les indicateurs des commandes.');
+    }
+
+    const since = new Date();
+    since.setDate(since.getDate() - 30);
+    const where: Prisma.OrderWhereInput = { createdAt: { gte: since } };
+    const [totalOrders, paidOrders, paidTotals, grouped] = await Promise.all([
+      this.prisma.order.count({ where }),
+      this.prisma.order.count({ where: { ...where, paidAt: { not: null } } }),
+      this.prisma.order.aggregate({
+        where: { ...where, paidAt: { not: null } },
+        _sum: { totalAmount: true },
+      }),
+      this.prisma.order.groupBy({
+        by: ['status'],
+        where,
+        _count: { _all: true },
+      }),
+    ]);
+
+    const byStatus = Object.fromEntries(grouped.map((entry) => [entry.status, entry._count._all]));
+    return {
+      periodDays: 30,
+      since: since.toISOString(),
+      totalOrders,
+      paidOrders,
+      unpaidOrders: totalOrders - paidOrders,
+      paidAmount: Number(paidTotals._sum.totalAmount ?? 0),
+      byStatus,
+    };
+  }
 
   async list(user: RequestUser, query: { page?: number; limit?: number; status?: string; customerOnly?: boolean; shopId?: string; q?: string }) {
     if (((query.customerOnly && !query.shopId) || (!query.shopId && (user.role === Role.ADMIN || user.role === Role.DRIVER))) &&
@@ -78,7 +113,7 @@ export class OrdersService {
     const [items, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
-        include: { items: true, shop: true, customer: { select: { id: true, name: true } } },
+        include: { items: true, shop: { select: { id: true, name: true } }, customer: { select: { id: true, name: true } }, driver: { select: { id: true, name: true, phone: true } } },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
@@ -195,7 +230,7 @@ export class OrdersService {
       return sum.add(lineTotal);
     }, new Prisma.Decimal(0));
 
-    return this.prisma.$transaction(async (tx) => {
+    const createdOrder = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.create({
         data: {
           customerId,
@@ -244,6 +279,13 @@ export class OrdersService {
 
       return { ...order, totalAmount: Number(order.totalAmount) };
     });
+    await notifyAdmins(this.prisma, {
+      type: 'NEW_ORDER',
+      title: 'Nouvelle commande',
+      message: `Une nouvelle commande vient d’être créée (${createdOrder.id.slice(0, 8)}).`,
+      link: '/orders',
+    });
+    return createdOrder;
   }
 
   async findOne(user: RequestUser, orderId: string) {
@@ -252,6 +294,18 @@ export class OrdersService {
       include: {
         items: { include: { product: { select: { name: true } }, variant: { select: { size: true, color: true, sku: true } } } },
         customer: { select: { name: true } },
+        shop: { select: { name: true } },
+        driver: { select: { id: true, name: true, phone: true } },
+        audits: { orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, name: true, role: true } } } },
+        payments: {
+          orderBy: { createdAt: 'desc' },
+          take: 5,
+          select: { id: true, provider: true, status: true, amount: true, currency: true, providerReference: true, paidAt: true, createdAt: true },
+        },
+        claims: {
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, subject: true, category: true, priority: true, status: true, createdAt: true },
+        },
       },
     });
 
@@ -284,26 +338,40 @@ export class OrdersService {
     if (driverId) {
       const driver = await this.prisma.user.findUnique({
         where: { id: driverId },
-        select: { id: true, role: true, status: true },
+        select: { id: true, role: true, status: true, driverAvailable: true },
       });
-      if (!driver || driver.role !== Role.DRIVER || driver.status !== 'ACTIVE') {
-        throw new BadRequestException('Le livreur doit être un compte DRIVER actif.');
+      if (!driver || driver.role !== Role.DRIVER || driver.status !== 'ACTIVE' || !driver.driverAvailable) {
+        throw new BadRequestException('Le livreur doit avoir un compte actif et être disponible.');
       }
     }
-    const updated = await this.prisma.order.updateMany({
-      where: { id: orderId, status: order.status, driverId: order.driverId },
-      data: {
-        driverId,
-        // A reassignment invalidates any code previously shared with the former driver.
-        deliveryOtpHash: null,
-        deliveryOtpExpiresAt: null,
-        deliveryOtpRequestedAt: null,
-        deliveryOtpAttempts: 0,
-        deliveryOtpVerifiedAt: null,
-      },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.order.updateMany({
+        where: { id: orderId, status: order.status, driverId: order.driverId },
+        data: {
+          driverId,
+          // A reassignment invalidates any code previously shared with the former driver.
+          deliveryOtpHash: null,
+          deliveryOtpExpiresAt: null,
+          deliveryOtpRequestedAt: null,
+          deliveryOtpAttempts: 0,
+          deliveryOtpVerifiedAt: null,
+        },
+      });
+      if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
+      if (order.driverId !== driverId) {
+        await tx.orderAudit.create({
+          data: {
+            orderId,
+            actorId: user.id,
+            action: driverId ? (order.driverId ? 'DRIVER_REASSIGNED' : 'DRIVER_ASSIGNED') : 'DRIVER_UNASSIGNED',
+            previousDriverId: order.driverId,
+            newDriverId: driverId,
+            details: { status: order.status },
+          },
+        });
+      }
+      return tx.order.findUnique({ where: { id: orderId }, include: { driver: { select: { id: true, name: true, phone: true } } } });
     });
-    if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
-    return this.prisma.order.findUnique({ where: { id: orderId } });
   }
   async exportCsv(user: RequestUser, shopId?: string) {
     if (shopId) {
@@ -351,7 +419,7 @@ export class OrdersService {
     return order;
   }
 
-  async updateStatus(user: RequestUser, orderId: string, status: OrderStatus) {
+  async updateStatus(user: RequestUser, orderId: string, status: OrderStatus, reason?: string) {
     if (status === OrderStatus.DELIVERED) {
       throw new BadRequestException('La livraison doit être confirmée via DeliveryService et son contrôle OTP/autorisation.');
     }
@@ -387,6 +455,9 @@ export class OrdersService {
     }
 
     if (status === OrderStatus.CANCELLED) {
+      if (!reason || reason.trim().length < 5) {
+        throw new BadRequestException('Un motif d’annulation d’au moins 5 caractères est obligatoire.');
+      }
       if (order.paidAt) {
         throw new BadRequestException('Cette commande est déjà payée. Utilisez le processus de remboursement.');
       }
@@ -403,11 +474,19 @@ export class OrdersService {
             id: orderId,
             status: order.status,
           },
-          data: { status: OrderStatus.CANCELLED, processedById: user.id },
+          data: { status: OrderStatus.CANCELLED, processedById: user.id, cancellationReason: reason.trim() },
         });
         if (transition.count !== 1) {
           throw new ConflictException('Le statut de la commande a changé. Rechargez puis réessayez.');
         }
+
+        await tx.orderAudit.create({
+          data: {
+            orderId, actorId: user.id, action: 'STATUS_CHANGED',
+            fromStatus: order.status, toStatus: OrderStatus.CANCELLED,
+            reason: reason.trim(),
+          },
+        });
 
         const items = await tx.orderItem.findMany({ where: { orderId } });
         for (const item of items) {
@@ -428,13 +507,21 @@ export class OrdersService {
       throw new BadRequestException('Une commande annulée ne peut pas être réactivée.');
     }
 
-    const transition = await this.prisma.order.updateMany({
-      where: { id: orderId, status: order.status },
-      data: { status, processedById: user.id },
+    return this.prisma.$transaction(async (tx) => {
+      const transition = await tx.order.updateMany({
+        where: { id: orderId, status: order.status },
+        data: { status, processedById: user.id },
+      });
+      if (transition.count !== 1) {
+        throw new ConflictException('Le statut de la commande a changé. Rechargez puis réessayez.');
+      }
+      await tx.orderAudit.create({
+        data: {
+          orderId, actorId: user.id, action: 'STATUS_CHANGED',
+          fromStatus: order.status, toStatus: status,
+        },
+      });
+      return tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
     });
-    if (transition.count !== 1) {
-      throw new ConflictException('Le statut de la commande a changé. Rechargez puis réessayez.');
-    }
-    return this.prisma.order.findUnique({ where: { id: orderId }, include: { items: true } });
   }
 }

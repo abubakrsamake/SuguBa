@@ -1,0 +1,5 @@
+export default function MerchantsFilters({verification,publication,onVerificationChange,onPublicationChange,count}:{verification:string;publication:string;onVerificationChange:(v:string)=>void;onPublicationChange:(v:string)=>void;count:number}) {
+ return <div className="user-filters" aria-label="Filtres des commerçants">
+ <label>Vérification<select value={verification} onChange={e=>onVerificationChange(e.target.value)}><option value="">Toutes</option><option value="verified">Vérifiées</option><option value="unverified">À vérifier</option></select></label>
+ <label>Publication<select value={publication} onChange={e=>onPublicationChange(e.target.value)}><option value="">Tous les états</option><option value="published">Publiées</option><option value="unpublished">Non publiées</option></select></label><span className="filter-result">{count} boutique(s) affichée(s)</span></div>;
+}

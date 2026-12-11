@@ -1,0 +1,1 @@
+export default function AnalyticsExportDialog({ onExport, loading=false }: { onExport:()=>void; loading?:boolean }) { return <button className="ghost-btn" type="button" disabled={loading} onClick={onExport}>{loading ? 'Export…' : 'Exporter les commandes CSV'}</button>; }

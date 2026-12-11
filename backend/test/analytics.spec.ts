@@ -27,7 +27,9 @@ describe('merchant analytics and operations', () => {
             .mockResolvedValueOnce([{ status: 'PENDING', _count: { _all: 1 } }, { status: 'CONFIRMED', _count: { _all: 2 } }])
             .mockResolvedValueOnce([{ paymentMethod: 'CASH_ON_DELIVERY', _count: { _all: 2 }, _sum: { totalAmount: 300 } }]),
           aggregate: jest.fn().mockResolvedValue({ _count: { _all: 2 }, _sum: { totalAmount: 300 } }),
+          findMany: jest.fn().mockResolvedValue([{ id: 'order', totalAmount: '300' }]),
         },
+        orderAudit: { findMany: jest.fn().mockResolvedValue([{ id: 'audit' }]) },
         product: { count: jest.fn().mockResolvedValue(4) },
         $queryRaw: jest.fn()
           .mockResolvedValueOnce([{ day: '2026-12-08', orders: 3, sales: 2, volume: 300 }])
@@ -41,10 +43,18 @@ describe('merchant analytics and operations', () => {
       expect(report.daily).toHaveLength(7);
       expect(report.daily[0]).toEqual({ date: '2026-12-02', orders: 0, sales: 0, volume: 0 });
       expect(report.daily[6]).toEqual({ date: '2026-12-08', orders: 3, sales: 2, volume: 300 });
+      expect(report.recentOrders).toEqual([{ id: 'order', totalAmount: 300 }]);
+      expect(report.recentActivity).toEqual([{ id: 'audit' }]);
       expect(prisma.order.aggregate).toHaveBeenCalledWith(expect.objectContaining({
         where: expect.objectContaining({ shopId: 'shop', status: { in: ['CONFIRMED', 'DELIVERING', 'DELIVERED'] } }),
       }));
       expect(prisma.order.groupBy.mock.calls[0][0].where.shopId).toBe('shop');
+      expect(prisma.order.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({ shopId: 'shop' }),
+      }));
+      expect(prisma.orderAudit.findMany).toHaveBeenCalledWith(expect.objectContaining({
+        where: { order: { shopId: 'shop' } },
+      }));
     } finally { jest.useRealTimers(); }
   });
 
@@ -89,7 +99,7 @@ describe('merchant analytics and operations', () => {
       shop: { findUnique },
       productVariant: { findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
     };
-    const service = new ShopsService(prisma as unknown as PrismaService);
+    const service = new ShopsService(prisma as unknown as PrismaService, {} as import('../src/notifications/notification-delivery.service').NotificationDeliveryService);
     const result = await service.stockAlerts(other, 'shop', 2, 20);
     expect(result.threshold).toBe(12);
     expect(prisma.productVariant.findMany).toHaveBeenCalledWith(expect.objectContaining({

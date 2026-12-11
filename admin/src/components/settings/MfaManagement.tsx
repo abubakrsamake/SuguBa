@@ -1,0 +1,1 @@
+export default function MfaManagement(){return <div className="settings-card"><h4>Authentification multifacteur (MFA)</h4><p>La gestion MFA n’est pas encore implémentée côté backend. Aucun bouton d’activation fictif n’est proposé ici.</p><span className="settings-state">Fonctionnalité à développer</span></div>}

@@ -108,11 +108,11 @@ export class WalletsController {
       },
       }),
       this.prisma.merchantPayout.count({ where }),
-      this.prisma.merchantPayout.groupBy({ by: ['status'], _sum: { amount: true }, _count: { _all: true } }),
+      this.prisma.merchantPayout.groupBy({ by: ['status'], orderBy: { status: 'asc' }, _sum: { amount: true }, _count: { status: true } }),
       this.prisma.merchantWallet.aggregate({ _sum: { pendingBalance: true, availableBalance: true } }),
     ]);
     const summary = Object.fromEntries(allowedStatuses.map((key) => [key, { count: 0, amount: 0 }]));
-    for (const row of grouped) summary[row.status] = { count: row._count._all, amount: Number(row._sum.amount ?? 0) };
+    for (const row of grouped) summary[row.status] = { count: row._count?.status ?? 0, amount: Number(row._sum?.amount ?? 0) };
     return { items, pagination: { page: currentPage, limit: pageSize, total, totalPages: Math.ceil(total / pageSize) }, summary: { ...summary, walletPending: Number(walletTotals._sum.pendingBalance ?? 0), walletAvailable: Number(walletTotals._sum.availableBalance ?? 0) } };
   }
 

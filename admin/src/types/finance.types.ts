@@ -26,7 +26,7 @@ export type AdminPayout = {
   id: string; mode: string; provider: string | null; amount: number | string; currency: string;
   destinationPhone: string; status: string; providerReference: string | null; processedAt: string | null;
   failureReason: string | null; createdAt: string; shop: { name: string };
-  audits: Array<{ id:string; actorId:string; action: string; reason: string; createdAt: string; actor: { name: string } }>; 
+  audits: Array<{ id:string; actorId:string; action: string; reason: string; details?:unknown; createdAt: string; actor: { name: string } }>; 
 };
 
 export type ExpenseCategory='OPERATIONS'|'TRANSPORT'|'EQUIPMENT'|'MARKETING'|'SALARIES'|'UTILITIES'|'RENT'|'MAINTENANCE'|'OTHER';

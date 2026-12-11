@@ -20,11 +20,13 @@ export type FinanceLedgerEntry = {
   direction: string; amount: number | string; currency: string; idempotencyKey: string; createdAt: string;
   shop: { name: string } | null;
 };
+export type AdminPayoutSummary = Record<'REQUESTED'|'PROCESSING'|'SUCCEEDED'|'FAILED',{count:number;amount:number}>;
+export type AdminPayoutPage = {items:AdminPayout[];pagination:{page:number;limit:number;total:number;totalPages:number};summary:AdminPayoutSummary};
 export type AdminPayout = {
   id: string; mode: string; provider: string | null; amount: number | string; currency: string;
   destinationPhone: string; status: string; providerReference: string | null; processedAt: string | null;
   failureReason: string | null; createdAt: string; shop: { name: string };
-  audits: Array<{ action: string; reason: string; createdAt: string; actor: { name: string } }>;
+  audits: Array<{ id:string; actorId:string; action: string; reason: string; createdAt: string; actor: { name: string } }>; 
 };
 
 export type ExpenseCategory='OPERATIONS'|'TRANSPORT'|'EQUIPMENT'|'MARKETING'|'SALARIES'|'UTILITIES'|'RENT'|'MAINTENANCE'|'OTHER';

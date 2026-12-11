@@ -604,6 +604,7 @@ function App() {
                 ownerName={users.find((user) => user.id === shop.userId)?.name ?? shop.userId}
                 products={products.filter((product) => product.shopId === shop.id)}
                 canReviewDocuments={currentUser.permissions.includes('shops.verify_shop')}
+                onTestEmail={() => apiRequest(`/shops/${shop.id}/test-email`, jsonOptions('POST', {}))}
                 onApproval={() => setModal({ kind: 'form', title: `Validation : ${shop.name}`, content: (
                   <MerchantApprovalDialog
                     open

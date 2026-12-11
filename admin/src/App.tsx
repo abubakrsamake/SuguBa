@@ -1118,6 +1118,7 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
 }) {
   const [form, setForm] = useState({
     ownerId: shop?.userId ?? merchants[0]?.id ?? '',
+    email: shop?.email ?? merchants.find((merchant) => merchant.id === (shop?.userId ?? merchants[0]?.id))?.email ?? '',
     name: shop?.name ?? '',
     slug: shop?.slug ?? '',
     region: shop?.region ?? '',
@@ -1137,6 +1138,7 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
       slug: form.slug.trim() || undefined,
       merchantCode: form.merchantCode.trim() || undefined,
       merchantCodeProvider: form.merchantCodeProvider.trim() || undefined,
+      email: form.email.trim() || undefined,
     };
     // La création ne doit jamais valider ou publier directement une boutique.
     if (!shop) {
@@ -1150,15 +1152,26 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
   };
   return (
     <form className="crud-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
-      {!shop && <label>Propriétaire<select required value={form.ownerId} onChange={(e) => update('ownerId', e.target.value)}>{merchants.map((merchant) => <option key={merchant.id} value={merchant.id}>{merchant.name}</option>)}</select></label>}
+      {!shop && <label>Propriétaire<select required value={form.ownerId} onChange={(e) => { const ownerId = e.target.value; setForm((current) => ({ ...current, ownerId, email: merchants.find((merchant) => merchant.id === ownerId)?.email ?? '' })); }}>{merchants.map((merchant) => <option key={merchant.id} value={merchant.id}>{merchant.name}</option>)}</select></label>}
       <label>Nom<input required minLength={2} value={form.name} onChange={(e) => update('name', e.target.value)} /></label>
       <label>Slug<input value={form.slug} onChange={(e) => update('slug', e.target.value)} placeholder="auto-généré" /></label>
       <label>Région<input required minLength={2} maxLength={100} value={form.region} onChange={(e) => update('region', e.target.value)} /></label>
       <label>Quartier<input required minLength={2} maxLength={100} value={form.neighborhood} onChange={(e) => update('neighborhood', e.target.value)} /></label>
       <label>Téléphone<input required minLength={8} maxLength={30} pattern="[0-9+()\\s-]+" title="Saisissez un numéro valide d’au moins 8 caractères." value={form.shopPhone} onChange={(e) => update('shopPhone', e.target.value)} /></label>
+      <label>Adresse e-mail<input type="email" maxLength={128} value={form.email} onChange={(e) => update('email', e.target.value)} placeholder="E-mail du propriétaire par défaut" /></label>
       <label>Type<select value={form.sellerType} onChange={(e) => update('sellerType', e.target.value)}><option>RETAIL_SHOP</option><option>WHOLESALER</option><option>INDIVIDUAL</option><option>MANUFACTURER</option></select></label>
       <label>Code marchand (si disponible)<input value={form.merchantCode} onChange={(e) => update('merchantCode', e.target.value)} placeholder="Code fourni par un opérateur ou organisme" /></label>
-      <label>Opérateur ou organisme émetteur<input value={form.merchantCodeProvider} onChange={(e) => update('merchantCodeProvider', e.target.value)} placeholder="Orange Money, Wave, Moov…" /></label>
+      <div className="form-wide">
+        <span className="field-label">Opérateur ou organisme émetteur</span>
+        <div className="checkbox-options">
+          {['Orange Money', 'Moov Money', 'Wave', 'Autre'].map((provider) => (
+            <label className="checkbox-field" key={provider}>
+              <input type="checkbox" checked={form.merchantCodeProvider === provider} onChange={(e) => update('merchantCodeProvider', e.target.checked ? provider : '')} />
+              {provider}
+            </label>
+          ))}
+        </div>
+      </div>
       <label className="form-wide">Description<textarea value={form.description} onChange={(e) => update('description', e.target.value)} /></label>
       {shop && canReview && <>
         <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => setForm((current) => ({ ...current, isVerified: e.target.checked, isPublished: e.target.checked ? current.isPublished : false }))} /> Vérifiée</label>

@@ -54,3 +54,6 @@ export type FinancePeriodChecklist={
 export type ReconciliationLineStatus='MATCHED'|'AMOUNT_MISMATCH'|'MISSING_INTERNAL'|'DUPLICATE'|'NOT_SETTLED';
 export type PaymentReconciliationBatch={id:string;provider:'ORANGE_MONEY'|'WAVE'|'MOOV_MONEY';fileName:string;periodStart:string;periodEnd:string;totalRows:number;matchedRows:number;exceptionRows:number;totalAmount:number|string;createdAt:string;createdBy:{id:string;name:string}};
 export type PaymentReconciliationDetail=PaymentReconciliationBatch&{lines:Array<{id:string;rowNumber:number;externalTransactionId:string|null;providerReference:string|null;transactionDate:string;amount:number|string;currency:string;providerStatus:string;phone:string|null;status:ReconciliationLineStatus;difference:number|string|null;paymentTransaction:{id:string;providerReference:string|null;externalTransactionId:string|null;status:string;amount:number|string;order:{id:string}}|null}>};
+
+export type CommissionRateAudit = { id:string; previousRateBps:number; newRateBps:number; changedById:string; reason:string|null; createdAt:string };
+export type CommissionRateSettings = { rateBps:number; updatedAt:string; history:CommissionRateAudit[] };

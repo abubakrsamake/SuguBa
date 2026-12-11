@@ -124,13 +124,12 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
     if (!session) return;
     setLoading(true); setError(''); setNotice('');
     try {
-      await api(`/shops/${session.shopId}/notification-preferences`, session.access_token, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ externalNotificationsConsent: enabled }),
-      });
       const result = await api<{ externalNotificationsConsent: boolean; externalNotificationsConsentAt: string | null }>(
-        `/shops/${session.shopId}/notification-preferences`, session.access_token,
+        `/shops/${session.shopId}/notification-preferences`, session.access_token, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ externalNotificationsConsent: enabled }),
+        },
       );
       setSession(current => current ? { ...current, ...result } : current);
       setNotice(enabled ? 'Notifications WhatsApp / e-mail autorisées.' : 'Notifications externes désactivées. Les notifications dans le portail restent actives.');

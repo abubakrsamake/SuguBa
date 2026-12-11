@@ -66,7 +66,7 @@ export class WalletsController {
     if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
       throw new ForbiddenException('Accès réservé à ADMIN/SUPERADMIN.');
     }
-    const allowedStatuses = ['REQUESTED', 'PROCESSING', 'SUCCEEDED', 'FAILED'];
+    const allowedStatuses = ['REQUESTED', 'PROCESSING', 'SUCCEEDED', 'FAILED', 'CANCELLED'];
     if (status && !allowedStatuses.includes(status)) throw new ForbiddenException('Filtre de statut de reversement invalide.');
     const currentPage = Math.max(1, Number.isInteger(Number(page)) ? Number(page) : 1);
     const pageSize = Math.min(100, Math.max(1, Number.isInteger(Number(limit)) ? Number(limit) : 50));

@@ -161,4 +161,25 @@ export class WalletsController {
     }
     return this.wallets.resolveManualPayout(payoutId, dto.succeeded, dto.reason, user.id);
   }
+
+  @Get('admin/payout-reconciliation')
+  async listPayoutReconciliation(@CurrentUser() user: RequestUser) {
+    if (user.role !== Role.ADMIN && !user.isSuperAdmin) throw new ForbiddenException('Accès réservé aux administrateurs.');
+    return this.wallets.listPayoutReconciliationBatches();
+  }
+
+  @Get('admin/payout-reconciliation/:id')
+  async payoutReconciliationDetail(@CurrentUser() user: RequestUser, @Param('id') id: string) {
+    if (user.role !== Role.ADMIN && !user.isSuperAdmin) throw new ForbiddenException('Accès réservé aux administrateurs.');
+    return this.wallets.payoutReconciliationBatchDetail(id);
+  }
+
+  @Post('admin/payout-reconciliation/import')
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
+  async importPayoutReconciliation(@CurrentUser() user: RequestUser, @Query('provider') provider: string, @UploadedFile() file?: {buffer:Buffer;originalname:string;size:number}) {
+    if (user.role !== Role.ADMIN && !user.isSuperAdmin) throw new ForbiddenException('Accès réservé aux administrateurs.');
+    if (!Object.values(PaymentProvider).includes(provider as PaymentProvider)) throw new BadRequestException('Opérateur invalide.');
+    return this.wallets.importPayoutStatement(provider as PaymentProvider, file as any, user.id);
+  }
+
 }

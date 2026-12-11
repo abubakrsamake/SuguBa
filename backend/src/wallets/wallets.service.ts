@@ -254,4 +254,41 @@ export class WalletsService {
     }
     return result;
   }
+
+  private parsePayoutCsv(buffer: Buffer) {
+    const lines = buffer.toString('utf8').replace(/^\uFEFF/, '').split(/\r?\n/).filter(Boolean);
+    if (lines.length < 2) throw new BadRequestException('Le relevé CSV est vide.');
+    const parse = (line: string) => { const out: string[] = []; let value = '', quoted = false; for (let i=0;i<line.length;i++){const c=line[i];if(c==='"'&&quoted&&line[i+1]==='"'){value+='"';i++;}else if(c==='"')quoted=!quoted;else if((c===','||c===';'||c==='\t')&&!quoted){out.push(value.trim());value='';}else value+=c;}out.push(value.trim());return out;};
+    const headers=parse(lines[0]).map(v=>v.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]/g,''));
+    const col=(names:string[])=>headers.findIndex(h=>names.includes(h));
+    const ref=col(['reference','providerreference','transactionid','transactionreference','externalid','idtransaction']),date=col(['date','transactiondate','datetime','dateoperation']),amount=col(['amount','montant','transactionamount']),status=col(['status','statut','etat','transactionstatus']),phone=col(['phone','telephone','msisdn','numero','destination']),currency=col(['currency','devise']);
+    if([ref,date,amount,status].some(v=>v<0))throw new BadRequestException('Colonnes obligatoires : référence, date, montant et statut.');
+    return lines.slice(1).map((line,index)=>{const cells=parse(line),v=(i:number)=>i<0?'':(cells[i]??'').trim(),raw=Object.fromEntries(headers.map((h,i)=>[h,cells[i]??'']));const d=new Date(v(date)),n=Number(v(amount).replace(/\s/g,'').replace(/,(?=\d{1,2}$)/,'.'));if(!v(ref)||Number.isNaN(d.getTime())||!Number.isFinite(n)||n<0)throw new BadRequestException('Donnée invalide à la ligne '+(index+2)+'.');const cur=(v(currency)||'XOF').toUpperCase();if(cur!=='XOF')throw new BadRequestException('Seule la devise XOF est acceptée.');return {rowNumber:index+2,providerReference:v(ref),transactionDate:d,amount:n,providerStatus:v(status),phone:v(phone)||null,currency:cur,rawData:raw};});
+  }
+
+  async importPayoutStatement(provider: PaymentProvider, file: {buffer:Buffer;originalname:string;size:number}, actorId: string) {
+    if(!file?.buffer?.length)throw new BadRequestException('Fichier CSV obligatoire.');
+    if(file.size>5*1024*1024)throw new BadRequestException('Fichier trop volumineux (5 Mo maximum).');
+    if(!file.originalname.toLowerCase().endsWith('.csv'))throw new BadRequestException('Format accepté : CSV uniquement.');
+    const fileHash=createHash('sha256').update(file.buffer).digest('hex');
+    if(await this.prisma.payoutReconciliationBatch.findUnique({where:{provider_fileHash:{provider,fileHash}}}))throw new ConflictException('Ce relevé a déjà été importé.');
+    const rows=this.parsePayoutCsv(file.buffer),seen=new Set<string>(),prepared:any[]=[];
+    for(const row of rows){
+      const key=row.providerReference.toLowerCase(),duplicate=seen.has(key);seen.add(key);
+      const settled=/success|paid|settled|completed|successful|effectue|reussi|succes/i.test(row.providerStatus);
+      if(!settled){prepared.push({...row,status:'NOT_SETTLED',merchantPayoutId:null,difference:null});continue;}
+      if(duplicate){prepared.push({...row,status:'DUPLICATE',merchantPayoutId:null,difference:null});continue;}
+      const found=await this.prisma.merchantPayout.findMany({where:{provider,OR:[{providerReference:row.providerReference},{externalPayoutId:row.providerReference}]},select:{id:true,amount:true,currency:true},take:2});
+      if(found.length!==1){prepared.push({...row,status:found.length?'DUPLICATE':'MISSING_INTERNAL',merchantPayoutId:null,difference:null});continue;}
+      const payout=found[0],delta=Number((row.amount-Number(payout.amount)).toFixed(2)),matched=Math.abs(delta)<0.005&&payout.currency===row.currency;
+      prepared.push({...row,status:matched?'MATCHED':'AMOUNT_MISMATCH',merchantPayoutId:payout.id,difference:delta===0?null:new Prisma.Decimal(delta.toFixed(2))});
+    }
+    const dates=rows.map(r=>r.transactionDate),matchedRows=prepared.filter(r=>r.status==='MATCHED').length;
+    const totalAmount=prepared.filter(r=>!['NOT_SETTLED','DUPLICATE'].includes(r.status)).reduce((sum,r)=>sum+r.amount,0);
+    return this.prisma.payoutReconciliationBatch.create({data:{provider,fileName:file.originalname.slice(0,255),fileHash,periodStart:new Date(Math.min(...dates.map(d=>d.getTime()))),periodEnd:new Date(Math.max(...dates.map(d=>d.getTime()))),totalRows:prepared.length,matchedRows,exceptionRows:prepared.length-matchedRows,totalAmount:new Prisma.Decimal(totalAmount.toFixed(2)),createdById:actorId,lines:{create:prepared.map(r=>({rowNumber:r.rowNumber,providerReference:r.providerReference,transactionDate:r.transactionDate,amount:new Prisma.Decimal(r.amount.toFixed(2)),currency:r.currency,providerStatus:r.providerStatus,phone:r.phone,status:r.status,difference:r.difference,merchantPayoutId:r.merchantPayoutId,rawData:r.rawData}))}},include:{createdBy:{select:{id:true,name:true}}}});
+  }
+
+  listPayoutReconciliationBatches(){return this.prisma.payoutReconciliationBatch.findMany({orderBy:{createdAt:'desc'},take:50,include:{createdBy:{select:{id:true,name:true}}}});}
+  async payoutReconciliationBatchDetail(id:string){const batch=await this.prisma.payoutReconciliationBatch.findUnique({where:{id},include:{createdBy:{select:{id:true,name:true}},lines:{orderBy:{rowNumber:'asc'},include:{merchantPayout:{select:{id:true,amount:true,status:true,providerReference:true,destinationPhone:true,shop:{select:{name:true}}}}}}}});if(!batch)throw new NotFoundException('Import introuvable.');return batch;}
+
 }

@@ -633,6 +633,25 @@ model PaymentTransaction {
   @@map("payment_transactions")
 }
 
+model PlatformCommissionSetting {
+  id          String   @id @default("global")
+  rateBps     Int      @default(1500)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+  @@map("platform_commission_settings")
+}
+
+model PlatformCommissionRateAudit {
+  id          String   @id @default(uuid())
+  previousRateBps Int
+  newRateBps  Int
+  changedById String
+  reason      String?
+  createdAt   DateTime @default(now())
+  @@index([createdAt])
+  @@map("platform_commission_rate_audits")
+}
+
 model OrderCommission {
   id                      String           @id @default(uuid())
   orderId                 String           @unique

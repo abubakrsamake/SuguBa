@@ -559,7 +559,7 @@ function App() {
             </label>
           )}
           <div className="topbar-actions">
-            {currentUser.role === 'ADMIN' && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); }} />}
+            {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); }} />}
             <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
             {working ? 'Actualisation…' : 'Actualiser'}
             </button>

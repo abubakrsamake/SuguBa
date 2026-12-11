@@ -1140,7 +1140,9 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
     };
     // La création ne doit jamais valider ou publier directement une boutique.
     if (!shop) {
-      const { isVerified: _isVerified, isPublished: _isPublished, ...creationPayload } = payload;
+      const creationPayload = { ...payload };
+      delete creationPayload.isVerified;
+      delete creationPayload.isPublished;
       onSubmit(creationPayload);
       return;
     }

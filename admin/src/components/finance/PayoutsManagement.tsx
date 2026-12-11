@@ -12,7 +12,9 @@ export default function PayoutsManagement(){
  return <section className="finance-section">
   <div className="panel-heading"><div><h3>Suivi des reversements</h3><p className="muted">Suivi des montants réservés, en cours, payés et échoués. Les reversements échoués sont réintégrés au solde disponible par le traitement métier.</p></div><button className="secondary-btn" type="button" onClick={()=>void load()} disabled={loading}>{loading?'Actualisation…':'Actualiser'}</button></div>
   {data&&<div className="finance-kpi-grid">
-   {filters.slice(1).map(f=>{const item=data.summary[f.value as keyof typeof data.summary];return <article className="finance-kpi" key={f.value}><span>{f.label}</span><strong>{money.format(item.amount)}</strong><small>{item.count} opération(s)</small></article>;})}
+   <article className="finance-kpi"><span>Solde disponible des boutiques</span><strong>{money.format(data.summary.walletAvailable)}</strong><small>Montant mobilisable pour de futurs reversements</small></article>
+   <article className="finance-kpi"><span>Solde des ventes en attente</span><strong>{money.format(data.summary.walletPending)}</strong><small>Montant pas encore libéré</small></article>
+   {filters.slice(1).map(f=>{const item=data.summary[f.value as keyof typeof data.summary] as {amount:number;count:number};return <article className="finance-kpi" key={f.value}><span>{f.label}</span><strong>{money.format(item.amount)}</strong><small>{item.count} opération(s)</small></article>;})}
   </div>}
   <div className="finance-filters"><label htmlFor="payout-status">Filtrer par statut</label><select id="payout-status" value={status} onChange={e=>{setPage(1);setStatus(e.target.value);}}>{filters.map(f=><option key={f.value} value={f.value}>{f.label}</option>)}</select></div>
   {error&&<p className="error-box" role="alert">{error}</p>}

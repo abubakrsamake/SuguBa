@@ -116,7 +116,7 @@ export class WalletsService {
   async reviewManualPayout(payoutId: string, reason: string, actorId: string) {
     const normalizedReason = reason.trim();
     if (normalizedReason.length < 5) throw new ConflictException('Un motif d’au moins 5 caractères est obligatoire.');
-    const result = await this.prisma.$transaction(async (tx) => {
+    return this.prisma.$transaction(async (tx) => {
       const payout = await tx.merchantPayout.findUnique({ where: { id: payoutId } });
       if (!payout) throw new NotFoundException('Reversement introuvable.');
       if (payout.mode !== MerchantPayoutMode.MANUAL || payout.status !== MerchantPayoutStatus.REQUESTED) {
@@ -139,7 +139,7 @@ export class WalletsService {
 
   /** A second administrator records the externally verified outcome. */
   async resolveManualPayout(payoutId: string, succeeded: boolean, reason: string, actorId: string) {
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const payout = await tx.merchantPayout.findUnique({ where: { id: payoutId } });
       if (!payout) throw new NotFoundException('Reversement introuvable.');
       if (payout.mode !== MerchantPayoutMode.MANUAL || payout.status !== MerchantPayoutStatus.REQUESTED) {

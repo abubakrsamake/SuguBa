@@ -5,6 +5,8 @@ async function uploadExpenseAttachments(id:string,files:File[]){if(!files.length
 async function downloadExpenseAttachment(expenseId:string,attachmentId:string,fileName:string){const token=localStorage.getItem('suguba-admin-token');if(!token)throw new Error('Session expirée.');const response=await fetch(`${API_BASE}/admin/expenses/${expenseId}/attachments/${attachmentId}`,{headers:{Authorization:`Bearer ${token}`}});if(!response.ok)throw new Error('Téléchargement du justificatif impossible.');const url=URL.createObjectURL(await response.blob());const link=document.createElement('a');link.href=url;link.download=fileName;document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);}
 export const financeApi={
  summary:(days:number)=>apiRequest<FinanceSummary>(`/admin/finance/summary?days=${days}`),
+ commissionRate:()=>apiRequest<import('../types/finance.types').CommissionRateSettings>('/admin/finance/commission-rate'),
+ updateCommissionRate:(rateBps:number,reason:string)=>apiRequest<import('../types/finance.types').CommissionRateSettings>('/admin/finance/commission-rate',{method:'POST',body:JSON.stringify({rateBps,reason})}),
  commissions:(page:number,limit:number,status='')=>apiRequest<FinancePage<CommissionRecord>>(`/admin/finance/commissions?${query({page,limit,status})}`),
  balances:(page:number,limit:number,search='')=>apiRequest<FinancePage<MerchantBalance>>(`/admin/finance/balances?${query({page,limit,search})}`),
  ledger:(page:number,limit:number,account='')=>apiRequest<FinancePage<FinanceLedgerEntry>>(`/admin/finance/ledger?${query({page,limit,account})}`),

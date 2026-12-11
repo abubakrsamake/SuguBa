@@ -14,6 +14,7 @@ import { CreateProductVariantDto } from './dto/create-product-variant.dto';
 import { PERMISSIONS, assertShopPermission } from '../lib/permissions';
 import { isShopPublic, publicShopWhere } from '../common/shop-availability';
 import { validatePriceTiers } from '../common/bulk-pricing';
+import { notifyShopMembers } from '../notifications/notifications.service';
 
 @Injectable()
 export class ProductsService {
@@ -210,7 +211,7 @@ export class ProductsService {
       }
     }
 
-    return this.prisma.product.create({
+    const createdProduct = await this.prisma.product.create({
       data: {
         shopId: shop.id,
         categoryId: dto.categoryId || null,
@@ -242,6 +243,13 @@ export class ProductsService {
         images: { orderBy: { position: 'asc' } },
       },
     });
+    await notifyShopMembers(this.prisma, shop.id, PERMISSIONS.products.view_product, {
+      type: 'PRODUCT_CREATED',
+      title: 'Nouveau produit',
+      message: `Le produit « ${createdProduct.name} » a été ajouté au catalogue.`,
+      link: '/products',
+    });
+    return createdProduct;
   }
 
   async update(user: RequestUser, productId: string, dto: UpdateProductDto) {
@@ -263,7 +271,7 @@ export class ProductsService {
       }
     }
 
-    return this.prisma.product.update({
+    const updatedProduct = await this.prisma.product.update({
       where: { id: productId },
       data: {
         categoryId: dto.categoryId ?? undefined,
@@ -275,6 +283,17 @@ export class ProductsService {
       },
       include: { variants: true, images: { orderBy: { position: 'asc' } } },
     });
+    if (dto.isPublished !== undefined && dto.isPublished !== product.isPublished) {
+      await notifyShopMembers(this.prisma, product.shopId, PERMISSIONS.products.view_product, {
+        type: dto.isPublished ? 'PRODUCT_PUBLISHED' : 'PRODUCT_UNPUBLISHED',
+        title: dto.isPublished ? 'Produit publié' : 'Publication retirée',
+        message: dto.isPublished
+          ? `Le produit « ${updatedProduct.name} » est maintenant publié.`
+          : `Le produit « ${updatedProduct.name} » n’est plus publié.`,
+        link: '/products',
+      });
+    }
+    return updatedProduct;
   }
 
   async remove(user: RequestUser, productId: string) {

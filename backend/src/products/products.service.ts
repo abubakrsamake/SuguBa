@@ -375,7 +375,7 @@ export class ProductsService {
       },
     });
     if (dto.stockQty !== undefined && dto.stockQty !== variant.stockQty) {
-      const threshold = product.shop.lowStockThreshold ?? 5;
+      const threshold = product.shop?.lowStockThreshold ?? 5;
       if (variant.stockQty > 0 && updatedVariant.stockQty === 0) {
         await notifyShopMembers(this.prisma, product.shopId, PERMISSIONS.products.change_product, {
           type: 'PRODUCT_OUT_OF_STOCK',

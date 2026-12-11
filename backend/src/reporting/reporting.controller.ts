@@ -68,7 +68,7 @@ export class ReportingController {
     @Body() body: { rateBps?: number; reason?: string },
   ) {
     this.assertAdmin(user);
-    if (typeof body?.rateBps !== 'number' || (body.reason !== undefined && typeof body.reason !== 'string')) {
+    if (!Number.isInteger(body?.rateBps) || Number(body.rateBps) < 0 || Number(body.rateBps) > 10000 || (body.reason !== undefined && typeof body.reason !== 'string')) {
       throw new BadRequestException('Paramètres du taux invalides.');
     }
     return this.reports.updateCommissionRate(body.rateBps, user.id, body.reason);

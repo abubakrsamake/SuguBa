@@ -329,18 +329,44 @@ export class ShopsService {
       lowStockThreshold: dto.lowStockThreshold,
     };
 
-    return this.prisma.shop.update({
+    const updatedShop = await this.prisma.shop.update({
       where: { id: shopId },
       data,
       include: { subscription: true },
     });
+
+    // Verification/publication are platform moderation events: notify the owner only,
+    // never shop agents who do not participate in platform compliance.
+    const ownerNotification = dto.isVerified !== undefined && dto.isVerified !== shop.isVerified
+      ? {
+          type: dto.isVerified ? 'SHOP_VERIFIED' : 'SHOP_VERIFICATION_REVOKED',
+          title: dto.isVerified ? 'Boutique vérifiée' : 'Vérification retirée',
+          message: dto.isVerified
+            ? `La boutique « ${shop.name} » a été vérifiée.`
+            : `La vérification de la boutique « ${shop.name} » a été retirée.`,
+        }
+      : dto.isPublished !== undefined && dto.isPublished !== shop.isPublished
+        ? {
+            type: dto.isPublished ? 'SHOP_PUBLISHED' : 'SHOP_UNPUBLISHED',
+            title: dto.isPublished ? 'Boutique publiée' : 'Publication retirée',
+            message: dto.isPublished
+              ? `La boutique « ${shop.name} » est maintenant publiée.`
+              : `La boutique « ${shop.name} » n’est plus publiée.`,
+          }
+        : null;
+    if (ownerNotification) {
+      await this.prisma.notification.create({
+        data: { userId: shop.userId, ...ownerNotification, link: '/?view=merchant-space' },
+      });
+    }
+    return updatedShop;
   }
 
   async deactivate(shopId: string) {
     const shop = await this.prisma.shop.findUnique({ where: { id: shopId } });
     if (!shop) throw new NotFoundException('Boutique introuvable.');
 
-    return this.prisma.shop.update({
+    const deactivatedShop = await this.prisma.shop.update({
       where: { id: shopId },
       data: {
         isPublished: false,
@@ -353,6 +379,16 @@ export class ShopsService {
       },
       select: { id: true, isPublished: true, isVerified: true },
     });
+    await this.prisma.notification.create({
+      data: {
+        userId: shop.userId,
+        type: 'SHOP_DEACTIVATED',
+        title: 'Boutique désactivée',
+        message: `La boutique « ${shop.name} » a été désactivée par l’administration.`,
+        link: '/?view=merchant-space',
+      },
+    });
+    return deactivatedShop;
   }
 
 

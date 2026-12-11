@@ -1,4 +1,4 @@
-import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, Min, MinLength } from 'class-validator';
 import { MerchantPayoutMode, PaymentProvider, Role } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -57,13 +57,26 @@ export class WalletsController {
   }
 
   @Get('admin/payouts')
-  async listAdminPayouts(@CurrentUser() user: RequestUser) {
+  async listAdminPayouts(
+    @CurrentUser() user: RequestUser,
+    @Query('status') status?: string,
+    @Query('page') page = '1',
+    @Query('limit') limit = '50',
+  ) {
     if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
       throw new ForbiddenException('Accès réservé à ADMIN/SUPERADMIN.');
     }
-    return this.prisma.merchantPayout.findMany({
+    const allowedStatuses = ['REQUESTED', 'PROCESSING', 'SUCCEEDED', 'FAILED'];
+    if (status && !allowedStatuses.includes(status)) throw new ForbiddenException('Filtre de statut de reversement invalide.');
+    const currentPage = Math.max(1, Number.isInteger(Number(page)) ? Number(page) : 1);
+    const pageSize = Math.min(100, Math.max(1, Number.isInteger(Number(limit)) ? Number(limit) : 50));
+    const where = status ? { status: status as any } : {};
+    const [items, total, grouped] = await this.prisma.$transaction([
+      this.prisma.merchantPayout.findMany({
+      where,
       orderBy: { createdAt: 'desc' },
-      take: 100,
+      skip: (currentPage - 1) * pageSize,
+      take: pageSize,
       select: {
         id: true,
         shopId: true,
@@ -92,7 +105,13 @@ export class WalletsController {
           },
         },
       },
-    });
+      }),
+      this.prisma.merchantPayout.count({ where }),
+      this.prisma.merchantPayout.groupBy({ by: ['status'], _sum: { amount: true }, _count: { _all: true } }),
+    ]);
+    const summary = Object.fromEntries(allowedStatuses.map((key) => [key, { count: 0, amount: 0 }]));
+    for (const row of grouped) summary[row.status] = { count: row._count._all, amount: Number(row._sum.amount ?? 0) };
+    return { items, pagination: { page: currentPage, limit: pageSize, total, totalPages: Math.ceil(total / pageSize) }, summary };
   }
 
   @Post('admin/payouts/:payoutId/review')

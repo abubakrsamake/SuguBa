@@ -127,9 +127,26 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
   };
 
   const pageCount = Math.max(1, Math.ceil(total / 20));
+  const activeCount = drivers.filter((driver) => driver.status === 'ACTIVE').length;
+  const availableCount = drivers.filter((driver) => driver.status === 'ACTIVE' && driver.driverAvailable).length;
+  const withoutLocationCount = drivers.filter((driver) => driver.driverLastLatitude == null || driver.driverLastLongitude == null).length;
+  const staleLocationCount = drivers.filter((driver) => driver.driverLocationUpdatedAt && Date.now() - new Date(driver.driverLocationUpdatedAt).getTime() > 5 * 60 * 1000).length;
 
   return (
-    <div className="module-grid">
+    <div className="drivers-page">
+      <section className="drivers-overview" aria-label="Indicateurs des livreurs affichés">
+        <div className="drivers-overview-heading">
+          <div><p className="small-label">Vue opérationnelle</p><h3>État de la flotte</h3></div>
+          <span>Indicateurs de la page actuelle · {drivers.length} sur {total}</span>
+        </div>
+        <div className="drivers-kpis">
+          <article><span>Comptes actifs</span><strong>{activeCount}</strong><small>Sur les livreurs affichés</small></article>
+          <article><span>Disponibles</span><strong>{availableCount}</strong><small>Comptes actifs uniquement</small></article>
+          <article><span>GPS sans position</span><strong>{withoutLocationCount}</strong><small>Aucune coordonnée reçue</small></article>
+          <article><span>Positions anciennes</span><strong>{staleLocationCount}</strong><small>Dernière mise à jour supérieure à 5 min</small></article>
+        </div>
+      </section>
+      <div className="module-grid">
       <section className="panel content-panel">
         <div className="panel-header">
           <div><p className="small-label">Gestion des livreurs</p><h3>{total} livreur(s)</h3></div>
@@ -201,7 +218,7 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
               <div><dt>Inscription</dt><dd>{formatDate(selected.createdAt)}</dd></div>
               <div><dt>Dernière modification</dt><dd>{formatDate(selected.updatedAt)}</dd></div>
               <div><dt>Disponibilité</dt><dd>{selected.driverAvailable ? 'Disponible' : 'Indisponible'}</dd></div>
-              <div><dt>Position GPS</dt><dd>{selected.driverLastLatitude == null || selected.driverLastLongitude == null ? 'Aucune position reçue' : `${selected.driverLastLatitude.toFixed(5)}, ${selected.driverLastLongitude.toFixed(5)}`}</dd></div>
+              <div><dt>Position GPS</dt><dd>{selected.driverLastLatitude == null || selected.driverLastLongitude == null ? 'Aucune position reçue' : <a href={`https://www.google.com/maps?q=${selected.driverLastLatitude},${selected.driverLastLongitude}`} target="_blank" rel="noreferrer" className="driver-map-link">{selected.driverLastLatitude.toFixed(5)}, {selected.driverLastLongitude.toFixed(5)} · Voir la carte</a>}</dd></div>
               <div><dt>Dernière position</dt><dd>{formatDate(selected.driverLocationUpdatedAt ?? undefined)}{selected.driverLocationUpdatedAt && Date.now() - new Date(selected.driverLocationUpdatedAt).getTime() > 5 * 60 * 1000 ? ' · Position ancienne' : selected.driverLocationUpdatedAt ? ' · Récente' : ''}</dd></div>
               <div><dt>Livraisons affectées</dt><dd>{selected._count?.assignedDeliveries ?? '—'}</dd></div>
             </dl>
@@ -214,11 +231,12 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
               {selected.driverAudits?.length ? selected.driverAudits.map((audit) => (
                 <p key={audit.id}>{audit.action} · {audit.actor.name} · {formatDate(audit.createdAt)}</p>
               )) : <p>Aucune action spécifique enregistrée.</p>}
-              <h4>Documents</h4><p>Le dépôt et la validation des documents nécessitent encore un stockage de fichiers sécurisé ; ils ne sont pas activés dans cette version.</p>
+              <h4>Documents justificatifs</h4><div className="driver-documents-notice"><strong>Gestion documentaire non connectée</strong><p>Aucun endpoint backend de dépôt, consultation ou validation des documents livreur n\'est actuellement exposé. Aucun faux bouton d\'envoi n\'est proposé pour éviter de laisser croire qu\'un document est enregistré.</p></div>
             </div>
           </>
         )}
       </section>
+      </div>
     </div>
   );
 }

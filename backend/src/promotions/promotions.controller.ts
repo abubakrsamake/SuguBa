@@ -8,7 +8,7 @@ import { PromotionsService } from './promotions.service';
 
 const inputSchema = z.object({
   name: z.string().trim().min(2).max(120), description: z.string().max(1000).optional(),
-  code: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  code: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_-]+$/),
   discountType: z.nativeEnum(PromotionDiscountType), discountValue: z.number().positive(),
   scope: z.nativeEnum(PromotionScope), shopId: z.string().uuid().optional(),
   productIds: z.array(z.string().uuid()).max(100).optional(),

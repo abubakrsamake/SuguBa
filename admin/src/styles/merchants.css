@@ -45,3 +45,15 @@
   .merchant-documents > ul > li { align-items:flex-start; }
 }
 @media (max-width:380px) { .merchants-summary { grid-template-columns:1fr; } }
+
+.merchant-approval-dialog { width:min(560px,100%); }
+.merchant-approval-dialog .modal-header { align-items:flex-start; }
+.merchant-approval-dialog .modal-header .small-label { margin:0 0 5px; color:#a58a5b; }
+.merchant-approval-choice { display:flex; justify-content:space-between; align-items:center; gap:12px; padding:14px 0; border-bottom:1px solid #e7e8e1; }
+.merchant-approval-choice .checkbox-field { display:flex; align-items:flex-start; gap:10px; margin:0; }
+.merchant-approval-choice .checkbox-field span { display:grid; gap:4px; }
+.merchant-approval-choice .checkbox-field strong { color:#17211f; font-size:.86rem; }
+.merchant-approval-choice .checkbox-field small { color:#77817b; font-size:.75rem; font-weight:400; }
+.merchant-approval-choice .checkbox-field input { margin-top:4px; accent-color:#183c34; }
+.merchant-approval-choice .checkbox-field input:disabled { cursor:not-allowed; }
+.merchant-approval-dialog .helper-text { margin-top:14px; font-size:.78rem; line-height:1.5; }

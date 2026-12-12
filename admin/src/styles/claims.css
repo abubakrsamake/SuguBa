@@ -14,3 +14,41 @@
 .customer-activity-list li { padding: 10px 12px; border-left: 2px solid var(--primary, #e2a900); }
 .customer-activity-list small { display: block; color: var(--muted, #777); margin-top: 4px; }
 @media (max-width: 760px) { .claims-layout { grid-template-columns: 1fr; } }
+
+
+/* SuguBa premium claims workspace */
+.claims-module { display:grid; gap:16px; min-width:0; max-width:1800px; }
+.claims-overview { border:1px solid var(--sg-border); border-radius:17px; box-shadow:var(--sg-shadow); }
+.claims-overview .panel-header { align-items:flex-start; }
+.claims-overview .panel-header h3 { color:var(--sg-ink); }
+.claims-overview .small-label { color:var(--sg-gold); }
+.claims-overview-copy { margin:7px 0 0; color:var(--sg-muted); font-size:.8rem; line-height:1.55; }
+.claims-center { padding:20px; border:1px solid var(--sg-border); border-radius:17px; background:#fff; box-shadow:var(--sg-shadow); }
+.claims-center .panel-header h3 { color:var(--sg-ink); }
+.claims-toolbar { align-items:center; padding:12px 14px; border:1px solid var(--sg-border); border-radius:12px; background:#fafbf8; }
+.claims-toolbar label { color:var(--sg-muted); font-size:.75rem; font-weight:650; }
+.claims-toolbar select { min-height:39px; border-color:var(--sg-border); border-radius:10px; color:var(--sg-ink); }
+.claims-toolbar > span { color:var(--sg-muted); font-size:.75rem; font-weight:650; }
+.claims-layout { grid-template-columns:minmax(250px,.82fr) minmax(0,1.55fr); gap:14px; }
+.claim-list-item { gap:8px; border-color:var(--sg-border); border-radius:12px; background:#fff; transition:border-color .16s ease,background .16s ease; }
+.claim-list-item strong { color:var(--sg-ink); font-size:.82rem; line-height:1.4; }
+.claim-list-item > span:not(.status-pill) { color:var(--sg-muted); font-size:.73rem; }
+.claim-list-item.selected { border-color:var(--sg-gold); background:#fbf8f0; box-shadow:0 0 0 2px rgba(196,154,85,.1); }
+.claim-list-item .status-pill { justify-self:start; }
+.claim-detail-pane { padding:17px; border:1px solid var(--sg-border); border-radius:13px; background:#fff; }
+.claim-detail-pane .detail-grid { display:grid; grid-template-columns:130px minmax(0,1fr); gap:10px 14px; }
+.claim-detail-pane .detail-grid strong { color:var(--sg-muted); font-size:.72rem; }
+.claim-detail-pane .detail-grid > span { color:var(--sg-ink); font-size:.78rem; overflow-wrap:anywhere; }
+.claim-detail-pane .primary-btn { justify-self:start; border-radius:10px; background:var(--sg-forest); }
+.claim-history { border-color:var(--sg-border); }
+.claim-history p { padding:9px 0; border-bottom:1px solid #edf0e9; line-height:1.5; }
+.claim-history p:last-child { border-bottom:0; }
+.claims-center button:focus-visible,.claims-center select:focus-visible { outline:3px solid rgba(196,154,85,.55); outline-offset:2px; }
+@media(max-width:760px) {
+ .claims-center { padding:15px 12px; }
+ .claims-overview { padding:15px 12px; }
+ .claims-layout { grid-template-columns:minmax(0,1fr); }
+ .claim-detail-pane .detail-grid { grid-template-columns:1fr; gap:5px; }
+ .claim-detail-pane .detail-grid > span { margin-bottom:8px; }
+}
+@media(prefers-reduced-motion:reduce) { .claim-list-item { transition:none; } }

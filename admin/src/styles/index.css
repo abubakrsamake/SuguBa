@@ -1657,3 +1657,26 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 @media(max-width:760px){.payments-dashboard{padding:16px 13px}.payments-dashboard>.panel-header{align-items:flex-start;flex-wrap:wrap}.payments-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.payments-layout>.content-panel{padding:15px 12px}.payments-layout .panel-header{align-items:flex-start}.payments-status-line{gap:7px}.payments-layout .pagination-row{flex-wrap:wrap}.payment-detail-grid{grid-template-columns:1fr}}
 @media(max-width:420px){.payments-kpis{grid-template-columns:1fr}.payment-filters{grid-template-columns:1fr}.payment-filters .ghost-btn{width:100%}.payments-section-heading{align-items:flex-start;flex-direction:column}.payments-provider-list .info-row{align-items:flex-start;flex-direction:column}.payments-provider-list .info-row span{text-align:left}}
 @media(prefers-reduced-motion:reduce){.payments-table tbody tr{transition:none}}
+
+
+/* Drivers module — premium fleet operations. */
+.drivers-page{display:grid;gap:16px;min-width:0;max-width:1800px}
+.drivers-overview{padding:19px 20px;border:1px solid var(--sg-border);border-radius:17px;background:#fff;box-shadow:var(--sg-shadow)}
+.drivers-overview-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;margin-bottom:15px}
+.drivers-overview-heading h3{margin:3px 0 0;color:var(--sg-ink);font-size:1.05rem}
+.drivers-overview-heading>span{color:var(--sg-muted);font-size:.72rem}
+.drivers-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.drivers-kpis article{display:grid;gap:5px;min-width:0;padding:14px;border:1px solid var(--sg-border);border-radius:13px;background:#fafbf8}
+.drivers-kpis article span{color:var(--sg-muted);font-size:.73rem;font-weight:650}
+.drivers-kpis article strong{color:var(--sg-forest);font-size:1.55rem;letter-spacing:-.04em}
+.drivers-kpis article small{color:#89928c;font-size:.67rem;line-height:1.4}
+.driver-map-link{color:var(--sg-forest);font-weight:700;text-decoration:underline;text-decoration-color:#c8d5ca;text-underline-offset:3px}
+.driver-map-link:hover{color:#98723d}
+.driver-documents-notice{padding:12px 13px;border:1px dashed #d8d9cf;border-radius:11px;background:#fafbf8}
+.driver-documents-notice strong{color:var(--sg-ink);font-size:.77rem}
+.driver-documents-notice p{margin:5px 0 0;color:var(--sg-muted);font-size:.72rem;line-height:1.55}
+.drivers-page button:focus-visible,.drivers-page select:focus-visible,.drivers-page a:focus-visible{outline:3px solid rgba(196,154,85,.55);outline-offset:2px}
+@media(max-width:900px){.drivers-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.drivers-overview{padding:15px 12px}.drivers-overview-heading{align-items:flex-start;flex-direction:column}.drivers-kpis article{padding:12px}.drivers-kpis article strong{font-size:1.35rem}}
+@media(max-width:380px){.drivers-kpis{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.drivers-page *{scroll-behavior:auto}}

@@ -13,6 +13,7 @@ import UsersDetails from './components/users/UserDetails';
 import ModularUserForm from './components/users/UserForm';
 import MerchantsModule from './components/merchants/MerchantsModule';
 import CustomersModule from './components/customers/CustomersModule';
+import ClaimsModule from './components/claims/ClaimsModule';
 import NotificationsBell from './components/notifications/NotificationsBell';
 import MerchantDetails from './components/merchants/MerchantDetails';
 import MerchantDocumentsPanel from './components/merchants/MerchantDocumentsPanel';
@@ -42,6 +43,7 @@ type Section =
   | 'orders'
   | 'users'
   | 'customers'
+  | 'claims'
   | 'drivers'
   | 'finance'
   | 'promotions'
@@ -474,6 +476,7 @@ function App() {
     ...(currentUser?.role === 'ADMIN' || currentUser?.role === 'MERCHANT' ? [{ id: 'promotions' as const, label: 'Promotions', icon: '%' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs', icon: '♧' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'customers' as const, label: 'Clients', icon: '♙' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('claims.view_claim') ? [{ id: 'claims' as const, label: 'Réclamations', icon: '◎' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs', icon: '➤' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances', icon: '▥' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payments' as const, label: 'Transactions', icon: '◈' }] : []),
@@ -849,6 +852,10 @@ function App() {
           <FinanceModule />
         )}
 
+        {section === 'claims' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('claims.view_claim') && (
+          <ClaimsModule search={search} canManage={currentUser.permissions.includes('claims.manage_claim')} />
+        )}
+
         {section === 'payments' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (
           <PaymentsModule search={search} />
         )}
@@ -874,7 +881,7 @@ function App() {
         }} />}
 
         {section === 'customers' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
-          <CustomersModule search={search} />
+          <CustomersModule search={search} canManageClaims={currentUser.permissions.includes('claims.manage_claim')} />
         )}
 
         {section === 'users' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (

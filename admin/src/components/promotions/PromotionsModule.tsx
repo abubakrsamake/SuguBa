@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest } from '../../services/api';
 
+type ShopOption={id:string;name:string};
+type ProductOption={id:string;name:string};
 type Promotion = {
   id:string; name:string; description:string|null; code:string|null; discountType:'PERCENTAGE'|'FIXED';
   discountValue:number|string; scope:'PLATFORM'|'SHOP'; status:'DRAFT'|'ACTIVE'|'PAUSED'|'ARCHIVED';
@@ -10,11 +12,12 @@ type Promotion = {
 };
 const money=new Intl.NumberFormat('fr-FR',{maximumFractionDigits:0});
 export default function PromotionsModule(){
- const [items,setItems]=useState<Promotion[]>([]),[loading,setLoading]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
+ const [items,setItems]=useState<Promotion[]>([]),[shops,setShops]=useState<ShopOption[]>([]),[products,setProducts]=useState<ProductOption[]>([]),[selectedProductIds,setSelectedProductIds]=useState<string[]>([]),[loading,setLoading]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const [form,setForm]=useState({name:'',code:'',discountType:'PERCENTAGE' as 'PERCENTAGE'|'FIXED',discountValue:10,scope:'PLATFORM' as 'PLATFORM'|'SHOP',shopId:'',startsAt:'',endsAt:'',minOrderAmount:0,maxDiscountAmount:'',usageLimit:'',usagePerCustomer:''});
  const load=useCallback(async()=>{setLoading(true);setError('');try{setItems(await apiRequest<Promotion[]>('/promotions'));}catch(e){setError(e instanceof Error?e.message:'Chargement des promotions impossible.');}finally{setLoading(false);}},[]);
- useEffect(()=>{void load();},[load]);
- async function create(event:React.FormEvent){event.preventDefault();setError('');setNotice('');try{await apiRequest('/promotions',{method:'POST',body:JSON.stringify({...form,code:form.code.trim()||undefined,shopId:form.scope==='SHOP'?form.shopId:undefined,discountValue:Number(form.discountValue),minOrderAmount:Number(form.minOrderAmount),maxDiscountAmount:form.maxDiscountAmount?Number(form.maxDiscountAmount):null,usageLimit:form.usageLimit?Number(form.usageLimit):null,usagePerCustomer:form.usagePerCustomer?Number(form.usagePerCustomer):null,startsAt:new Date(form.startsAt).toISOString(),endsAt:new Date(form.endsAt).toISOString(),status:'DRAFT'})});setNotice('Promotion créée en brouillon. Activez-la après vérification.');setForm({...form,name:'',code:''});await load();}catch(e){setError(e instanceof Error?e.message:'Création impossible.');}}
+ useEffect(()=>{void load();void apiRequest<{items:ShopOption[]}>('/shops?onlyPublished=false&limit=100').then(r=>setShops(r.items??[])).catch(()=>setShops([]));},[load]);
+ useEffect(()=>{setSelectedProductIds([]);setProducts([]);if(form.scope!=='SHOP'||!form.shopId)return;void apiRequest<{items:ProductOption[]}>('/products/merchant?shopId='+encodeURIComponent(form.shopId)+'&limit=100&onlyPublished=false').then(r=>setProducts(r.items??[])).catch(e=>setError(e instanceof Error?e.message:'Chargement des produits impossible.'));},[form.scope,form.shopId]);
+ async function create(event:React.FormEvent){event.preventDefault();setError('');setNotice('');try{await apiRequest('/promotions',{method:'POST',body:JSON.stringify({...form,code:form.code.trim(),productIds:selectedProductIds,shopId:form.scope==='SHOP'?form.shopId:undefined,discountValue:Number(form.discountValue),minOrderAmount:Number(form.minOrderAmount),maxDiscountAmount:form.maxDiscountAmount?Number(form.maxDiscountAmount):null,usageLimit:form.usageLimit?Number(form.usageLimit):null,usagePerCustomer:form.usagePerCustomer?Number(form.usagePerCustomer):null,startsAt:new Date(form.startsAt).toISOString(),endsAt:new Date(form.endsAt).toISOString(),status:'DRAFT'})});setNotice('Promotion créée en brouillon. Activez-la après vérification.');setForm({...form,name:'',code:''});setSelectedProductIds([]);await load();}catch(e){setError(e instanceof Error?e.message:'Création impossible.');}}
  async function setStatus(item:Promotion,status:Promotion['status']){try{await apiRequest(`/promotions/${item.id}/status`,{method:'PATCH',body:JSON.stringify({status})});await load();}catch(e){setError(e instanceof Error?e.message:'Modification impossible.');}}
  return <section className="panel content-panel">
   <div className="panel-heading"><div><span className="eyebrow">Marketing · Réductions</span><h2>Promotions</h2><p className="muted">Campagnes globales SuguBa et offres propres aux boutiques.</p></div><button className="secondary-btn" onClick={()=>void load()} disabled={loading}>Actualiser</button></div>
@@ -24,7 +27,8 @@ export default function PromotionsModule(){
    <label>Nom de la campagne<input required minLength={2} maxLength={120} value={form.name} onChange={e=>setForm({...form,name:e.target.value})}/></label>
    <label>Code promo (obligatoire)<input required minLength={3} maxLength={40} pattern="[A-Za-z0-9_-]+" placeholder="SUGUBA2027" value={form.code} onChange={e=>setForm({...form,code:e.target.value.toUpperCase()})}/></label>
    <label>Portée<select value={form.scope} onChange={e=>setForm({...form,scope:e.target.value as 'PLATFORM'|'SHOP'})}><option value="PLATFORM">Campagne globale</option><option value="SHOP">Boutique</option></select></label>
-   {form.scope==='SHOP'&&<label>Identifiant boutique<input required value={form.shopId} onChange={e=>setForm({...form,shopId:e.target.value})} placeholder="UUID de la boutique"/></label>}
+   {form.scope==='SHOP'&&<label>Boutique<select required value={form.shopId} onChange={e=>setForm({...form,shopId:e.target.value})}><option value="">Choisir une boutique</option>{shops.map(shop=><option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></label>}
+   {form.scope==='SHOP'&&form.shopId&&<fieldset className="form-wide"><legend>Produits concernés (facultatif)</legend><p className="muted">Si aucun produit n'est sélectionné, la promotion s'applique à tout le panier.</p>{products.map(product=><label key={product.id}><input type="checkbox" checked={selectedProductIds.includes(product.id)} onChange={e=>setSelectedProductIds(ids=>e.target.checked?[...ids,product.id]:ids.filter(id=>id!==product.id))}/>{product.name}</label>)}{!products.length&&<small>Aucun produit disponible ou accès au catalogue indisponible.</small>}</fieldset>}
    <label>Type de réduction<select value={form.discountType} onChange={e=>setForm({...form,discountType:e.target.value as 'PERCENTAGE'|'FIXED'})}><option value="PERCENTAGE">Pourcentage (%)</option><option value="FIXED">Montant fixe (FCFA)</option></select></label>
    <label>Valeur<input type="number" required min="0.01" max={form.discountType==='PERCENTAGE'?100:undefined} step="0.01" value={form.discountValue} onChange={e=>setForm({...form,discountValue:Number(e.target.value)})}/></label>
    <label>Panier minimum (FCFA)<input type="number" min="0" value={form.minOrderAmount} onChange={e=>setForm({...form,minOrderAmount:Number(e.target.value)})}/></label>

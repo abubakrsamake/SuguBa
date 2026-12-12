@@ -31,12 +31,7 @@ export default function ClaimsCenter({ compact = false, customerId, canManage = 
     try {
       const result = await claimsApi.list({ page: 1, limit: 50, customerId, status: status || undefined, q: search });
       setClaims(result.items);
-      setSelected((current) => {
-        if (!current) return null;
-        const updated = result.items.find((item) => item.id === current.id);
-        if (updated) void openClaim(updated);
-        return updated ?? null;
-      });
+      setSelected(null);
     } catch (reason) {
       setClaims([]); setError(reason instanceof Error ? reason.message : 'Chargement des réclamations impossible.');
     } finally { setLoading(false); }

@@ -777,3 +777,35 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
   .verified-mark { margin-left:0; }
   .storefront-footer { align-items:flex-start; flex-direction:column; }
 }
+
+
+/* Original CSS-built hero artwork: no external image dependency */
+.hero-visual { position:relative; min-height:390px; display:grid; place-items:center; isolation:isolate; }
+.visual-orbit { position:absolute; z-index:-1; border:1px solid rgba(23,107,82,.16); border-radius:50%; animation:orbit-drift 18s linear infinite; }
+.orbit-one { width:370px; height:370px; }
+.orbit-two { width:285px; height:285px; border-style:dashed; animation-direction:reverse; }
+.visual-market-card { position:relative; width:min(100%,330px); min-height:330px; display:flex; flex-direction:column; justify-content:space-between; padding:28px; overflow:hidden; border-radius:28px; color:#fff; background:linear-gradient(145deg,#1d7658,#103d30 72%); box-shadow:0 28px 65px rgba(16,75,59,.24); transform:rotate(-3deg); }
+.visual-market-card::before { content:""; position:absolute; width:240px; height:240px; right:-105px; top:-85px; border:1px solid rgba(255,255,255,.2); border-radius:50%; box-shadow:0 0 0 24px rgba(255,255,255,.035),0 0 0 48px rgba(255,255,255,.025); }
+.visual-kicker { color:#f4c58e; font-size:.65rem; font-weight:900; letter-spacing:.18em; }
+.visual-market-card strong { position:relative; z-index:1; font-size:clamp(2rem,4vw,3.2rem); line-height:1.02; letter-spacing:-.065em; }
+.visual-market-icon { position:absolute; right:25px; bottom:62px; color:#f4bd7d; font-size:5rem; line-height:1; }
+.visual-caption { color:rgba(255,255,255,.72); font-size:.72rem; letter-spacing:.04em; }
+.visual-stamp { position:absolute; z-index:2; top:3%; right:2%; display:grid; place-items:center; width:104px; height:104px; border:1px solid rgba(23,107,82,.18); border-radius:50%; background:#f5c58d; color:#244b3b; text-align:center; font-size:.77rem; font-weight:900; line-height:1.25; transform:rotate(9deg); box-shadow:0 12px 28px rgba(24,37,31,.1); }
+.visual-float { position:absolute; z-index:3; display:flex; align-items:center; gap:10px; padding:12px 16px; border:1px solid rgba(232,233,226,.9); border-radius:14px; background:rgba(255,255,255,.94); color:var(--ink); box-shadow:0 12px 30px rgba(24,37,31,.1); font-size:.78rem; font-weight:800; animation:float-soft 5s ease-in-out infinite; }
+.visual-float span { color:var(--brand); font-size:.7rem; letter-spacing:.08em; }
+.visual-float-top { top:24%; left:-2%; }
+.visual-float-bottom { bottom:13%; right:-1%; animation-delay:-2.5s; }
+@keyframes orbit-drift { to { transform:rotate(360deg); } }
+@keyframes float-soft { 0%,100% { translate:0 0; } 50% { translate:0 -8px; } }
+@media(max-width:900px) { .hero-visual { min-height:360px; } }
+@media(max-width:600px) {
+ .hero-visual { min-height:320px; }
+ .visual-market-card { width:min(82%,300px); min-height:285px; padding:22px; }
+ .orbit-one { width:300px; height:300px; }
+ .orbit-two { width:235px; height:235px; }
+ .visual-stamp { width:82px; height:82px; font-size:.68rem; right:0; }
+ .visual-float { padding:10px 12px; font-size:.7rem; }
+ .visual-float-top { left:-2%; top:17%; }
+ .visual-float-bottom { right:-2%; bottom:7%; }
+}
+@media(prefers-reduced-motion:reduce) { .visual-orbit,.visual-float { animation:none; } }

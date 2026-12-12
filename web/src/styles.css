@@ -746,3 +746,34 @@ button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 9px 22p
   .product-gallery { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .pagination { gap:8px; flex-wrap:wrap; }
 }
+
+
+/* Storefront finishing pass: visual hierarchy, accessible motion and responsive details */
+.home-hero { min-height: 540px; }
+.hero-card { min-height: 330px; justify-content: space-evenly; }
+.hero-card::before { content: "SUGUBA"; align-self: flex-end; color: rgba(255,255,255,.13); font-size: clamp(2.6rem,7vw,5rem); font-weight: 900; letter-spacing: -.09em; line-height: .8; }
+.hero-card .mini-card { position: relative; overflow: hidden; }
+.hero-card .mini-card::after { content: "✦"; position: absolute; right: 18px; top: 10px; color: rgba(242,166,90,.6); font-size: 2rem; }
+.product-card, .shop-card { animation: sugu-rise .45s ease both; }
+.product-card:nth-child(3n + 2), .shop-card:nth-child(3n + 2) { animation-delay: .06s; }
+.product-card:nth-child(3n), .shop-card:nth-child(3n) { animation-delay: .12s; }
+.product-image { color: transparent; }
+.shop-logo-image { display: block; object-fit: cover; border: 1px solid var(--line); }
+.shop-detail-logo { width: 88px; height: 88px; border-radius: 20px; background: var(--brand-soft); padding: 8px; }
+.shop-cover { display:flex; align-items:center; gap:20px; flex-wrap:wrap; padding:22px; margin:18px 0 24px; border:1px solid var(--line); border-radius:22px; background:linear-gradient(115deg,#f1f7f1,#fff8ee); }
+.shop-cover h3 { margin:4px 0 6px; font-size:clamp(1.6rem,3vw,2.3rem); letter-spacing:-.05em; }
+.verified-mark { margin-left:auto; padding:9px 13px; border-radius:999px; background:#e2f2e6; color:#176344; font-size:.82rem; font-weight:800; }
+.refresh-button { background:var(--brand-soft); color:var(--brand-deep); border:1px solid #d5e9dc; }
+.storefront-footer { display:flex; justify-content:space-between; align-items:center; gap:22px; flex-wrap:wrap; margin-top:34px; padding:24px 8px 8px; border-top:1px solid var(--line); color:var(--muted-ink); font-size:.88rem; }
+.storefront-footer > p { max-width:480px; line-height:1.7; }
+.footer-brand { display:flex; align-items:center; gap:12px; color:var(--ink); }
+.footer-brand .brand-mark { display:grid; place-items:center; color:#fff; font-weight:900; }
+.footer-brand p { margin-top:3px; color:var(--muted-ink); font-size:.8rem; }
+button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline:3px solid #e4a65d; outline-offset:3px; }
+@media (max-width:640px) {
+  .home-hero { min-height:unset; }
+  .hero-card { min-height:unset; }
+  .shop-cover { align-items:flex-start; padding:16px; }
+  .verified-mark { margin-left:0; }
+  .storefront-footer { align-items:flex-start; flex-direction:column; }
+}

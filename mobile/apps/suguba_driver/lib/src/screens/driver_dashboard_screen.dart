@@ -1,6 +1,7 @@
 
 import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers.dart';
@@ -51,7 +52,7 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> {
           const SizedBox(height: 16), Text('Déposer un document', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8), const Text('PDF, JPG ou PNG · 10 Mo maximum. Après un refus, vous pouvez transmettre une nouvelle version ; l’historique précédent est conservé.'),
           const SizedBox(height: 12),
-          DropdownButtonFormField<String>(value: _selectedType,
+          DropdownButtonFormField<String>(initialValue: _selectedType,
             decoration: const InputDecoration(labelText: 'Type de justificatif', border: OutlineInputBorder()),
             items: _types.entries.map((e) => DropdownMenuItem(value: e.key, child: Text(e.value))).toList(),
             onChanged: _uploading ? null : (v) { if (v != null) setState(() => _selectedType = v); }),
@@ -82,13 +83,13 @@ class _DocumentTile extends StatelessWidget {
       leading: const Icon(Icons.description_outlined),
       title: Text(_types[document.type] ?? document.type),
       subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(document.originalName), Text((document.size / 1048576).toStringAsFixed(2) + ' Mo'),
-        if (document.reviewNote?.isNotEmpty == true) Text('Motif / note : ' + document.reviewNote!),
-        Text('Déposé le ' + _date(document.createdAt)),
+        Text(document.originalName), Text('${(document.size / 1048576).toStringAsFixed(2)} Mo'),
+        if (document.reviewNote?.isNotEmpty == true) Text('Motif / note : ${document.reviewNote!}'),
+        Text('Déposé le ${_date(document.createdAt)}'),
       ]),
       trailing: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
         Icon(Icons.circle, size: 10, color: color), const SizedBox(height: 4), Text(label, style: TextStyle(color: color)),
       ]), isThreeLine: true));
   }
-  String _date(DateTime d) => d.day.toString().padLeft(2, '0') + '/' + d.month.toString().padLeft(2, '0') + '/' + d.year.toString();
+  String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
 }

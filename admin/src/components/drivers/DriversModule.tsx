@@ -231,7 +231,7 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
               {selected.driverAudits?.length ? selected.driverAudits.map((audit) => (
                 <p key={audit.id}>{audit.action} · {audit.actor.name} · {formatDate(audit.createdAt)}</p>
               )) : <p>Aucune action spécifique enregistrée.</p>}
-              <h4>Documents justificatifs</h4><div className="driver-documents-notice"><strong>Gestion documentaire non connectée</strong><p>Aucun endpoint backend de dépôt, consultation ou validation des documents livreur n\'est actuellement exposé. Aucun faux bouton d\'envoi n\'est proposé pour éviter de laisser croire qu\'un document est enregistré.</p></div>
+              <h4>Documents justificatifs</h4><div className="driver-documents-notice"><strong>Gestion documentaire non connectée</strong><p>Aucun endpoint backend de dépôt, consultation ou validation des documents livreur n'est actuellement exposé. Aucun faux bouton d'envoi n\'est proposé pour éviter de laisser croire qu'un document est enregistré.</p></div>
             </div>
           </>
         )}

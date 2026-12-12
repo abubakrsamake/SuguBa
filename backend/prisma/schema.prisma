@@ -33,6 +33,7 @@ model User {
   processedOrders     Order[]            @relation("ProcessedOrders")
   assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
   driverAudits         DriverAudit[]       @relation("DriverAuditSubject")
+  driverDocuments      DriverDocument[]
   performedDriverAudits DriverAudit[]     @relation("DriverAuditActor")
   performedOrderAudits  OrderAudit[]      @relation("OrderAuditActor")
   customerClaims Claim[] @relation("CustomerClaims")
@@ -66,6 +67,27 @@ model User {
 
   @@index([role, status])
   @@map("users")
+}
+
+model DriverDocument {
+  id           String               @id @default(uuid())
+  driverId     String
+  type         DriverDocumentType
+  status       DriverDocumentStatus @default(PENDING)
+  originalName String
+  storedName   String               @unique
+  mimeType     String
+  size         Int
+  uploadedById String
+  reviewedAt   DateTime?
+  reviewedById String?
+  reviewNote   String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  driver       User                 @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([driverId, status, createdAt])
+  @@map("driver_documents")
 }
 
 model DriverAudit {
@@ -186,6 +208,21 @@ enum ShopDocumentType {
 }
 
 enum ShopDocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DriverDocumentType {
+  IDENTITY_CARD
+  DRIVING_LICENSE
+  PROFILE_PHOTO
+  PROOF_OF_ADDRESS
+  VEHICLE_DOCUMENT
+  OTHER
+}
+
+enum DriverDocumentStatus {
   PENDING
   APPROVED
   REJECTED

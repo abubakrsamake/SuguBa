@@ -23,7 +23,7 @@ export default function PaymentsDashboard({ data, days, onDaysChange }: {
       </div>
       <div className="payments-provider-list"><div className="payments-section-heading"><h4>Volumes confirmés par opérateur</h4><span>Transactions payées</span></div>
         {data.providerVolumes.length ? data.providerVolumes.map((item) => <div className="info-row" key={item.provider}>
-          <strong>{providerLabels[item.provider] || item.provider.replaceAll('_',' ')}</strong><span>{money(item._sum.amount)} · {item._count._all.toLocaleString('fr-FR')} transaction(s)</span>
+          <strong>{providerLabels[item.provider] || item.provider.replace(/_/g,' ')}</strong><span>{money(item._sum.amount)} · {item._count._all.toLocaleString('fr-FR')} transaction(s)</span>
         </div>) : <p className="muted">Aucun paiement confirmé sur cette période.</p>}
       </div>
     </>}

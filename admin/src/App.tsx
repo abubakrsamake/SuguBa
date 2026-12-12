@@ -519,11 +519,14 @@ function App() {
   return (
     <div className="admin-shell">
       <aside className={`sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
-        <div className="sidebar-heading"><Brand /><button type="button" className="sidebar-toggle" aria-label={sidebarCollapsed ? 'Développer le menu' : 'Réduire le menu'} onClick={() => setSidebarCollapsed((value) => !value)}>{sidebarCollapsed ? '☰' : '‹'}</button></div>
-        <nav className="nav-links" aria-label="Navigation administration">
+        <div className="sidebar-heading"><Brand /><button type="button" className="sidebar-toggle" aria-label={sidebarCollapsed ? 'Développer le menu' : 'Réduire le menu'} aria-expanded={!sidebarCollapsed} aria-controls="admin-primary-navigation" onClick={() => setSidebarCollapsed((value) => !value)}>{sidebarCollapsed ? '☰' : '‹'}</button></div>
+        <nav id="admin-primary-navigation" className="nav-links" aria-label="Navigation administration">
           {navItems.map((item) => (
             <button
+              type="button"
               key={item.id}
+              title={sidebarCollapsed ? item.label : undefined}
+              aria-current={section === item.id ? 'page' : undefined}
               className={section === item.id ? 'nav-item active' : 'nav-item'}
               onClick={() => {
                 setSection(item.id);

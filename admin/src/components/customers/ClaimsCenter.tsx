@@ -6,7 +6,7 @@ import ClaimDetails from './ClaimDetails';
 import ClaimResolutionDialog from './ClaimResolutionDialog';
 import '../../styles/claims.css';
 
-export default function ClaimsCenter({ compact = false, customerId, canManage = false }: { compact?: boolean; customerId?: string; canManage?: boolean }) {
+export default function ClaimsCenter({ compact = false, customerId, canManage = false, search = '' }: { compact?: boolean; customerId?: string; canManage?: boolean; search?: string }) {
   const [claims, setClaims] = useState<Claim[]>([]);
   const [selected, setSelected] = useState<Claim | null>(null);
   const [loading, setLoading] = useState(true);
@@ -16,13 +16,13 @@ export default function ClaimsCenter({ compact = false, customerId, canManage = 
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const result = await claimsApi.list({ page: 1, limit: 50, customerId, status: status || undefined });
+      const result = await claimsApi.list({ page: 1, limit: 50, customerId, status: status || undefined, q: search });
       setClaims(result.items);
       setSelected((current) => current ? result.items.find((item) => item.id === current.id) ?? null : null);
     } catch (reason) {
       setClaims([]); setError(reason instanceof Error ? reason.message : 'Chargement des réclamations impossible.');
     } finally { setLoading(false); }
-  }, [customerId, status]);
+  }, [customerId, status, search]);
   useEffect(() => { void load(); }, [load]);
   return <section className={compact ? 'claims-center claims-center-compact' : 'panel content-panel claims-center'}>
     {!compact && <div className="panel-header"><div><p className="small-label">Support client</p><h3>Centre des réclamations</h3></div><button className="ghost-btn" type="button" onClick={() => void load()} disabled={loading}>Actualiser</button></div>}

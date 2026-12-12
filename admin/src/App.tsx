@@ -6,6 +6,7 @@ import MerchantSettingsModule from './components/settings/MerchantSettingsModule
 import DriversModule from './components/drivers/DriversModule';
 import OrdersModule from './components/orders/OrdersModule';
 import FinanceModule from './components/finance/FinanceModule';
+import PromotionsModule from './components/promotions/PromotionsModule';
 import PaymentsModule from './components/payments/PaymentsModule';
 import UsersModule from './components/users/UsersModule';
 import UsersDetails from './components/users/UserDetails';
@@ -43,6 +44,7 @@ type Section =
   | 'customers'
   | 'drivers'
   | 'finance'
+  | 'promotions'
   | 'payments'
   | 'payment-settings'
   | 'profile'
@@ -469,6 +471,7 @@ function App() {
     { id: 'products', label: 'Produits', icon: '◇' },
     { id: 'members', label: 'Agents & permissions', icon: '♙' },
     { id: 'orders', label: 'Commandes', icon: '▱' },
+    ...(currentUser?.role === 'ADMIN' || currentUser?.role === 'MERCHANT' ? [{ id: 'promotions' as const, label: 'Promotions', icon: '%' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs', icon: '♧' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'customers' as const, label: 'Clients', icon: '♙' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs', icon: '➤' }] : []),
@@ -833,6 +836,10 @@ function App() {
             canChangeStatus={currentUser.permissions.includes('orders.change_order_status')}
             canCancel={currentUser.permissions.includes('orders.cancel_order')}
           />
+        )}
+
+        {section === 'promotions' && (currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && (
+          <PromotionsModule />
         )}
 
         {section === 'finance' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (

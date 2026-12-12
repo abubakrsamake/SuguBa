@@ -518,7 +518,7 @@ export default function App() {
       {error && <p className="feedback error" role="alert">{error}</p>}
 
       {view === 'home' && (
-        <main className="hero">
+        <main className="hero home-hero">
           <section className="hero-copy">
             <span className="pill">SuguBa client</span>
             <h2>Des produits locaux, à portée de clic.</h2>
@@ -531,10 +531,18 @@ export default function App() {
               <li>Catalogue public</li><li>Commande par boutique</li><li>Paiement à la livraison</li>
             </ul>
           </section>
-          <aside className="hero-card">
-            <div className="mini-card"><span className="mini-label">Découvrir</span><strong>Des produits de vos commerçants locaux</strong></div>
-            <div className="mini-card highlight"><span className="mini-label">Commander</span><strong>Un panier, une commande par boutique</strong></div>
-            <div className="mini-card"><span className="mini-label">Suivre</span><strong>Retrouvez vos commandes dans votre espace</strong></div>
+          <aside className="hero-visual" aria-label="Les avantages de SuguBa">
+            <div className="visual-orbit orbit-one" />
+            <div className="visual-orbit orbit-two" />
+            <div className="visual-stamp">Le commerce<br />près de vous</div>
+            <div className="visual-market-card">
+              <span className="visual-kicker">SUGUBA · MARCHÉ LOCAL</span>
+              <strong>Le meilleur<br />de nos boutiques.</strong>
+              <span className="visual-market-icon" aria-hidden="true">✦</span>
+              <span className="visual-caption">Découvrez · Échangez · Commandez</span>
+            </div>
+            <div className="visual-float visual-float-top"><span>01</span> Boutiques locales</div>
+            <div className="visual-float visual-float-bottom"><span>02</span> Commande simple</div>
           </aside>
         </main>
       )}
@@ -557,7 +565,7 @@ export default function App() {
                   return (
                     <article key={product.id} className="product-card">
                       {product.images[0]
-                        ? <img className="product-image" src={product.images[0].url} alt={product.name} />
+                        ? <img className="product-image" src={product.images[0].url} alt={product.name} loading="lazy" decoding="async" />
                         : <div className="product-image" aria-hidden="true" />}
                       <span className="tag">{product.category?.name ?? 'Catalogue'}</span>
                       <h4><button type="button" className="text-button" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>{product.name}</button></h4>
@@ -599,7 +607,7 @@ export default function App() {
               <div className="shop-grid">
                 {shops.items.map((shop) => (
                   <article key={shop.id} className="shop-card">
-                    <div className="shop-logo">{shop.name.slice(0, 2).toUpperCase()}</div>
+                    {shop.logoUrl ? <img className="shop-logo shop-logo-image" src={shop.logoUrl} alt={`Logo ${shop.name}`} loading="lazy" decoding="async" /> : <div className="shop-logo" aria-hidden="true">{shop.name.slice(0, 2).toUpperCase()}</div>}
                     <div><h4>{shop.name}</h4><p>{shop.neighborhood}, {shop.region}</p>
                       {shop.isVerified && <p>Vérifiée</p>}
                       <button type="button" className="text-button" onClick={() => openShop(shop.id)}>Voir la boutique</button></div>
@@ -619,7 +627,7 @@ export default function App() {
           <main className="section-block">
             <button type="button" className="text-button" onClick={() => setView('catalog')}>Retour au catalogue</button>
             <div className="section-head"><div><p className="eyebrow">{selectedProduct.category?.name ?? 'Produit'}</p><h3>{selectedProduct.name}</h3></div></div>
-            {selectedProduct.images.length > 0 && <div className="product-gallery">{selectedProduct.images.map((image, index) => <img key={`${image.url}-${index}`} src={image.url} alt={`${selectedProduct.name} ${index + 1}`} />)}</div>}
+            {selectedProduct.images.length > 0 && <div className="product-gallery">{selectedProduct.images.map((image, index) => <img key={`${image.url}-${index}`} src={image.url} alt={`${selectedProduct.name} — photo ${index + 1}`} loading="lazy" decoding="async" />)}</div>}
             <p>{selectedProduct.description || 'Aucune description.'}</p>
             <button type="button" className="text-button" onClick={() => openShop(selectedProduct.shopId)}>Boutique : {selectedProduct.shop.name}</button>
             <div className="cta-row">
@@ -660,7 +668,7 @@ export default function App() {
           {!shopDetailLoading && !shopDetailError && shopDetail && shopProducts && (
             <>
               <div className="section-head"><div><p className="eyebrow">Boutique {shopDetail.isVerified ? 'vérifiée' : 'locale'}</p><h3>{shopDetail.name}</h3></div></div>
-              {shopDetail.logoUrl && <img className="shop-detail-logo" src={shopDetail.logoUrl} alt={`Logo ${shopDetail.name}`} />}
+              {shopDetail.logoUrl && <img className="shop-detail-logo" src={shopDetail.logoUrl} alt={`Logo ${shopDetail.name}`} loading="lazy" decoding="async" />}
               <p>{shopDetail.neighborhood}, {shopDetail.region}</p>
               {shopDetail.description && <p>{shopDetail.description}</p>}
               {shopDetail.shopPhone && <p>Téléphone : <a href={`tel:${shopDetail.shopPhone}`}>{shopDetail.shopPhone}</a></p>}
@@ -672,7 +680,7 @@ export default function App() {
               <div className="product-grid">
                 {shopProducts.items.map((product) => (
                   <article className="product-card" key={product.id}>
-                    {product.images[0] && <img className="product-image" src={product.images[0].url} alt={product.name} />}
+                    {product.images[0] && <img className="product-image" src={product.images[0].url} alt={product.name} loading="lazy" decoding="async" />}
                     <h4>{product.name}</h4>
                     <button type="button" className="text-button" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>Voir le produit</button>
                   </article>

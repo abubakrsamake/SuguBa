@@ -230,7 +230,7 @@ export class OrdersService {
       return sum.add(lineTotal);
     }, new Prisma.Decimal(0));
 
-    let promotion: { id: string; code: string | null; discountAmount: number } | null = null;
+    let promotion: { id: string; code: string | null; discountAmount: number; usageLimit: number | null } | null = null;
     if (dto.promoCode?.trim()) {
       const candidate = await this.prisma.promotion.findUnique({ where: { code: dto.promoCode.trim().toUpperCase() } });
       const now = new Date();
@@ -252,7 +252,7 @@ export class OrdersService {
         ? Math.floor(Number(eligibleSubtotal) * Number(candidate.discountValue) / 100)
         : Math.min(Number(eligibleSubtotal), Number(candidate.discountValue));
       if (candidate.maxDiscountAmount !== null) discount = Math.min(discount, Number(candidate.maxDiscountAmount));
-      promotion = { id: candidate.id, code: candidate.code, discountAmount: Math.max(0, Math.min(Math.floor(discount), Math.floor(Number(total)))) };
+      promotion = { id: candidate.id, code: candidate.code, discountAmount: Math.max(0, Math.min(Math.floor(discount), Math.floor(Number(total)))), usageLimit: candidate.usageLimit };
     }
 
     const createdOrder = await this.prisma.$transaction(async (tx) => {
@@ -304,7 +304,11 @@ export class OrdersService {
 
       if (promotion) {
         const reserved = await tx.promotion.updateMany({
-          where: { id: promotion.id, status: 'ACTIVE', ...(promotion ? { OR: [{ usageLimit: null }, { usageCount: { lt: (await tx.promotion.findUnique({ where: { id: promotion.id }, select: { usageLimit: true } }))?.usageLimit ?? 0 } }] } : {}) },
+          where: {
+            id: promotion.id,
+            status: 'ACTIVE',
+            ...(promotion.usageLimit === null ? {} : { usageCount: { lt: promotion.usageLimit } }),
+          },
           data: { usageCount: { increment: 1 } },
         });
         if (reserved.count !== 1) throw new ConflictException('Cette promotion vient d’atteindre sa limite d’utilisation. Réessayez sans code.');

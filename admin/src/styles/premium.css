@@ -193,3 +193,138 @@ select:focus, input:focus, textarea:focus { border-color:var(--sg-gold); }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior:auto !important; animation-duration:.01ms !important; animation-iteration-count:1 !important; transition-duration:.01ms !important; }
 }
+
+/* Premium application shell refinement */
+.admin-shell {
+  min-height: 100dvh;
+  grid-template-columns: 264px minmax(0, 1fr);
+  align-items: stretch;
+}
+.sidebar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  width: 264px;
+  min-width: 0;
+  height: 100dvh;
+  overflow: hidden;
+}
+.sidebar-heading { flex: 0 0 auto; }
+.sidebar .brand-box { min-width: 0; }
+.sidebar .brand-box h1 { font-size: 1.12rem; }
+.nav-links {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  align-content: start;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255,255,255,.2) transparent;
+}
+.nav-links::-webkit-scrollbar { width: 5px; }
+.nav-links::-webkit-scrollbar-thumb { background: rgba(255,255,255,.2); border-radius: 8px; }
+.nav-item { position: relative; flex: 0 0 auto; }
+.nav-item.active { background: linear-gradient(90deg, rgba(255,255,255,.15), rgba(255,255,255,.07)); }
+.nav-item.active::after {
+  content: "";
+  position: absolute;
+  right: 10px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sg-gold);
+}
+.sidebar-account { flex: 0 0 auto; }
+.main-panel { min-width: 0; }
+.admin-topbar {
+  position: sticky;
+  top: 0;
+  z-index: 15;
+  min-height: 78px;
+  padding: 12px 0;
+  background: rgba(245,244,239,.88);
+  border-bottom: 1px solid rgba(231,232,225,.85);
+  backdrop-filter: blur(16px);
+}
+.admin-topbar > div:first-child { min-width: 170px; }
+.admin-topbar h2 { margin: 3px 0 0; }
+.global-message { margin: 0 0 16px; }
+.sidebar-collapsed { width: 82px; }
+.admin-shell:has(.sidebar-collapsed) { grid-template-columns: 82px minmax(0,1fr); }
+.sidebar-collapsed .sidebar-heading { justify-content: center; }
+.sidebar-collapsed .sidebar-toggle { position: absolute; top: 66px; right: 23px; }
+.sidebar-collapsed .nav-item.active::after { right: 5px; }
+.sidebar-collapsed .sidebar-account { align-items: stretch; }
+.sidebar-collapsed .account-link { min-height: 42px; }
+@media (max-width: 1100px) and (min-width: 761px) {
+  .sidebar, .admin-shell { --sidebar-width: 224px; }
+  .sidebar { width: 224px; padding-inline: 13px; }
+  .admin-shell { grid-template-columns: 224px minmax(0,1fr); }
+  .admin-shell:has(.sidebar-collapsed) { grid-template-columns: 82px minmax(0,1fr); }
+  .sidebar-collapsed { width: 82px; }
+}
+@media (max-width: 760px) {
+  .admin-shell, .admin-shell:has(.sidebar-collapsed) { display: flex; flex-direction: column; }
+  .sidebar, .sidebar.sidebar-collapsed {
+    position: relative;
+    top: auto;
+    width: 100%;
+    height: auto;
+    max-height: none;
+    overflow: visible;
+    padding: 12px 14px;
+  }
+  .sidebar-heading { min-height: 42px; }
+  .sidebar-toggle { flex: 0 0 auto; }
+  .nav-links {
+    display: flex;
+    flex-flow: row nowrap;
+    gap: 7px;
+    max-height: none;
+    margin: 2px -2px 0;
+    padding: 2px 2px 8px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: thin;
+  }
+  .nav-item, .sidebar-collapsed .nav-item {
+    width: auto;
+    min-width: max-content;
+    min-height: 38px;
+    justify-content: flex-start;
+    padding: 8px 11px;
+  }
+  .nav-item.active::after { display: none; }
+  .sidebar .nav-label, .sidebar-collapsed .nav-label { display: inline; }
+  .sidebar-collapsed .brand-box > :not(.brand-mark),
+  .sidebar-collapsed .account-meta { display: flex; }
+  .sidebar-account, .sidebar-collapsed .sidebar-account {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    margin-top: 0;
+    padding-top: 9px;
+  }
+  .account-profile { flex: 1 1 100%; }
+  .account-link { flex: 1 1 0; width: auto; }
+  .main-panel { padding-top: 12px; }
+  .admin-topbar {
+    position: relative;
+    top: auto;
+    margin: 0 0 18px;
+    padding: 8px 0 14px;
+    background: transparent;
+    border-bottom: 1px solid var(--sg-border);
+    backdrop-filter: none;
+  }
+}
+@media (max-width: 420px) {
+  .sidebar { padding-inline: 10px; }
+  .account-meta strong { max-width: 210px; }
+  .admin-topbar .topbar-actions { width: 100%; }
+}
+

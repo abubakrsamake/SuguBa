@@ -6,7 +6,7 @@ import ClaimDetails from './ClaimDetails';
 import ClaimResolutionDialog from './ClaimResolutionDialog';
 import '../../styles/claims.css';
 
-export default function ClaimsCenter({ compact = false, customerId }: { compact?: boolean; customerId?: string }) {
+export default function ClaimsCenter({ compact = false, customerId, canManage = false }: { compact?: boolean; customerId?: string; canManage?: boolean }) {
   const [claims, setClaims] = useState<Claim[]>([]);
   const [selected, setSelected] = useState<Claim | null>(null);
   const [loading, setLoading] = useState(true);
@@ -30,7 +30,7 @@ export default function ClaimsCenter({ compact = false, customerId }: { compact?
     {error && <div className="error-box">{error}</div>}
     {loading ? <div className="empty-state">Chargement des réclamations…</div> : claims.length === 0 ? <div className="empty-state">Aucune réclamation enregistrée.</div> :
       <div className="claims-layout"><div className="claims-list">{claims.map((claim) => <button type="button" key={claim.id} className={selected?.id === claim.id ? 'claim-list-item selected' : 'claim-list-item'} onClick={() => setSelected(claim)}><strong>{claim.subject}</strong><span>{claim.customer?.name ?? claim.customerId}</span><ClaimStatusBadge status={claim.status}/><small>{new Date(claim.createdAt).toLocaleString('fr-FR')}</small></button>)}</div>
-      {selected && <div className="claim-detail-pane"><ClaimDetails claim={selected}/>{selected.status !== 'CLOSED' && selected.status !== 'RESOLVED' && selected.status !== 'REJECTED' && <button className="primary-btn" type="button" onClick={() => setResolving(selected)}>Traiter la réclamation</button>}<div className="claim-history">{selected.audits?.map((audit) => <p key={audit.id}><strong>{audit.actor.name}</strong> · {audit.action} · {new Date(audit.createdAt).toLocaleString('fr-FR')}{audit.note ? ' — ' + audit.note : ''}</p>)}</div></div>}</div>}
+      {selected && <div className="claim-detail-pane"><ClaimDetails claim={selected}/>{canManage && selected.status !== 'CLOSED' && selected.status !== 'RESOLVED' && selected.status !== 'REJECTED' && <button className="primary-btn" type="button" onClick={() => setResolving(selected)}>Traiter la réclamation</button>}<div className="claim-history">{selected.audits?.map((audit) => <p key={audit.id}><strong>{audit.actor.name}</strong> · {audit.action} · {new Date(audit.createdAt).toLocaleString('fr-FR')}{audit.note ? ' — ' + audit.note : ''}</p>)}</div></div>}</div>}
     {resolving && <ClaimResolutionDialog claim={resolving} onClose={() => setResolving(null)} onResolved={async () => { setResolving(null); await load(); }}/>}
   </section>;
 }

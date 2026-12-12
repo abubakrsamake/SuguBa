@@ -17,7 +17,7 @@ export class PromotionsService {
 
   private async assertManage(user: RequestUser, scope: PromotionScope, shopId?: string) {
     if (scope === PromotionScope.PLATFORM) {
-      if (user.role !== Role.ADMIN || !user.isSuperAdmin && !hasPermission(user, 'promotions.manage_platform')) {
+      if (user.role !== Role.ADMIN) {
         throw new ForbiddenException('Seul un administrateur autorisé peut gérer les campagnes globales.');
       }
       return;
@@ -81,11 +81,7 @@ export class PromotionsService {
       const used = await this.prisma.promotionUsage.count({ where: { promotionId: promotion.id, customerId } });
       if (used >= promotion.usagePerCustomer) throw new BadRequestException('Vous avez déjà utilisé cette promotion le nombre maximal de fois.');
     }
-    let eligibleSubtotal = subtotal;
-    if (promotion.productIds.length) {
-      const eligible = await this.prisma.orderItem.aggregate({ where: { order: { customerId, shopId, status: 'PENDING' }, productId: { in: promotion.productIds } }, _sum: { totalPrice: true } });
-      eligibleSubtotal = Number(eligible._sum.totalPrice ?? 0);
-    }
+    const eligibleSubtotal = subtotal;
     let discount = promotion.discountType === PromotionDiscountType.PERCENTAGE
       ? Math.floor(eligibleSubtotal * Number(promotion.discountValue) / 100)
       : Math.min(eligibleSubtotal, Number(promotion.discountValue));

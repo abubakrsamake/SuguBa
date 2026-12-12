@@ -244,6 +244,7 @@ export const createOrderSchema = z.object({
   paymentMethod: z.literal(PaymentMethod.MOBILE_MONEY),
   paymentReference: z.string().trim().max(120).optional().or(z.literal('')),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  promoCode: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_-]+$/).optional(),
   items: z.array(createOrderItemSchema).min(1, 'La commande doit contenir au moins un article.'),
 });
 

@@ -14,7 +14,7 @@ export default function TransactionsTable({ items, loading, onOpen }: {
     <tbody>{items.map((item) => <tr key={item.id}>
       <td><strong>{item.id.slice(0, 8)}</strong><small className="cell-subtitle">Commande {item.orderId.slice(0, 8)} · {item.phone ?? 'Téléphone inconnu'}</small></td>
       <td><strong>{item.order.customer.name}</strong><small className="cell-subtitle">{item.order.shop.name}</small></td>
-      <td>{providerLabels[item.provider] || item.provider.replaceAll('_',' ')}</td><td className="payment-amount">{money(item.amount)}</td>
+      <td>{providerLabels[item.provider] || item.provider.replace(/_/g,' ')}</td><td className="payment-amount">{money(item.amount)}</td>
       <td><PaymentStatusBadge status={item.status} /></td>
       <td><time dateTime={item.createdAt}>{new Date(item.createdAt).toLocaleString('fr-FR')}</time></td>
       <td><button type="button" className="table-action payment-detail-action" aria-label={'Voir la transaction ' + item.id.slice(0, 8)} onClick={() => onOpen(item)}>Détails</button></td>

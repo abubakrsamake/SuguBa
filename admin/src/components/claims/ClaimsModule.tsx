@@ -1,6 +1,6 @@
 import ClaimsCenter from '../customers/ClaimsCenter';
 
-export default function ClaimsModule({ search, canManage }: { search: string; canManage: boolean }) {
+export default function ClaimsModule({ search, canManage, canAssign }: { search: string; canManage: boolean; canAssign: boolean }) {
   return (
     <div className="claims-module">
       <section className="panel content-panel claims-overview">
@@ -12,7 +12,7 @@ export default function ClaimsModule({ search, canManage }: { search: string; ca
           </div>
         </div>
       </section>
-      <ClaimsCenter search={search} canManage={canManage} />
+      <ClaimsCenter search={search} canManage={canManage} canAssign={canAssign} />
     </div>
   );
 }

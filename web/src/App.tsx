@@ -531,10 +531,18 @@ export default function App() {
               <li>Catalogue public</li><li>Commande par boutique</li><li>Paiement à la livraison</li>
             </ul>
           </section>
-          <aside className="hero-card">
-            <div className="mini-card"><span className="mini-label">Découvrir</span><strong>Des produits de vos commerçants locaux</strong></div>
-            <div className="mini-card highlight"><span className="mini-label">Commander</span><strong>Un panier, une commande par boutique</strong></div>
-            <div className="mini-card"><span className="mini-label">Suivre</span><strong>Retrouvez vos commandes dans votre espace</strong></div>
+          <aside className="hero-visual" aria-label="Les avantages de SuguBa">
+            <div className="visual-orbit orbit-one" />
+            <div className="visual-orbit orbit-two" />
+            <div className="visual-stamp">Le commerce<br />près de vous</div>
+            <div className="visual-market-card">
+              <span className="visual-kicker">SUGUBA · MARCHÉ LOCAL</span>
+              <strong>Le meilleur<br />de nos boutiques.</strong>
+              <span className="visual-market-icon" aria-hidden="true">✦</span>
+              <span className="visual-caption">Découvrez · Échangez · Commandez</span>
+            </div>
+            <div className="visual-float visual-float-top"><span>01</span> Boutiques locales</div>
+            <div className="visual-float visual-float-bottom"><span>02</span> Commande simple</div>
           </aside>
         </main>
       )}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
-import { apiRequest } from '../../services/api';
+import { apiRequest, downloadDriverDocument } from '../../services/api';
 type Driver = {
   id: string; name: string; phone: string | null; email?: string | null; username?: string | null;
   status: string; driverAvailable: boolean; driverLastLatitude: number | null;
@@ -11,6 +11,9 @@ type Driver = {
   driverAudits?: Array<{ id: string; action: string; details: unknown; createdAt: string; actor: { id: string; name: string } }>;
 };
 type PaginatedDrivers = { items: Driver[]; total: number; page: number; limit: number };
+type DriverDocument = { id: string; driverId: string; type: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; originalName: string; mimeType: string; size: number; createdAt: string; reviewedAt: string | null; reviewNote: string | null };
+const documentTypeLabels: Record<string, string> = { IDENTITY_CARD: 'Pièce d’identité', DRIVING_LICENSE: 'Permis de conduire', PROFILE_PHOTO: 'Photo du livreur', PROOF_OF_ADDRESS: 'Justificatif de domicile', VEHICLE_DOCUMENT: 'Document du véhicule', OTHER: 'Autre document' };
+const documentStatusLabels: Record<string, string> = { PENDING: 'À examiner', APPROVED: 'Validé', REJECTED: 'Refusé' };
 
 type Props = { search: string; canManageAvailability: boolean };
 
@@ -37,6 +40,8 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [selected, setSelected] = useState<Driver | null>(null);
+  const [documents, setDocuments] = useState<DriverDocument[]>([]);
+  const [documentsLoading, setDocumentsLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -68,13 +73,51 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
 
   useEffect(() => { setPage(1); }, [search, status]);
 
+  const loadDocuments = async (driverId: string) => {
+    setDocumentsLoading(true);
+    try {
+      setDocuments(await apiRequest<DriverDocument[]>(`/drivers/${driverId}/documents`));
+    } catch (reason) {
+      setDocuments([]);
+      setError(reason instanceof Error ? reason.message : 'Chargement des documents impossible.');
+    } finally {
+      setDocumentsLoading(false);
+    }
+  };
+
   const openDetails = async (driver: Driver) => {
     setSelected(driver);
+    setDocuments([]);
     try {
-      const detail = await apiRequest<Driver>(`/drivers/${driver.id}`);
+      const [detail] = await Promise.all([
+        apiRequest<Driver>(`/drivers/${driver.id}`),
+        loadDocuments(driver.id),
+      ]);
       setSelected(detail);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : 'Détails indisponibles.');
+    }
+  };
+
+  const reviewDriverDocument = async (document: DriverDocument, status: 'APPROVED' | 'REJECTED') => {
+    if (!selected) return;
+    const note = status === 'REJECTED'
+      ? window.prompt('Motif obligatoire du refus :')?.trim()
+      : window.prompt('Note facultative pour le dossier :')?.trim();
+    if (status === 'REJECTED' && (!note || note.length < 5)) {
+      setError('Le motif de refus doit contenir au moins 5 caractères.');
+      return;
+    }
+    try {
+      await apiRequest(`/drivers/${selected.id}/documents/${document.id}/review`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status, ...(note ? { note } : {}) }),
+      });
+      await loadDocuments(selected.id);
+      setError('');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Examen du document impossible.');
     }
   };
 
@@ -231,7 +274,29 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
               {selected.driverAudits?.length ? selected.driverAudits.map((audit) => (
                 <p key={audit.id}>{audit.action} · {audit.actor.name} · {formatDate(audit.createdAt)}</p>
               )) : <p>Aucune action spécifique enregistrée.</p>}
-              <h4>Documents justificatifs</h4><div className="driver-documents-notice"><strong>Gestion documentaire non connectée</strong><p>Aucun endpoint backend de dépôt, consultation ou validation des documents livreur n'est actuellement exposé. Aucun faux bouton d'envoi n\'est proposé pour éviter de laisser croire qu'un document est enregistré.</p></div>
+              <h4>Documents justificatifs</h4>
+              {documentsLoading ? <p>Chargement des documents…</p> : documents.length ? (
+                <div className="driver-documents-list">
+                  {documents.map((document) => (
+                    <article className="driver-document-row" key={document.id}>
+                      <div className="driver-document-meta">
+                        <strong>{documentTypeLabels[document.type] || document.type}</strong>
+                        <span>{document.originalName} · {(document.size / 1024 / 1024).toFixed(2)} Mo</span>
+                        <small>Déposé le {formatDate(document.createdAt)}{document.reviewedAt ? ` · Examiné le ${formatDate(document.reviewedAt)}` : ''}</small>
+                        {document.reviewNote && <small>Note : {document.reviewNote}</small>}
+                      </div>
+                      <span className={`driver-document-status ${document.status.toLowerCase()}`}>{documentStatusLabels[document.status]}</span>
+                      <div className="driver-document-actions">
+                        <button className="ghost-btn" onClick={() => void downloadDriverDocument(selected.id, document.id, document.originalName)}>Télécharger</button>
+                        {canManageAvailability && document.status === 'PENDING' && <>
+                          <button className="ghost-btn" onClick={() => void reviewDriverDocument(document, 'APPROVED')}>Valider</button>
+                          <button className="ghost-btn" onClick={() => void reviewDriverDocument(document, 'REJECTED')}>Refuser</button>
+                        </>}
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              ) : <div className="driver-documents-notice"><strong>Aucun document déposé</strong><p>Le livreur n'a pas encore transmis de pièce justificative.</p></div>
             </div>
           </>
         )}

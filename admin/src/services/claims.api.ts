@@ -18,8 +18,6 @@ export const claimsApi = {
     if (params.status) query.set('status', params.status);
     if (params.priority) query.set('priority', params.priority);
     if (params.category) query.set('category', params.category);
-    if (params.priority) query.set('priority', params.priority);
-    if (params.category) query.set('category', params.category);
     if (params.customerId) query.set('customerId', params.customerId);
     return apiRequest<ClaimListResponse>(`/claims?${query.toString()}`);
   },

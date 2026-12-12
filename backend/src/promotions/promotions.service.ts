@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import { PromotionDiscountType, PromotionScope, PromotionStatus, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestUser } from '../common/types/request-user.type';
-import { assertShopPermission, hasPermission, PERMISSIONS } from '../lib/permissions';
+import { assertShopPermission, PERMISSIONS } from '../lib/permissions';
 
 type PromotionInput = {
   name: string; description?: string; code?: string; discountType: PromotionDiscountType;
@@ -43,6 +43,7 @@ export class PromotionsService {
     const startsAt = new Date(input.startsAt), endsAt = new Date(input.endsAt);
     if (!Number.isFinite(+startsAt) || !Number.isFinite(+endsAt) || endsAt <= startsAt) throw new BadRequestException('La période de promotion est invalide.');
     if (!Number.isFinite(input.discountValue) || input.discountValue <= 0 || (input.discountType === PromotionDiscountType.PERCENTAGE && input.discountValue > 100)) throw new BadRequestException('La valeur de réduction est invalide.');
+    if (!input.code?.trim()) throw new BadRequestException('Un code promotionnel est obligatoire. Les campagnes automatiques ne sont pas encore prises en charge.');
     if (input.scope === PromotionScope.PLATFORM && input.shopId) throw new BadRequestException('Une promotion globale ne doit pas cibler une boutique.');
     if (input.scope === PromotionScope.SHOP && !input.shopId) throw new BadRequestException('Une boutique est obligatoire.');
     const productIds = [...new Set(input.productIds ?? [])];

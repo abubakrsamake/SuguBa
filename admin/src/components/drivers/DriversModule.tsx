@@ -296,7 +296,7 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
                     </article>
                   ))}
                 </div>
-              ) : <div className="driver-documents-notice"><strong>Aucun document déposé</strong><p>Le livreur n'a pas encore transmis de pièce justificative.</p></div>
+              ) : <div className="driver-documents-notice"><strong>Aucun document déposé</strong><p>Le livreur n'a pas encore transmis de pièce justificative.</p></div>}
             </div>
           </>
         )}

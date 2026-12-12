@@ -240,10 +240,6 @@ export class OrdersService {
       if (candidate.scope === 'SHOP' && candidate.shopId !== shop.id) throw new BadRequestException('Ce code ne concerne pas cette boutique.');
       if (total.lessThan(candidate.minOrderAmount)) throw new BadRequestException('Le montant minimum de commande n’est pas atteint.');
       if (candidate.usageLimit !== null && candidate.usageCount >= candidate.usageLimit) throw new BadRequestException('Le nombre maximal d’utilisations est atteint.');
-      if (candidate.usagePerCustomer !== null) {
-        const used = await this.prisma.promotionUsage.count({ where: { promotionId: candidate.id, customerId } });
-        if (used >= candidate.usagePerCustomer) throw new BadRequestException('Vous avez atteint la limite d’utilisation de cette promotion.');
-      }
       const eligibleSubtotal = candidate.productIds.length
         ? itemsWithValidation.filter(({ variant }) => candidate.productIds.includes(variant.productId)).reduce((sum, item) => sum.add(item.lineTotal), new Prisma.Decimal(0))
         : total;
@@ -303,6 +299,13 @@ export class OrdersService {
       }
 
       if (promotion) {
+        const customerLimit = await tx.promotion.findUnique({ where: { id: promotion.id }, select: { usagePerCustomer: true } });
+        if (customerLimit?.usagePerCustomer !== null && customerLimit?.usagePerCustomer !== undefined) {
+          const usedByCustomer = await tx.promotionUsage.count({ where: { promotionId: promotion.id, customerId } });
+          if (usedByCustomer >= customerLimit.usagePerCustomer) {
+            throw new ConflictException('Vous avez atteint la limite d’utilisation de cette promotion.');
+          }
+        }
         const reserved = await tx.promotion.updateMany({
           where: {
             id: promotion.id,
@@ -315,7 +318,7 @@ export class OrdersService {
         await tx.promotionUsage.create({ data: { promotionId: promotion.id, orderId: order.id, customerId, codeSnapshot: promotion.code, discountAmount: new Prisma.Decimal(promotion.discountAmount) } });
       }
       return { ...order, totalAmount: Number(order.totalAmount) };
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     await notifyAdmins(this.prisma, {
       type: 'NEW_ORDER',
       title: 'Nouvelle commande',

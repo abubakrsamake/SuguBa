@@ -230,6 +230,31 @@ export class OrdersService {
       return sum.add(lineTotal);
     }, new Prisma.Decimal(0));
 
+    let promotion: { id: string; code: string | null; discountAmount: number } | null = null;
+    if (dto.promoCode?.trim()) {
+      const candidate = await this.prisma.promotion.findUnique({ where: { code: dto.promoCode.trim().toUpperCase() } });
+      const now = new Date();
+      if (!candidate || candidate.status !== 'ACTIVE' || candidate.startsAt > now || candidate.endsAt <= now) {
+        throw new BadRequestException('Code promotionnel invalide ou expiré.');
+      }
+      if (candidate.scope === 'SHOP' && candidate.shopId !== shop.id) throw new BadRequestException('Ce code ne concerne pas cette boutique.');
+      if (total.lessThan(candidate.minOrderAmount)) throw new BadRequestException('Le montant minimum de commande n’est pas atteint.');
+      if (candidate.usageLimit !== null && candidate.usageCount >= candidate.usageLimit) throw new BadRequestException('Le nombre maximal d’utilisations est atteint.');
+      if (candidate.usagePerCustomer !== null) {
+        const used = await this.prisma.promotionUsage.count({ where: { promotionId: candidate.id, customerId } });
+        if (used >= candidate.usagePerCustomer) throw new BadRequestException('Vous avez atteint la limite d’utilisation de cette promotion.');
+      }
+      const eligibleSubtotal = candidate.productIds.length
+        ? itemsWithValidation.filter(({ variant }) => candidate.productIds.includes(variant.productId)).reduce((sum, item) => sum.add(item.lineTotal), new Prisma.Decimal(0))
+        : total;
+      if (eligibleSubtotal.lte(0)) throw new BadRequestException('Aucun article de cette commande ne bénéficie de cette promotion.');
+      let discount = candidate.discountType === 'PERCENTAGE'
+        ? Math.floor(Number(eligibleSubtotal) * Number(candidate.discountValue) / 100)
+        : Math.min(Number(eligibleSubtotal), Number(candidate.discountValue));
+      if (candidate.maxDiscountAmount !== null) discount = Math.min(discount, Number(candidate.maxDiscountAmount));
+      promotion = { id: candidate.id, code: candidate.code, discountAmount: Math.max(0, Math.min(Math.floor(discount), Math.floor(Number(total)))) };
+    }
+
     const createdOrder = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.create({
         data: {
@@ -239,9 +264,9 @@ export class OrdersService {
           paymentReference: dto.paymentReference || null,
           notes: dto.notes || null,
           subtotalProducts: total,
-          discountAmount: new Prisma.Decimal(0),
+          discountAmount: new Prisma.Decimal(promotion?.discountAmount ?? 0),
           deliveryFee: new Prisma.Decimal(0),
-          totalAmount: total,
+          totalAmount: total.sub(promotion?.discountAmount ?? 0),
           status: OrderStatus.PENDING,
         },
       });
@@ -277,6 +302,14 @@ export class OrdersService {
         }
       }
 
+      if (promotion) {
+        const reserved = await tx.promotion.updateMany({
+          where: { id: promotion.id, status: 'ACTIVE', ...(promotion ? { OR: [{ usageLimit: null }, { usageCount: { lt: (await tx.promotion.findUnique({ where: { id: promotion.id }, select: { usageLimit: true } }))?.usageLimit ?? 0 } }] } : {}) },
+          data: { usageCount: { increment: 1 } },
+        });
+        if (reserved.count !== 1) throw new ConflictException('Cette promotion vient d’atteindre sa limite d’utilisation. Réessayez sans code.');
+        await tx.promotionUsage.create({ data: { promotionId: promotion.id, orderId: order.id, customerId, codeSnapshot: promotion.code, discountAmount: new Prisma.Decimal(promotion.discountAmount) } });
+      }
       return { ...order, totalAmount: Number(order.totalAmount) };
     });
     await notifyAdmins(this.prisma, {

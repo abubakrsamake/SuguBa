@@ -33,6 +33,7 @@ model User {
   processedOrders     Order[]            @relation("ProcessedOrders")
   assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
   driverAudits         DriverAudit[]       @relation("DriverAuditSubject")
+  driverDocuments      DriverDocument[]
   performedDriverAudits DriverAudit[]     @relation("DriverAuditActor")
   performedOrderAudits  OrderAudit[]      @relation("OrderAuditActor")
   customerClaims Claim[] @relation("CustomerClaims")
@@ -60,10 +61,33 @@ model User {
   updatedNotificationSettings PlatformNotificationSettings[]
   adminSessions AdminSession[]
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
+  createdPayoutReconciliationBatches PayoutReconciliationBatch[] @relation("PayoutReconciliationCreator")
+  createdPromotions Promotion[] @relation("PromotionCreator")
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])
   @@map("users")
+}
+
+model DriverDocument {
+  id           String               @id @default(uuid())
+  driverId     String
+  type         DriverDocumentType
+  status       DriverDocumentStatus @default(PENDING)
+  originalName String
+  storedName   String               @unique
+  mimeType     String
+  size         Int
+  uploadedById String
+  reviewedAt   DateTime?
+  reviewedById String?
+  reviewNote   String?
+  createdAt    DateTime             @default(now())
+  updatedAt    DateTime             @updatedAt
+  driver       User                 @relation(fields: [driverId], references: [id], onDelete: Cascade)
+
+  @@index([driverId, status, createdAt])
+  @@map("driver_documents")
 }
 
 model DriverAudit {
@@ -155,6 +179,7 @@ model Shop {
   externalNotificationsConsent Boolean @default(false)
   externalNotificationsConsentAt DateTime?
   lowStockThreshold Int                   @default(5)
+  promotions        Promotion[]
   subscription      MerchantSubscription?
   wallet            MerchantWallet?
   commissions       OrderCommission[]
@@ -183,6 +208,21 @@ enum ShopDocumentType {
 }
 
 enum ShopDocumentStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
+
+enum DriverDocumentType {
+  IDENTITY_CARD
+  DRIVING_LICENSE
+  PROFILE_PHOTO
+  PROOF_OF_ADDRESS
+  VEHICLE_DOCUMENT
+  OTHER
+}
+
+enum DriverDocumentStatus {
   PENDING
   APPROVED
   REJECTED
@@ -362,6 +402,7 @@ model Order {
   driverId                   String?
   items                      OrderItem[]
   payments                   PaymentTransaction[]
+  promotionUsage             PromotionUsage?
   commission                 OrderCommission?
   refunds                    PaymentRefund[]
   ledgerEntries              LedgerEntry[]
@@ -491,6 +532,70 @@ enum OrderStatus {
   CANCELLED
   PARTIALLY_REFUNDED
   REFUNDED
+}
+
+
+enum PromotionDiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum PromotionScope {
+  PLATFORM
+  SHOP
+}
+
+enum PromotionStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+model Promotion {
+  id                 String               @id @default(uuid())
+  name               String
+  description        String?
+  code               String?              @unique
+  discountType       PromotionDiscountType
+  discountValue      Decimal              @db.Decimal(12, 2)
+  scope              PromotionScope       @default(PLATFORM)
+  status             PromotionStatus      @default(DRAFT)
+  shopId             String?
+  productIds         String[]             @default([])
+  startsAt           DateTime
+  endsAt             DateTime
+  minOrderAmount     Decimal              @default(0) @db.Decimal(14, 2)
+  maxDiscountAmount  Decimal?             @db.Decimal(14, 2)
+  usageLimit         Int?
+  usagePerCustomer   Int?
+  usageCount         Int                  @default(0)
+  createdById        String
+  createdAt          DateTime             @default(now())
+  updatedAt          DateTime             @updatedAt
+  shop               Shop?                @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdBy          User                 @relation("PromotionCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  usages             PromotionUsage[]
+
+  @@index([scope, status, startsAt, endsAt])
+  @@index([shopId, status])
+  @@map("promotions")
+}
+
+model PromotionUsage {
+  id             String   @id @default(uuid())
+  promotionId    String
+  orderId        String   @unique
+  customerId     String
+  codeSnapshot   String?
+  discountAmount Decimal  @db.Decimal(14, 2)
+  createdAt      DateTime @default(now())
+  promotion      Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict)
+  order          Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@index([promotionId, customerId])
+  @@index([customerId, createdAt])
+  @@map("promotion_usages")
 }
 
 enum PaymentMethod {
@@ -633,6 +738,25 @@ model PaymentTransaction {
   @@map("payment_transactions")
 }
 
+model PlatformCommissionSetting {
+  id          String   @id @default("global")
+  rateBps     Int      @default(1500)
+  updatedById String?
+  updatedAt   DateTime @updatedAt
+  @@map("platform_commission_settings")
+}
+
+model PlatformCommissionRateAudit {
+  id          String   @id @default(uuid())
+  previousRateBps Int
+  newRateBps  Int
+  changedById String
+  reason      String?
+  createdAt   DateTime @default(now())
+  @@index([createdAt])
+  @@map("platform_commission_rate_audits")
+}
+
 model OrderCommission {
   id                      String           @id @default(uuid())
   orderId                 String           @unique
@@ -771,6 +895,7 @@ model MerchantPayout {
   shop          Shop           @relation(fields: [shopId], references: [id], onDelete: Restrict)
   ledgerEntries LedgerEntry[]
   audits        MerchantPayoutAudit[]
+  reconciliationLines PayoutReconciliationLine[]
 
   @@unique([provider, externalPayoutId])
   @@index([shopId, status, createdAt])
@@ -1227,4 +1352,59 @@ model WhatsAppInboundMessage {
   @@index([fromPhone, receivedAt])
   @@index([receivedAt])
   @@map("whatsapp_inbound_messages")
+}
+
+
+enum PayoutReconciliationLineStatus {
+  MATCHED
+  AMOUNT_MISMATCH
+  MISSING_INTERNAL
+  DUPLICATE
+  NOT_SETTLED
+}
+
+model PayoutReconciliationBatch {
+  id            String   @id @default(uuid())
+  provider      PaymentProvider
+  fileName      String
+  fileHash      String
+  periodStart   DateTime
+  periodEnd     DateTime
+  totalRows     Int
+  matchedRows   Int      @default(0)
+  exceptionRows Int      @default(0)
+  totalAmount   Decimal  @default(0) @db.Decimal(16, 2)
+  createdById   String
+  createdAt     DateTime @default(now())
+  createdBy     User     @relation("PayoutReconciliationCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  lines         PayoutReconciliationLine[]
+
+  @@unique([provider, fileHash])
+  @@index([provider, createdAt])
+  @@index([periodStart, periodEnd])
+  @@map("payout_reconciliation_batches")
+}
+
+model PayoutReconciliationLine {
+  id               String                        @id @default(uuid())
+  batchId          String
+  rowNumber        Int
+  providerReference String?
+  transactionDate  DateTime
+  amount           Decimal                       @db.Decimal(14, 2)
+  currency         String                        @default("XOF")
+  providerStatus   String
+  phone            String?
+  status           PayoutReconciliationLineStatus
+  difference       Decimal?                      @db.Decimal(14, 2)
+  merchantPayoutId String?
+  rawData          Json?
+  createdAt        DateTime                      @default(now())
+  batch            PayoutReconciliationBatch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  merchantPayout   MerchantPayout?               @relation(fields: [merchantPayoutId], references: [id], onDelete: Restrict)
+
+  @@unique([batchId, rowNumber])
+  @@index([batchId, status])
+  @@index([providerReference])
+  @@map("payout_reconciliation_lines")
 }

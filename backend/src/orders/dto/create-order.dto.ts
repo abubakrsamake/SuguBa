@@ -32,6 +32,9 @@ export class CreateOrderDto {
   @IsOptional() @IsString()
   notes?: string;
 
+  @IsOptional() @IsString()
+  promoCode?: string;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => CreateOrderItemDto)

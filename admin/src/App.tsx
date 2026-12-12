@@ -2,15 +2,18 @@ import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { API_BASE, apiRequest, jsonOptions, uploadImages } from './services/api';
 import AnalyticsModule from './components/analytics/AnalyticsModule';
 import SettingsModule from './components/settings/SettingsModule';
+import MerchantSettingsModule from './components/settings/MerchantSettingsModule';
 import DriversModule from './components/drivers/DriversModule';
 import OrdersModule from './components/orders/OrdersModule';
 import FinanceModule from './components/finance/FinanceModule';
+import PromotionsModule from './components/promotions/PromotionsModule';
 import PaymentsModule from './components/payments/PaymentsModule';
 import UsersModule from './components/users/UsersModule';
 import UsersDetails from './components/users/UserDetails';
 import ModularUserForm from './components/users/UserForm';
 import MerchantsModule from './components/merchants/MerchantsModule';
 import CustomersModule from './components/customers/CustomersModule';
+import ClaimsModule from './components/claims/ClaimsModule';
 import NotificationsBell from './components/notifications/NotificationsBell';
 import MerchantDetails from './components/merchants/MerchantDetails';
 import MerchantDocumentsPanel from './components/merchants/MerchantDocumentsPanel';
@@ -40,8 +43,10 @@ type Section =
   | 'orders'
   | 'users'
   | 'customers'
+  | 'claims'
   | 'drivers'
   | 'finance'
+  | 'promotions'
   | 'payments'
   | 'payment-settings'
   | 'profile'
@@ -468,8 +473,10 @@ function App() {
     { id: 'products', label: 'Produits', icon: '◇' },
     { id: 'members', label: 'Agents & permissions', icon: '♙' },
     { id: 'orders', label: 'Commandes', icon: '▱' },
+    ...(currentUser?.role === 'ADMIN' || currentUser?.role === 'MERCHANT' ? [{ id: 'promotions' as const, label: 'Promotions', icon: '%' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs', icon: '♧' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'customers' as const, label: 'Clients', icon: '♙' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('claims.view_claim') ? [{ id: 'claims' as const, label: 'Réclamations', icon: '◎' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs', icon: '➤' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances', icon: '▥' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payments' as const, label: 'Transactions', icon: '◈' }] : []),
@@ -515,11 +522,14 @@ function App() {
   return (
     <div className="admin-shell">
       <aside className={`sidebar ${sidebarCollapsed ? 'sidebar-collapsed' : ''}`}>
-        <div className="sidebar-heading"><Brand /><button type="button" className="sidebar-toggle" aria-label={sidebarCollapsed ? 'Développer le menu' : 'Réduire le menu'} onClick={() => setSidebarCollapsed((value) => !value)}>{sidebarCollapsed ? '☰' : '‹'}</button></div>
-        <nav className="nav-links" aria-label="Navigation administration">
+        <div className="sidebar-heading"><Brand /><button type="button" className="sidebar-toggle" aria-label={sidebarCollapsed ? 'Développer le menu' : 'Réduire le menu'} aria-expanded={!sidebarCollapsed} aria-controls="admin-primary-navigation" onClick={() => setSidebarCollapsed((value) => !value)}>{sidebarCollapsed ? '☰' : '‹'}</button></div>
+        <nav id="admin-primary-navigation" className="nav-links" aria-label="Navigation administration">
           {navItems.map((item) => (
             <button
+              type="button"
               key={item.id}
+              title={sidebarCollapsed ? item.label : undefined}
+              aria-current={section === item.id ? 'page' : undefined}
               className={section === item.id ? 'nav-item active' : 'nav-item'}
               onClick={() => {
                 setSection(item.id);
@@ -558,7 +568,7 @@ function App() {
             </label>
           )}
           <div className="topbar-actions">
-            {currentUser.role === 'ADMIN' && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); }} />}
+            {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); }} />}
             <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
             {working ? 'Actualisation…' : 'Actualiser'}
             </button>
@@ -604,6 +614,7 @@ function App() {
                 ownerName={users.find((user) => user.id === shop.userId)?.name ?? shop.userId}
                 products={products.filter((product) => product.shopId === shop.id)}
                 canReviewDocuments={currentUser.permissions.includes('shops.verify_shop')}
+                onTestEmail={() => apiRequest(`/shops/${shop.id}/test-email`, jsonOptions('POST', {}))}
                 onApproval={() => setModal({ kind: 'form', title: `Validation : ${shop.name}`, content: (
                   <MerchantApprovalDialog
                     open
@@ -833,8 +844,16 @@ function App() {
           />
         )}
 
+        {section === 'promotions' && (currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && (
+          <PromotionsModule />
+        )}
+
         {section === 'finance' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
           <FinanceModule />
+        )}
+
+        {section === 'claims' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('claims.view_claim') && (
+          <ClaimsModule search={search} canManage={currentUser.permissions.includes('claims.manage_claim')} canAssign={currentUser.permissions.includes('claims.manage_claim') && currentUser.permissions.includes('users.view_user')} />
         )}
 
         {section === 'payments' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (
@@ -854,8 +873,15 @@ function App() {
           setSection('dashboard');
         }} />}
 
+        {section === 'settings' && currentUser.role === 'MERCHANT' && <MerchantSettingsModule user={currentUser} shop={shops.find((item) => item.userId === currentUser.id) ?? shops[0]} onLogout={() => {
+          localStorage.removeItem('suguba-admin-token');
+          setCurrentUser(null);
+          setProfile(null);
+          setSection('dashboard');
+        }} />}
+
         {section === 'customers' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
-          <CustomersModule search={search} />
+          <CustomersModule search={search} canManageClaims={currentUser.permissions.includes('claims.manage_claim')} canAssignClaims={currentUser.permissions.includes('claims.manage_claim') && currentUser.permissions.includes('users.view_user')} />
         )}
 
         {section === 'users' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
@@ -1118,6 +1144,7 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
 }) {
   const [form, setForm] = useState({
     ownerId: shop?.userId ?? merchants[0]?.id ?? '',
+    email: shop?.email ?? merchants.find((merchant) => merchant.id === (shop?.userId ?? merchants[0]?.id))?.email ?? '',
     name: shop?.name ?? '',
     slug: shop?.slug ?? '',
     region: shop?.region ?? '',
@@ -1131,21 +1158,56 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
     merchantCodeProvider: shop?.merchantCodeProvider ?? '',
   });
   const update = (key: keyof typeof form, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
+  const submit = () => {
+    const payload = {
+      ...form,
+      slug: form.slug.trim() || undefined,
+      merchantCode: form.merchantCode.trim() || undefined,
+      merchantCodeProvider: form.merchantCodeProvider.trim() || undefined,
+      email: form.email.trim() || undefined,
+    };
+    // La création ne doit jamais valider ou publier directement une boutique.
+    if (!shop) {
+      const creationPayload: Partial<typeof payload> = { ...payload };
+      delete creationPayload.isVerified;
+      delete creationPayload.isPublished;
+      onSubmit(creationPayload);
+      return;
+    }
+    // Le propriétaire n'est sélectionnable qu'à la création.
+    // Ne pas envoyer ownerId lors d'une simple modification de la boutique.
+    const updatePayload: Partial<typeof payload> = { ...payload };
+    delete updatePayload.ownerId;
+    onSubmit(updatePayload);
+  };
   return (
-    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); onSubmit(form); }}>
-      {!shop && <label>Propriétaire<select required value={form.ownerId} onChange={(e) => update('ownerId', e.target.value)}>{merchants.map((merchant) => <option key={merchant.id} value={merchant.id}>{merchant.name}</option>)}</select></label>}
+    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+      {!shop && <label>Propriétaire<select required value={form.ownerId} onChange={(e) => { const ownerId = e.target.value; setForm((current) => ({ ...current, ownerId, email: merchants.find((merchant) => merchant.id === ownerId)?.email ?? '' })); }}>{merchants.map((merchant) => <option key={merchant.id} value={merchant.id}>{merchant.name}</option>)}</select></label>}
       <label>Nom<input required minLength={2} value={form.name} onChange={(e) => update('name', e.target.value)} /></label>
       <label>Slug<input value={form.slug} onChange={(e) => update('slug', e.target.value)} placeholder="auto-généré" /></label>
-      <label>Région<input required value={form.region} onChange={(e) => update('region', e.target.value)} /></label>
-      <label>Quartier<input required value={form.neighborhood} onChange={(e) => update('neighborhood', e.target.value)} /></label>
-      <label>Téléphone<input required value={form.shopPhone} onChange={(e) => update('shopPhone', e.target.value)} /></label>
+      <label>Région<input required minLength={2} maxLength={100} value={form.region} onChange={(e) => update('region', e.target.value)} /></label>
+      <label>Quartier<input required minLength={2} maxLength={100} value={form.neighborhood} onChange={(e) => update('neighborhood', e.target.value)} /></label>
+      <label>Téléphone<input required minLength={8} maxLength={30} pattern="[0-9+()\\s-]+" title="Saisissez un numéro valide d’au moins 8 caractères." value={form.shopPhone} onChange={(e) => update('shopPhone', e.target.value)} /></label>
+      <label>Adresse e-mail<input type="email" maxLength={128} value={form.email} onChange={(e) => update('email', e.target.value)} placeholder="E-mail du propriétaire par défaut" /></label>
       <label>Type<select value={form.sellerType} onChange={(e) => update('sellerType', e.target.value)}><option>RETAIL_SHOP</option><option>WHOLESALER</option><option>INDIVIDUAL</option><option>MANUFACTURER</option></select></label>
       <label>Code marchand (si disponible)<input value={form.merchantCode} onChange={(e) => update('merchantCode', e.target.value)} placeholder="Code fourni par un opérateur ou organisme" /></label>
-      <label>Opérateur ou organisme émetteur<input value={form.merchantCodeProvider} onChange={(e) => update('merchantCodeProvider', e.target.value)} placeholder="Orange Money, Wave, Moov…" /></label>
+      <div className="form-wide">
+        <span className="field-label">Opérateur ou organisme émetteur</span>
+        <div className="checkbox-options">
+          {['Orange Money', 'Moov Money', 'Wave', 'Autre'].map((provider) => (
+            <label className="checkbox-field" key={provider}>
+              <input type="checkbox" checked={form.merchantCodeProvider === provider} onChange={(e) => update('merchantCodeProvider', e.target.checked ? provider : '')} />
+              {provider}
+            </label>
+          ))}
+        </div>
+      </div>
       <label className="form-wide">Description<textarea value={form.description} onChange={(e) => update('description', e.target.value)} /></label>
-      <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => setForm((current) => ({ ...current, isVerified: e.target.checked, isPublished: e.target.checked ? current.isPublished : false }))} /> Vérifiée</label>
-      <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isVerified} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
-      {!form.isVerified && <p className="form-wide warning-box">La boutique doit être vérifiée avant de pouvoir être publiée.</p>}
+      {shop && canReview && <>
+        <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => setForm((current) => ({ ...current, isVerified: e.target.checked, isPublished: e.target.checked ? current.isPublished : false }))} /> Vérifiée</label>
+        <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isVerified} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
+        {!form.isVerified && <p className="form-wide warning-box">La boutique doit être vérifiée avant de pouvoir être publiée.</p>}
+      </>}
       {shop ? <MerchantDocumentsPanel shopId={shop.id} canReview={canReview} /> : <p className="form-wide">Enregistrez d’abord la boutique pour pouvoir joindre les justificatifs.</p>}
       <FormActions onCancel={onCancel} />
     </form>

@@ -22,6 +22,7 @@ type DossierSession = {
   isVerified: boolean;
   isPublished: boolean;
   externalNotificationsConsent: boolean;
+  externalNotificationsConsentAt: string | null;
 };
 
 const documentTypes = [
@@ -123,12 +124,14 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
     if (!session) return;
     setLoading(true); setError(''); setNotice('');
     try {
-      await api(`/shops/${session.shopId}/notification-preferences`, session.access_token, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ externalNotificationsConsent: enabled }),
-      });
-      setSession(current => current ? { ...current, externalNotificationsConsent: enabled } : current);
+      const result = await api<{ externalNotificationsConsent: boolean; externalNotificationsConsentAt: string | null }>(
+        `/shops/${session.shopId}/notification-preferences`, session.access_token, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ externalNotificationsConsent: enabled }),
+        },
+      );
+      setSession(current => current ? { ...current, ...result } : current);
       setNotice(enabled ? 'Notifications WhatsApp / e-mail autorisées.' : 'Notifications externes désactivées. Les notifications dans le portail restent actives.');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Impossible de modifier vos préférences.');
@@ -186,6 +189,7 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
               <input type="checkbox" checked={session.externalNotificationsConsent} disabled={loading} onChange={event => void updateNotificationConsent(event.target.checked)} />
               Autoriser l’envoi des alertes importantes par WhatsApp et/ou e-mail.
             </label>
+            <p className="muted">Dernier consentement accordé : {session.externalNotificationsConsentAt ? new Date(session.externalNotificationsConsentAt).toLocaleString('fr-FR') : 'Aucun consentement enregistré'}.</p>
           </section>
           <section className="merchant-notifications">
             <div className="section-head">

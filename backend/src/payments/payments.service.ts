@@ -8,6 +8,8 @@ import {
 } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { notifyShopMembers } from '../notifications/notifications.service';
+import { PERMISSIONS } from '../lib/permissions';
 import { calculateCommission } from '../commissions/commission-calculator.service';
 import { PAYMENT_ADAPTERS, PaymentProviderAdapter } from './payment-provider.port';
 
@@ -106,7 +108,7 @@ export class PaymentsService {
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const settlement = await this.prisma.$transaction(async (tx) => {
       const payment = await tx.paymentTransaction.findUnique({
         where: { id: event.transactionId },
         include: { order: true },
@@ -144,11 +146,14 @@ export class PaymentsService {
       const order = payment.order;
       if (order.status !== OrderStatus.PENDING) throw new ConflictException('La commande n’est plus en attente de paiement.');
 
+      const commissionSetting = await tx.platformCommissionSetting.findUnique({ where: { id: 'global' } });
+      const commissionRateBps = commissionSetting?.rateBps ?? 1500;
       const calc = calculateCommission({
         subtotalProducts: Number(order.subtotalProducts.toFixed(0)),
         discountAmount: Number(order.discountAmount.toFixed(0)),
         deliveryFee: Number(order.deliveryFee.toFixed(0)),
         mobileMoneyFee: event.mobileMoneyFee,
+        commissionRateBps,
       });
       if (calc.totalPayment !== event.amount) throw new BadRequestException('Le total payé ne correspond pas au total de la commande.');
 
@@ -161,6 +166,7 @@ export class PaymentsService {
       await tx.orderCommission.create({
         data: {
           orderId: order.id, shopId: order.shopId,
+          commissionRateBps,
           subtotalProducts: order.subtotalProducts,
           discountAmount: order.discountAmount,
           commissionBase: new Prisma.Decimal(calc.commissionBase),
@@ -214,6 +220,12 @@ export class PaymentsService {
       });
       return { accepted: true, paid: true, commission: calc };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    if (settlement.paid) {
+      const paymentRecord = await this.prisma.paymentTransaction.findUnique({ where: { id: event.transactionId }, select: { orderId: true } });
+      const paidOrder = paymentRecord ? await this.prisma.order.findUnique({ where: { id: paymentRecord.orderId }, select: { id: true, shopId: true } }) : null;
+      if (paidOrder) await notifyShopMembers(this.prisma, paidOrder.shopId, PERMISSIONS.wallets.view_transactions, { type: 'PAYMENT_CONFIRMED', title: 'Paiement confirmé', message: `Le paiement de la commande ${paidOrder.id.slice(0, 8)} a été confirmé.`, link: '/orders' });
+    }
+    return settlement;
   }
 
   async listAdminTransactions(input: {

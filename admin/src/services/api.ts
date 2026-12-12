@@ -29,9 +29,15 @@ export async function apiRequest<T>(
     if (isLogin && Array.isArray(data?.errors) && data.errors.every((item: unknown) => typeof item === 'string')) {
       throw new Error(data.errors.map((item: string) => item.replace(/^(identifier|password|body): /, '')).join(' '));
     }
-    const message = Array.isArray(data?.message)
+    const baseMessage = Array.isArray(data?.message)
       ? data.message.join(', ')
       : data?.message ?? data?.error ?? 'La requête a échoué.';
+    const validationDetails = Array.isArray(data?.errors)
+      ? data.errors.filter((item: unknown): item is string => typeof item === 'string')
+      : [];
+    const message = validationDetails.length
+      ? `${baseMessage} ${validationDetails.join(' · ')}`
+      : baseMessage;
     throw new Error(message);
   }
   return data as T;
@@ -77,6 +83,20 @@ export async function uploadShopDocument(shopId: string, file: File, type: strin
 
 export async function downloadShopDocument(shopId: string, documentId: string, filename: string) {
   const response = await fetch(API_BASE + '/shops/' + shopId + '/documents/' + documentId + '/file', {
+    headers: { Authorization: 'Bearer ' + getToken() },
+  });
+  if (!response.ok) throw new Error('Téléchargement du document impossible.');
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}
+
+export async function downloadDriverDocument(driverId: string, documentId: string, filename: string) {
+  const response = await fetch(API_BASE + '/drivers/' + driverId + '/documents/' + documentId + '/file', {
     headers: { Authorization: 'Bearer ' + getToken() },
   });
   if (!response.ok) throw new Error('Téléchargement du document impossible.');

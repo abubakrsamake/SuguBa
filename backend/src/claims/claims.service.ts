@@ -118,6 +118,17 @@ export class ClaimsService {
         data: { claimId: id, actorId: actor.id, action: assigneeId ? 'ASSIGNED' : 'UNASSIGNED', note: assigneeId ? 'Réclamation affectée.' : 'Affectation retirée.', details: { assignedToId: assigneeId } },
       }),
     ]);
+    if (assigneeId && assigneeId !== actor.id) {
+      await this.prisma.notification.create({
+        data: {
+          userId: assigneeId,
+          type: 'CLAIM_ASSIGNED',
+          title: 'Réclamation affectée',
+          message: `La réclamation « ${claim.subject} » vous a été affectée.`,
+          link: '/claims',
+        },
+      });
+    }
     return this.findOne(id);
   }
 
@@ -160,6 +171,29 @@ export class ClaimsService {
         },
       }),
     ]);
+    // The customer receives only the public status/resolution update. Internal notes are never copied here.
+    await this.prisma.notification.create({
+      data: {
+        userId: current.customerId,
+        type: 'CLAIM_STATUS_CHANGED',
+        title: 'Mise à jour de votre réclamation',
+        message: status === ClaimStatus.RESOLVED || status === ClaimStatus.REJECTED
+          ? `Votre réclamation « ${current.subject} » a été traitée : ${resolution?.trim()}.`
+          : `Le statut de votre réclamation « ${current.subject} » a changé : ${status}.`,
+        link: '/?view=my-claims',
+      },
+    });
+    if (current.assignedToId && current.assignedToId !== actor.id) {
+      await this.prisma.notification.create({
+        data: {
+          userId: current.assignedToId,
+          type: 'CLAIM_STATUS_CHANGED',
+          title: 'Réclamation mise à jour',
+          message: `La réclamation « ${current.subject} » est maintenant au statut ${status}.`,
+          link: '/claims',
+        },
+      });
+    }
     return this.findOne(id);
   }
   async addMessage(id: string, body: string, isInternal: boolean, actor: RequestUser) {

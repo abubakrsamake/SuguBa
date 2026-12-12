@@ -99,6 +99,15 @@ export class FinanceClosingService {
       if (changed.count !== 1) throw new BadRequestException('La période a déjà été traitée.');
       await tx.financePeriodAudit.create({ data: { periodId: id, actorId: actor.id, action: 'APPROVED', details: report as any } });
     });
+    await this.prisma.notification.create({
+      data: {
+        userId: period.createdById,
+        type: 'FINANCE_PERIOD_APPROVED',
+        title: 'Clôture financière approuvée',
+        message: `La clôture financière de ${period.periodKey} a été approuvée.`,
+        link: '/finance/closing',
+      },
+    });
     return this.detail(id);
   }
 
@@ -122,6 +131,15 @@ export class FinanceClosingService {
         debitTotal: finalReport.totals.debit.toFixed(2), creditTotal: finalReport.totals.credit.toFixed(2), snapshot: finalSnapshot as any,
       } });
       await tx.financePeriodAudit.create({ data: { periodId: id, actorId: actor.id, action: 'LOCKED', details: finalSnapshot as any } });
+    });
+    await this.prisma.notification.create({
+      data: {
+        userId: period.createdById,
+        type: 'FINANCE_PERIOD_LOCKED',
+        title: 'Clôture financière verrouillée',
+        message: `La clôture financière de ${period.periodKey} est maintenant verrouillée.`,
+        link: '/finance/closing',
+      },
     });
     return this.detail(id);
   }

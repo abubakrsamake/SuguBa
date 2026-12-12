@@ -1,7 +1,7 @@
 ﻿import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import { notifyAdmins } from '../notifications/notifications.service';
+import { notifyAdmins, notifyShopMembers } from '../notifications/notifications.service';
 import { CreateOrderDto } from './dto/create-order.dto';
 import { RequestUser } from '../common/types/request-user.type';
 import { PERMISSIONS, assertShopPermission, canTransitionOrderStatus, hasPermission } from '../lib/permissions';
@@ -230,6 +230,27 @@ export class OrdersService {
       return sum.add(lineTotal);
     }, new Prisma.Decimal(0));
 
+    let promotion: { id: string; code: string | null; discountAmount: number; usageLimit: number | null } | null = null;
+    if (dto.promoCode?.trim()) {
+      const candidate = await this.prisma.promotion.findUnique({ where: { code: dto.promoCode.trim().toUpperCase() } });
+      const now = new Date();
+      if (!candidate || candidate.status !== 'ACTIVE' || candidate.startsAt > now || candidate.endsAt <= now) {
+        throw new BadRequestException('Code promotionnel invalide ou expiré.');
+      }
+      if (candidate.scope === 'SHOP' && candidate.shopId !== shop.id) throw new BadRequestException('Ce code ne concerne pas cette boutique.');
+      if (total.lessThan(candidate.minOrderAmount)) throw new BadRequestException('Le montant minimum de commande n’est pas atteint.');
+      if (candidate.usageLimit !== null && candidate.usageCount >= candidate.usageLimit) throw new BadRequestException('Le nombre maximal d’utilisations est atteint.');
+      const eligibleSubtotal = candidate.productIds.length
+        ? itemsWithValidation.filter(({ variant }) => candidate.productIds.includes(variant.productId)).reduce((sum, item) => sum.add(item.lineTotal), new Prisma.Decimal(0))
+        : total;
+      if (eligibleSubtotal.lte(0)) throw new BadRequestException('Aucun article de cette commande ne bénéficie de cette promotion.');
+      let discount = candidate.discountType === 'PERCENTAGE'
+        ? Math.floor(Number(eligibleSubtotal) * Number(candidate.discountValue) / 100)
+        : Math.min(Number(eligibleSubtotal), Number(candidate.discountValue));
+      if (candidate.maxDiscountAmount !== null) discount = Math.min(discount, Number(candidate.maxDiscountAmount));
+      promotion = { id: candidate.id, code: candidate.code, discountAmount: Math.max(0, Math.min(Math.floor(discount), Math.floor(Number(total)))), usageLimit: candidate.usageLimit };
+    }
+
     const createdOrder = await this.prisma.$transaction(async (tx) => {
       const order = await tx.order.create({
         data: {
@@ -239,9 +260,9 @@ export class OrdersService {
           paymentReference: dto.paymentReference || null,
           notes: dto.notes || null,
           subtotalProducts: total,
-          discountAmount: new Prisma.Decimal(0),
+          discountAmount: new Prisma.Decimal(promotion?.discountAmount ?? 0),
           deliveryFee: new Prisma.Decimal(0),
-          totalAmount: total,
+          totalAmount: total.sub(promotion?.discountAmount ?? 0),
           status: OrderStatus.PENDING,
         },
       });
@@ -277,14 +298,34 @@ export class OrdersService {
         }
       }
 
+      if (promotion) {
+        const customerLimit = await tx.promotion.findUnique({ where: { id: promotion.id }, select: { usagePerCustomer: true } });
+        if (customerLimit?.usagePerCustomer !== null && customerLimit?.usagePerCustomer !== undefined) {
+          const usedByCustomer = await tx.promotionUsage.count({ where: { promotionId: promotion.id, customerId } });
+          if (usedByCustomer >= customerLimit.usagePerCustomer) {
+            throw new ConflictException('Vous avez atteint la limite d’utilisation de cette promotion.');
+          }
+        }
+        const reserved = await tx.promotion.updateMany({
+          where: {
+            id: promotion.id,
+            status: 'ACTIVE',
+            ...(promotion.usageLimit === null ? {} : { usageCount: { lt: promotion.usageLimit } }),
+          },
+          data: { usageCount: { increment: 1 } },
+        });
+        if (reserved.count !== 1) throw new ConflictException('Cette promotion vient d’atteindre sa limite d’utilisation. Réessayez sans code.');
+        await tx.promotionUsage.create({ data: { promotionId: promotion.id, orderId: order.id, customerId, codeSnapshot: promotion.code, discountAmount: new Prisma.Decimal(promotion.discountAmount) } });
+      }
       return { ...order, totalAmount: Number(order.totalAmount) };
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     await notifyAdmins(this.prisma, {
       type: 'NEW_ORDER',
       title: 'Nouvelle commande',
       message: `Une nouvelle commande vient d’être créée (${createdOrder.id.slice(0, 8)}).`,
       link: '/orders',
     });
+    await notifyShopMembers(this.prisma, dto.shopId, PERMISSIONS.orders.view_order, { type: 'NEW_ORDER', title: 'Nouvelle commande', message: `Une nouvelle commande vient d’être reçue (${createdOrder.id.slice(0, 8)}).`, link: '/orders' });
     return createdOrder;
   }
 
@@ -468,7 +509,7 @@ export class OrdersService {
       if (paymentInProgress) {
         throw new ConflictException('Un paiement Mobile Money est en cours. Attendez sa confirmation ou son annulation fournisseur.');
       }
-      return this.prisma.$transaction(async (tx) => {
+      const cancelledOrder = await this.prisma.$transaction(async (tx) => {
         const transition = await tx.order.updateMany({
           where: {
             id: orderId,
@@ -501,13 +542,15 @@ export class OrdersService {
           include: { items: true },
         });
       });
+      await notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.cancel_order, { type: 'ORDER_CANCELLED', title: 'Commande annulée', message: `La commande ${order.id.slice(0, 8)} a été annulée.`, link: '/orders' });
+      return cancelledOrder;
     }
 
     if (order.status === OrderStatus.CANCELLED) {
       throw new BadRequestException('Une commande annulée ne peut pas être réactivée.');
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const updatedOrder = await this.prisma.$transaction(async (tx) => {
       const transition = await tx.order.updateMany({
         where: { id: orderId, status: order.status },
         data: { status, processedById: user.id },
@@ -523,5 +566,8 @@ export class OrdersService {
       });
       return tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
     });
+    const labels: Partial<Record<OrderStatus, string>> = { [OrderStatus.PENDING]: 'en attente', [OrderStatus.CONFIRMED]: 'confirmée', [OrderStatus.DELIVERING]: 'en livraison', [OrderStatus.DELIVERED]: 'livrée', [OrderStatus.CANCELLED]: 'annulée', [OrderStatus.PARTIALLY_REFUNDED]: 'partiellement remboursée', [OrderStatus.REFUNDED]: 'remboursée' };
+    await notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.change_order_status, { type: 'ORDER_STATUS_CHANGED', title: 'Mise à jour de commande', message: `La commande ${order.id.slice(0, 8)} est maintenant ${labels[status]}.`, link: '/orders' });
+    return updatedOrder;
   }
 }

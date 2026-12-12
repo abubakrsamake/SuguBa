@@ -94,3 +94,17 @@ export async function downloadShopDocument(shopId: string, documentId: string, f
   link.click();
   URL.revokeObjectURL(url);
 }
+
+export async function downloadDriverDocument(driverId: string, documentId: string, filename: string) {
+  const response = await fetch(API_BASE + '/drivers/' + driverId + '/documents/' + documentId + '/file', {
+    headers: { Authorization: 'Bearer ' + getToken() },
+  });
+  if (!response.ok) throw new Error('Téléchargement du document impossible.');
+  const blob = await response.blob();
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  link.click();
+  URL.revokeObjectURL(url);
+}

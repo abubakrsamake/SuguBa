@@ -853,7 +853,7 @@ function App() {
         )}
 
         {section === 'claims' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('claims.view_claim') && (
-          <ClaimsModule search={search} canManage={currentUser.permissions.includes('claims.manage_claim')} />
+          <ClaimsModule search={search} canManage={currentUser.permissions.includes('claims.manage_claim')} canAssign={currentUser.permissions.includes('claims.manage_claim') && currentUser.permissions.includes('users.view_user')} />
         )}
 
         {section === 'payments' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (
@@ -881,7 +881,7 @@ function App() {
         }} />}
 
         {section === 'customers' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
-          <CustomersModule search={search} canManageClaims={currentUser.permissions.includes('claims.manage_claim')} />
+          <CustomersModule search={search} canManageClaims={currentUser.permissions.includes('claims.manage_claim')} canAssignClaims={currentUser.permissions.includes('claims.manage_claim') && currentUser.permissions.includes('users.view_user')} />
         )}
 
         {section === 'users' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (

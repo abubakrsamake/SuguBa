@@ -28,6 +28,8 @@ import { FinanceClosingModule } from './finance-closing/finance-closing.module';
 import { PaymentReconciliationModule } from './payment-reconciliation/payment-reconciliation.module';
 import { NotificationSettingsModule } from './notification-settings/notification-settings.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { PromotionsModule } from './promotions/promotions.module';
+import { ReviewsModule } from './reviews/reviews.module';
 
 @Module({
   imports: [
@@ -59,6 +61,8 @@ import { NotificationsModule } from './notifications/notifications.module';
     PaymentReconciliationModule,
     NotificationSettingsModule,
     NotificationsModule,
+    PromotionsModule,
+    ReviewsModule,
   ],
   controllers: [],
   providers: [RolesGuard],

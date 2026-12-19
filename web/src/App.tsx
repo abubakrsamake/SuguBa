@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import MerchantRegistration from './MerchantRegistration';
 import MerchantPortal from './MerchantPortal';
+import { OrderReviewForm, ProductReviews } from './ReviewsSection';
 
 const API_BASE =
   (import.meta as ImportMeta & { env?: Record<string, string> }).env
@@ -656,6 +657,7 @@ export default function App() {
                 <button className="primary-button" type="button" disabled={submitting} onClick={() => void addToCart(selectedProduct, variant, detailQuantity)}>Ajouter au panier</button>
               </>
             ) : <p>Indisponible.</p>}
+            <ProductReviews productId={selectedProduct.id} apiBase={API_BASE} />
           </main>
         );
       })()}
@@ -746,9 +748,14 @@ export default function App() {
               {ordersError && <p className="error" role="alert">{ordersError}</p>}
               {!ordersLoading && !ordersError && orders.length === 0 && <p>Aucune commande sur cette page.</p>}
               {!ordersLoading && !ordersError && orders.map((order) => (
-                <article className="order-line" key={order.id}>
-                  <div><strong>{order.shop?.name ?? 'Boutique'}</strong><p className="muted">Commande {order.id}</p></div>
-                  <span>{orderStatus[order.status] ?? order.status}</span><strong>{money(order.totalAmount)}</strong>
+                <article className="order-line" key={order.id} style={{ flexDirection: 'column', alignItems: 'stretch' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+                    <div><strong>{order.shop?.name ?? 'Boutique'}</strong><p className="muted">Commande {order.id}</p></div>
+                    <span>{orderStatus[order.status] ?? order.status}</span><strong>{money(order.totalAmount)}</strong>
+                  </div>
+                  {order.status === 'DELIVERED' && token && (
+                    <OrderReviewForm orderId={order.id} apiBase={API_BASE} token={token} />
+                  )}
                 </article>
               ))}
               {!ordersLoading && !ordersError && <Pagination page={ordersPage} total={ordersTotal} pageSize={20} onChange={setOrdersPage} />}

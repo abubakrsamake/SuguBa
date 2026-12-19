@@ -500,7 +500,9 @@ describe('security regressions', () => {
     ),
   ).rejects.toBeInstanceOf(ConflictException);
 
-  expect(tx.order.updateMany).toHaveBeenCalled();
+  expect(tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+    where: { id: 'order-1', status: OrderStatus.PENDING, paidAt: null },
+  }));
   expect(tx.orderItem.findMany).not.toHaveBeenCalled();
   expect(tx.productVariant.update).not.toHaveBeenCalled();
 });

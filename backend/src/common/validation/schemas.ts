@@ -30,6 +30,7 @@ export const clientRegistrationSchema = z.object({
   name: z.string().trim().min(2).max(100),
   username: z.string().trim().min(3).max(50)
     .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, 'Le nom d’utilisateur doit commencer par une lettre et ne contenir que des lettres, chiffres, points, tirets ou underscores.'),
+  email: z.string().trim().email().max(254).toLowerCase().optional().or(z.literal('')),
   password: z.string().min(8).max(128),
 });
 
@@ -38,7 +39,7 @@ export const merchantRegistrationSchema = z.object({
   name: z.string().trim().min(2).max(100),
   username: z.string().trim().min(3).max(50)
     .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, 'Le nom d’utilisateur doit commencer par une lettre et ne contenir que des lettres, chiffres, points, tirets ou underscores.'),
-  phone: z.string().trim().min(6).max(20).regex(/^[0-9+()\\-\\s]+$/, 'Le téléphone est invalide.'),
+  phone: z.string().trim().min(6).max(20).regex(/^[0-9+()\-\s]+$/, 'Le téléphone est invalide.'),
   password: z.string().min(8).max(128),
   shopName: z.string().trim().min(2).max(100),
   description: z.string().trim().max(500).optional().or(z.literal('')),
@@ -47,7 +48,7 @@ export const merchantRegistrationSchema = z.object({
   commune: z.string().trim().max(100).optional().or(z.literal('')),
   neighborhood: z.string().trim().min(2).max(100),
   addressLandmark: z.string().trim().max(255).optional().or(z.literal('')),
-  shopPhone: z.string().trim().min(8).max(30).regex(/^[0-9+()\\-\\s]+$/),
+  shopPhone: z.string().trim().min(8).max(30).regex(/^[0-9+()\-\s]+$/),
   whatsappPhone: z.string().trim().max(30).optional().or(z.literal('')),
   email: z.string().trim().email().max(128).optional().or(z.literal('')),
   merchantCode: z.string().trim().max(100).optional().or(z.literal('')),
@@ -55,6 +56,42 @@ export const merchantRegistrationSchema = z.object({
   externalNotificationsConsent: z.boolean().optional().default(false),
 });
 export type MerchantRegistrationInput = z.infer<typeof merchantRegistrationSchema>;
+
+export const emailOtpVerifySchema = z.object({
+  code: z.string().trim().regex(/^\d{6}$/, 'Le code doit contenir 6 chiffres.'),
+});
+
+export const passwordResetRequestSchema = z.object({
+  email: z.string().trim().email().max(254).toLowerCase(),
+});
+
+export const passwordResetSchema = z.object({
+  token: z.string().trim().min(64).max(128),
+  password: z.string().min(8).max(128),
+});
+
+export const mfaCodeSchema = z.object({
+  code: z.string().regex(/^\d{6}$/),
+});
+
+export const mfaSetupSchema = z.object({
+  setupToken: z.string().min(20).max(4096),
+});
+
+export const mfaEnableSchema = z.object({
+  setupToken: z.string().min(20).max(4096),
+  code: z.string().regex(/^\d{6}$/),
+});
+
+export const mfaVerifySchema = z.object({
+  challengeToken: z.string().min(20).max(4096),
+  code: z.string().trim().min(6).max(20),
+});
+
+export const mfaDisableSchema = z.object({
+  password: z.string().min(8).max(128),
+  code: z.string().regex(/^\d{6}$/),
+});
 
 export const googleLoginSchema = z.object({
   idToken: z.string().min(1).max(8192),
@@ -241,10 +278,29 @@ export const createOrderItemSchema = z.object({
 export const createOrderSchema = z.object({
   customerId: objectIdSchema.optional(),
   shopId: objectIdSchema,
-  paymentMethod: z.literal(PaymentMethod.MOBILE_MONEY),
+  paymentMethod: z.nativeEnum(PaymentMethod),
   paymentReference: z.string().trim().max(120).optional().or(z.literal('')),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  promoCode: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_-]+$/).optional(),
   items: z.array(createOrderItemSchema).min(1, 'La commande doit contenir au moins un article.'),
+});
+
+
+export const createCheckoutSchema = z.object({
+  customerId: objectIdSchema.optional(),
+  idempotencyKey: z.string().trim().min(16).max(128).regex(/^[a-zA-Z0-9._:-]+$/, 'La clé d’idempotence est invalide.'),
+  paymentMethod: z.nativeEnum(PaymentMethod),
+  notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  promoCode: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  items: z.array(createOrderItemSchema).min(1).max(100),
+}).superRefine((value, ctx) => {
+  const variants = new Set<string>();
+  for (const [index, item] of value.items.entries()) {
+    if (variants.has(item.variantId)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items', index, 'variantId'], message: 'Une variante ne doit apparaître qu’une seule fois dans le checkout.' });
+    }
+    variants.add(item.variantId);
+  }
 });
 
 export const updateOrderStatusSchema = z.object({

@@ -81,7 +81,7 @@ export default function CartSection({
 
   return (
     <main className="cart-page">
-      <div className="cart-page-heading"><div><p className="eyebrow">Accueil　›　Mon panier</p><h1>Mon Panier ({cart.reduce((sum, line) => sum + line.quantity, 0)} articles)</h1><p>Commandes en cours auprès de vos commerçants à Bamako</p></div><button type="button" className="cart-clear-button" disabled={submitting || cart.length === 0} onClick={() => cart.forEach((line) => onRemove(line.variant.id))}>Vider le panier</button></div>
+      <div className="cart-page-heading"><div><p className="eyebrow">Accueil　›　Mon panier</p><h1>Mon Panier ({cart.reduce((sum, line) => sum + line.quantity, 0)} articles)</h1><p>Commandes en cours auprès de vos commerçants à Bamako</p></div><button type="button" className="cart-clear-button" disabled={submitting || cart.length === 0} onClick={() => cart.forEach((line) => onRemove(line.variant.id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-7 4v7m6-7v7M6 6l1 15h10l1-15"/></svg> Vider le panier</button></div>
 
       {paymentStep && (
         <section className="settings-card" aria-labelledby="payment-proof-title">
@@ -136,63 +136,58 @@ export default function CartSection({
               </section>
             ))}
           </div>
-          <aside className="cart-summary-panel" aria-label="Récapitulatif et validation de la commande">
-          <p className="cart-total">Sous-total produits : <strong>{money(total)}</strong></p>
-          <section className="cart-promo-card" aria-label="Code promo">
-            <label className="field">Code promo / coupon
-              <div className="cart-promo-entry"><input value={promoInput} maxLength={40} onChange={(event) => { setPromoInput(event.target.value); setPromoCode(""); }} placeholder="Code promo / coupon" /><button type="button" className="secondary-button" disabled={!promoInput.trim()} onClick={() => setPromoCode(promoInput.trim().toUpperCase())}>Appliquer</button></div>
-            </label>
-            {promoCode && <p className="cart-promo-hint">Code {promoCode} ajouté. Son éligibilité et le montant de la remise seront vérifiés par le serveur à la commande.</p>}
-          </section>
-          <p className="muted">Les prix et stocks seront vérifiés lors de la commande.</p>
-
-          <label className="field">Adresse de livraison {hasGps ? '(facultative avec GPS)' : '*' }
-            <textarea required={!hasGps} minLength={hasGps ? undefined : 5} maxLength={500} value={deliveryAddress} disabled={submitting}
-              placeholder={hasGps ? 'Vous pouvez ajouter un repère ou laisser vide : votre position GPS sera utilisée.' : 'Rue, porte, repère et indications pour trouver le client'}
-              onChange={(event) => onDeliveryAddressChange(event.target.value)} />
-          </label>
-          <label className="field">Quartier / commune (facultatif)
-            <input maxLength={120} value={deliveryNeighborhood} disabled={submitting} placeholder="Ex. : ACI 2000, Bamako" onChange={(event) => onDeliveryNeighborhoodChange(event.target.value)} />
-          </label>
-          <div className="field">
-            <button type="button" className="secondary-button" disabled={submitting} onClick={onUseCurrentLocation}>Partager ma position GPS</button>
-            {hasGps && <div className="muted">
-              <small>Position enregistrée : {deliveryLatitude!.toFixed(6)}, {deliveryLongitude!.toFixed(6)}</small>
-              <button type="button" className="text-button" disabled={submitting} onClick={onClearLocation}>Retirer le point GPS</button>
-            </div>}
-          </div>
-          <label className="field">Instructions complémentaires (facultatif)
-            <textarea maxLength={1000} value={deliveryNotes} disabled={submitting} placeholder="Appeler à l’arrivée, couleur du portail…" onChange={(event) => onDeliveryNotesChange(event.target.value)} />
-          </label>
-
-          <fieldset className="field payment-methods">
-            <legend>Moyen de paiement *</legend>
-            <label className={`payment-method-option ${paymentChoice === 'CASH_ON_DELIVERY' ? 'selected' : ''}`}>
-              <input type="radio" name="checkout-payment" value="CASH_ON_DELIVERY" checked={paymentChoice === 'CASH_ON_DELIVERY'} onChange={() => setPaymentChoice('CASH_ON_DELIVERY')} />
-              <PaymentMark code="CASH_ON_DELIVERY" />
-              <span className="payment-method-copy"><strong>Espèces à la livraison</strong><small>Paiement directement au livreur</small></span>
-            </label>
-            {PROVIDERS.map((provider) => {
-              const configured = paymentOperators.find((operator) => operator.code === provider.code);
-              const enabled = Boolean(configured?.enabled && configured.phone);
-              return <label key={provider.code} className={`payment-method-option ${paymentChoice === provider.code ? 'selected' : ''} ${!enabled ? 'unavailable' : ''}`}>
-                <input type="radio" name="checkout-payment" value={provider.code}
-                  checked={paymentChoice === provider.code} disabled={!enabled}
-                  onChange={() => setPaymentChoice(provider.code)} />
-                <PaymentMark code={provider.code} />
-                <span className="payment-method-copy"><strong>{provider.label}</strong>
-                  <small>{enabled ? 'Paiement mobile avec vérification manuelle' : 'Bientôt disponible'}</small>
-                </span>
-              </label>;
-            })}
-            {!paymentOperators.length && <p className="muted">Chargement des opérateurs ou instructions de paiement non configurées.</p>}
-          </fieldset>
-          {shopCount > 1 && <p className="muted">Votre panier sera regroupé dans un seul checkout, avec une commande par boutique et la même destination.</p>}
-          {token && <button className="primary-button" type="button"
-            disabled={submitting || uncertain || (!hasGps && deliveryAddress.trim().length < 5) || (paymentChoice !== 'CASH_ON_DELIVERY' && (!selectedOperator?.enabled || !selectedOperator.phone))}
-            onClick={() => onCheckout(paymentChoice === 'CASH_ON_DELIVERY' ? 'CASH_ON_DELIVERY' : 'MOBILE_MONEY', paymentChoice === 'CASH_ON_DELIVERY' ? undefined : paymentChoice, promoCode)}>
-            {submitting ? 'Validation en cours…' : 'Valider la commande'}
-          </button>}
+          <aside className="cart-summary-panel" aria-label="Récapitulatif de la commande">
+            <h2 className="cart-summary-title">Récapitulatif de la commande</h2>
+            <section className="cart-promo-card" aria-label="Code promo">
+              <label className="field">Code promo / coupon
+                <div className="cart-promo-entry">
+                  <input value={promoInput} maxLength={40} onChange={(event) => { setPromoInput(event.target.value); setPromoCode(""); }} placeholder="Code promo / coupon" />
+                  <button type="button" className="secondary-button" disabled={!promoInput.trim()} onClick={() => setPromoCode(promoInput.trim().toUpperCase())}>Appliquer</button>
+                </div>
+              </label>
+              {promoCode && <p className="cart-promo-hint">Code {promoCode} saisi. La remise sera confirmée par le serveur à la commande.</p>}
+            </section>
+            <div className="cart-summary-breakdown">
+              <p><span>Sous-total ({cart.reduce((sum, line) => sum + line.quantity, 0)} articles)</span><strong>{money(total)}</strong></p>
+              {promoCode && <p className="cart-summary-promo"><span>Code promo</span><strong>À confirmer</strong></p>}
+              <p className="cart-summary-shipping"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7zM7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg> Livraison à Bamako</span><strong>Gratuite</strong></p>
+              <small>À Bamako, le coût de livraison est inclus dans les prix des produits. En régions et à l’international, l’expédition se fait via une compagnie de transport ; les frais sont confirmés avant expédition.</small>
+            </div>
+            <div className="cart-summary-grand-total"><span>TOTAL ESTIMÉ</span><strong>{money(total)}</strong></div>
+            <section className="cart-delivery-section">
+              <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-12a7 7 0 1 0-14 0c0 6.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/></svg> Livraison à</h3>
+              <label className="field">Adresse {hasGps ? "(facultative avec GPS)" : "*"}
+                <textarea required={!hasGps} minLength={hasGps ? undefined : 5} maxLength={500} value={deliveryAddress} disabled={submitting} placeholder={hasGps ? "Votre position GPS sera utilisée." : "Rue, porte, repère et indications"} onChange={(event) => onDeliveryAddressChange(event.target.value)} />
+              </label>
+              <label className="field">Quartier / commune
+                <input maxLength={120} value={deliveryNeighborhood} disabled={submitting} placeholder="Ex. : Badalabougou, Bamako" onChange={(event) => onDeliveryNeighborhoodChange(event.target.value)} />
+              </label>
+              <button type="button" className="secondary-button cart-location-button" disabled={submitting} onClick={onUseCurrentLocation}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v3m0 12v3M3 12h3m12 0h3"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg> Partager ma position GPS</button>
+              {hasGps && <p className="cart-gps-note">Position GPS enregistrée <button type="button" className="text-button" disabled={submitting} onClick={onClearLocation}>Retirer</button></p>}
+              <label className="field">Instructions (facultatif)
+                <textarea maxLength={1000} value={deliveryNotes} disabled={submitting} placeholder="Appeler à l’arrivée, couleur du portail…" onChange={(event) => onDeliveryNotesChange(event.target.value)} />
+              </label>
+            </section>
+            <fieldset className="field payment-methods cart-payment-methods">
+              <legend>Moyen de paiement</legend>
+              <label className={\`payment-method-option \${paymentChoice === "CASH_ON_DELIVERY" ? "selected" : ""}\`}>
+                <input type="radio" name="checkout-payment" checked={paymentChoice === "CASH_ON_DELIVERY"} onChange={() => setPaymentChoice("CASH_ON_DELIVERY")} />
+                <PaymentMark code="CASH_ON_DELIVERY" />
+                <span className="payment-method-copy"><strong>Paiement à la livraison / Cash</strong><small>Régler directement au livreur</small></span>
+              </label>
+              {PROVIDERS.map((provider) => {
+                const configured = paymentOperators.find((operator) => operator.code === provider.code);
+                const enabled = Boolean(configured?.enabled && configured.phone);
+                return <label key={provider.code} className={\`payment-method-option \${paymentChoice === provider.code ? "selected" : ""} \${!enabled ? "unavailable" : ""}\`}>
+                  <input type="radio" name="checkout-payment" checked={paymentChoice === provider.code} disabled={!enabled} onChange={() => setPaymentChoice(provider.code)} />
+                  <PaymentMark code={provider.code} />
+                  <span className="payment-method-copy"><strong>{provider.label}</strong><small>{enabled ? "Paiement mobile avec vérification manuelle" : "Bientôt disponible"}</small></span>
+                </label>;
+              })}
+            </fieldset>
+            {shopCount > 1 && <p className="cart-multi-shop-note">Une commande sera créée pour chaque boutique, dans un checkout unique.</p>}
+            {token ? <button className="primary-button cart-checkout-button" type="button" disabled={submitting || uncertain || (!hasGps && deliveryAddress.trim().length < 5) || (paymentChoice !== "CASH_ON_DELIVERY" && (!selectedOperator?.enabled || !selectedOperator.phone))} onClick={() => onCheckout(paymentChoice === "CASH_ON_DELIVERY" ? "CASH_ON_DELIVERY" : "MOBILE_MONEY", paymentChoice === "CASH_ON_DELIVERY" ? undefined : paymentChoice, promoCode)}>{submitting ? "Validation en cours…" : \`Encaisser & Commander (\${money(total)})\`}　→</button> : <button className="primary-button cart-checkout-button" type="button" onClick={onLogin}>Se connecter pour commander</button>}
+            <p className="cart-secure-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> Paiement sécurisé • Modification possible avant livraison</p>
           </aside>
         </>
       )}

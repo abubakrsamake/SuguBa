@@ -835,6 +835,82 @@ export class OrdersService {
       return tx.order.findUnique({ where: { id: orderId }, include: { driver: { select: { id: true, name: true, phone: true } }, suggestedDriver: { select: { id: true, name: true, phone: true } } } });
     });
   }
+  async setDeliveryQuote(user: RequestUser, groupId: string, input: { transportCompany: string; amount: number; note?: string }) {
+    if (user.role !== Role.ADMIN || !hasPermission(user, PERMISSIONS.orders.change_order_status)) {
+      throw new ForbiddenException('Permission administrateur requise pour établir un devis de transport.');
+    }
+    if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
+      throw new BadRequestException('Le devis doit être un montant entier positif en FCFA.');
+    }
+    const company = input.transportCompany.trim();
+    if (company.length < 2 || company.length > 120) throw new BadRequestException('Nom du transporteur invalide.');
+    const group = await this.prisma.orderGroup.findUnique({
+      where: { id: groupId }, include: { orders: true },
+    });
+    if (!group) throw new NotFoundException('Commande groupée introuvable.');
+    if (group.deliveryQuoteStatus !== 'QUOTE_REQUIRED' || group.status !== 'PENDING' ||
+        group.orders.some(order => order.paidAt || order.status !== OrderStatus.PENDING)) {
+      throw new ConflictException('Cette commande ne peut plus recevoir de devis de transport.');
+    }
+    return this.prisma.orderGroup.update({
+      where: { id: groupId },
+      data: {
+        transportCompany: company,
+        transportQuoteAmount: new Prisma.Decimal(input.amount),
+        transportQuoteNote: input.note?.trim() || null,
+        transportQuotedAt: new Date(),
+        deliveryQuoteStatus: 'QUOTED',
+      },
+    });
+  }
+
+  async acceptDeliveryQuote(customerId: string, groupId: string) {
+    return this.prisma.$transaction(async tx => {
+      const group = await tx.orderGroup.findUnique({
+        where: { id: groupId }, include: { orders: { orderBy: { id: 'asc' } } },
+      });
+      if (!group || group.customerId !== customerId) throw new NotFoundException('Commande groupée introuvable.');
+      if (group.deliveryQuoteStatus !== 'QUOTED' || !group.transportQuoteAmount ||
+          group.status !== 'PENDING' || !group.orders.length ||
+          group.orders.some(order => order.paidAt || order.status !== OrderStatus.PENDING)) {
+        throw new ConflictException('Aucun devis en attente d’acceptation pour cette commande.');
+      }
+      const fee = Number(group.transportQuoteAmount.toFixed(0));
+      if (!Number.isSafeInteger(fee) || fee <= 0) throw new ConflictException('Montant du devis invalide.');
+      const weights = group.orders.map(order => ({
+        id: order.id,
+        weight: Math.max(0, Number(order.subtotalProducts.sub(order.discountAmount).toFixed(0))),
+      }));
+      const totalWeight = weights.reduce((sum, item) => sum + item.weight, 0);
+      const allocations = weights.map(item => {
+        const exact = totalWeight > 0 ? fee * item.weight / totalWeight : fee / weights.length;
+        return { id: item.id, amount: Math.floor(exact), remainder: exact - Math.floor(exact) };
+      });
+      let remainder = fee - allocations.reduce((sum, item) => sum + item.amount, 0);
+      allocations.sort((a, b) => b.remainder - a.remainder || a.id.localeCompare(b.id));
+      for (let index = 0; index < remainder; index += 1) allocations[index].amount += 1;
+      for (const allocation of allocations) {
+        const order = group.orders.find(item => item.id === allocation.id)!;
+        await tx.order.update({
+          where: { id: order.id },
+          data: {
+            deliveryFee: new Prisma.Decimal(allocation.amount),
+            totalAmount: order.totalAmount.add(allocation.amount),
+          },
+        });
+      }
+      return tx.orderGroup.update({
+        where: { id: group.id },
+        data: {
+          deliveryFee: group.deliveryFee.add(fee),
+          totalAmount: group.totalAmount.add(fee),
+          deliveryQuoteStatus: 'ACCEPTED',
+          deliveryQuoteAcceptedAt: new Date(),
+        },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   async exportCsv(user: RequestUser, shopId?: string) {
     if (shopId) {
       await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.orders.view_order);

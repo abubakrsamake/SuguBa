@@ -27,7 +27,7 @@ type CartSectionProps = {
   onDeliveryNotesChange: (value: string) => void;
   onUseCurrentLocation: () => void;
   onClearLocation: () => void;
-  onCheckout: (paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY', provider?: CheckoutPaymentProvider) => void;
+  onCheckout: (paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY', provider?: CheckoutPaymentProvider, promoCode?: string) => void;
   onSubmitPayment: (input: { payerPhone: string; transactionReference: string; proof: File }) => void;
   onViewOrders: () => void;
   onResume: () => void;
@@ -67,6 +67,8 @@ export default function CartSection({
   const [payerPhone, setPayerPhone] = useState('');
   const [transactionReference, setTransactionReference] = useState('');
   const [proof, setProof] = useState<File | null>(null);
+  const [promoInput, setPromoInput] = useState('');
+  const [promoCode, setPromoCode] = useState('');
   const hasGps = deliveryLatitude !== null && deliveryLongitude !== null;
   const groupedCart = cart.reduce<Array<{ shopId: string; shopName: string; lines: CartLine[] }>>((groups, line) => {
     const existing = groups.find((group) => group.shopId === line.product.shopId);
@@ -134,7 +136,13 @@ export default function CartSection({
               </section>
             ))}
           </div>
-          <p className="cart-total">Total indicatif : <strong>{money(total)}</strong></p>
+          <p className="cart-total">Sous-total produits : <strong>{money(total)}</strong></p>
+          <section className="cart-promo-card" aria-label="Code promo">
+            <label className="field">Code promo / coupon
+              <div className="cart-promo-entry"><input value={promoInput} maxLength={40} onChange={(event) => { setPromoInput(event.target.value); setPromoCode(""); }} placeholder="Code promo / coupon" /><button type="button" className="secondary-button" disabled={!promoInput.trim()} onClick={() => setPromoCode(promoInput.trim().toUpperCase())}>Appliquer</button></div>
+            </label>
+            {promoCode && <p className="cart-promo-hint">Code {promoCode} ajouté. Son éligibilité et le montant de la remise seront vérifiés par le serveur à la commande.</p>}
+          </section>
           <p className="muted">Les prix et stocks seront vérifiés lors de la commande.</p>
 
           <label className="field">Adresse de livraison {hasGps ? '(facultative avec GPS)' : '*' }
@@ -181,7 +189,7 @@ export default function CartSection({
           {shopCount > 1 && <p className="muted">Votre panier sera regroupé dans un seul checkout, avec une commande par boutique et la même destination.</p>}
           {token && <button className="primary-button" type="button"
             disabled={submitting || uncertain || (!hasGps && deliveryAddress.trim().length < 5) || (paymentChoice !== 'CASH_ON_DELIVERY' && (!selectedOperator?.enabled || !selectedOperator.phone))}
-            onClick={() => onCheckout(paymentChoice === 'CASH_ON_DELIVERY' ? 'CASH_ON_DELIVERY' : 'MOBILE_MONEY', paymentChoice === 'CASH_ON_DELIVERY' ? undefined : paymentChoice)}>
+            onClick={() => onCheckout(paymentChoice === 'CASH_ON_DELIVERY' ? 'CASH_ON_DELIVERY' : 'MOBILE_MONEY', paymentChoice === 'CASH_ON_DELIVERY' ? undefined : paymentChoice, promoCode)}>
             {submitting ? 'Validation en cours…' : 'Valider la commande'}
           </button>}
         </>

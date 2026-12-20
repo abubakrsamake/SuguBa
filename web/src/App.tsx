@@ -367,7 +367,7 @@ export default function App() {
             { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
           );
         }}
-        onCheckout={(paymentMethod, provider) => void checkout(paymentMethod, provider)}
+        onCheckout={(paymentMethod, provider, promoCode) => void checkout(paymentMethod, provider, promoCode)}
         onSubmitPayment={(input) => void submitManualPayment(input)}
         onViewOrders={() => setView('orders')}
         onResume={() => setUncertain(false)}

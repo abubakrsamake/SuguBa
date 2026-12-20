@@ -67,6 +67,7 @@ export type Order = {
   status: string;
   totalAmount: number | string;
   shop: { name: string } | null;
+  orderGroup?: { id: string; deliveryZone: string; deliveryRegion?: string | null; deliveryCountry?: string | null; deliveryQuoteStatus: string; transportCompany?: string | null; transportQuoteNote?: string | null; transportQuoteAmount?: number | string | null } | null;
 };
 export type View = 'home' | 'catalog' | 'shops' | 'cart' | 'orders' | 'product' | 'shop' | 'account' | 'favorites' | 'messages' | 'merchant-register' | 'merchant-space';
 export type Conversation = { id: string; shop: { name: string }; customer: { name: string } };

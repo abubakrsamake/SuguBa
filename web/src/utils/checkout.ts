@@ -42,8 +42,8 @@ export function buildCheckoutPayload(
     idempotencyKey,
     paymentMethod,
     deliveryZone: destination.deliveryZone,
-    ...(destination.deliveryRegion.trim() ? { deliveryRegion: destination.deliveryRegion.trim() } : {}),
-    ...(destination.deliveryCountry.trim() ? { deliveryCountry: destination.deliveryCountry.trim() } : {}),
+    ...((destination.deliveryRegion ?? '').trim() ? { deliveryRegion: destination.deliveryRegion.trim() } : {}),
+    ...((destination.deliveryCountry ?? '').trim() ? { deliveryCountry: destination.deliveryCountry.trim() } : {}),
     ...(promoCode?.trim() ? { promoCode: promoCode.trim().toUpperCase() } : {}),
     ...(destination.deliveryAddress.trim() ? { deliveryAddress: destination.deliveryAddress.trim() } : {}),
     ...(destination.deliveryNeighborhood.trim()

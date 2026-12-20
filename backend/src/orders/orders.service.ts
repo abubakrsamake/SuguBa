@@ -140,6 +140,9 @@ export class OrdersService {
       paymentMethod: dto.paymentMethod,
       deliveryAddress: dto.deliveryAddress?.trim() ?? '',
       deliveryNeighborhood: dto.deliveryNeighborhood?.trim() ?? '',
+      deliveryZone: dto.deliveryZone,
+      deliveryRegion: dto.deliveryRegion?.trim() ?? '',
+      deliveryCountry: dto.deliveryCountry?.trim() ?? '',
       deliveryLatitude: dto.deliveryLatitude ?? null,
       deliveryLongitude: dto.deliveryLongitude ?? null,
       notes: dto.notes?.trim() ?? '',
@@ -218,13 +221,12 @@ export class OrdersService {
       subtotalByShop.set(shopId, (subtotalByShop.get(shopId) ?? new Prisma.Decimal(0)).add(item.lineTotal));
     }
     const subtotal = [...subtotalByShop.values()].reduce((sum, value) => sum.add(value), new Prisma.Decimal(0));
-    // Delivery is charged once per participating shop; the server remains the source of truth.
+    // Bamako delivery is already included in product prices. Remote delivery is
+    // quoted separately; no amount is added until a customer accepts the quote.
+    const quoteRequired = dto.deliveryZone !== 'BAMAKO';
     const deliveryFeeByShop = new Map<string, Prisma.Decimal>();
-    for (const shopId of shopIds) {
-      const shop = shopMap.get(shopId)!;
-      deliveryFeeByShop.set(shopId, new Prisma.Decimal(shop.deliveryFee));
-    }
-    const totalDeliveryFee = [...deliveryFeeByShop.values()].reduce((sum, value) => sum.add(value), new Prisma.Decimal(0));
+    for (const shopId of shopIds) deliveryFeeByShop.set(shopId, new Prisma.Decimal(0));
+    const totalDeliveryFee = new Prisma.Decimal(0);
 
     let promotion: { id: string; code: string | null; discountAmount: number; usageLimit: number | null; eligibleShopId: string | null; eligibleProductIds: string[]; eligibleSubtotal: Prisma.Decimal } | null = null;
     if (dto.promoCode?.trim()) {
@@ -300,6 +302,10 @@ export class OrdersService {
             deliveryNeighborhood: dto.deliveryNeighborhood?.trim() || null,
             deliveryLatitude: dto.deliveryLatitude ?? null,
             deliveryLongitude: dto.deliveryLongitude ?? null,
+            deliveryZone: dto.deliveryZone,
+            deliveryRegion: dto.deliveryRegion?.trim() || null,
+            deliveryCountry: dto.deliveryCountry?.trim() || (dto.deliveryZone === 'INTERNATIONAL' ? null : 'Mali'),
+            deliveryQuoteStatus: quoteRequired ? 'QUOTE_REQUIRED' : 'NOT_REQUIRED',
             subtotalProducts: subtotal,
             discountAmount: new Prisma.Decimal(promotion?.discountAmount ?? 0),
             deliveryFee: totalDeliveryFee,

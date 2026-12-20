@@ -5,12 +5,23 @@ describe('createCheckoutSchema', () => {
   const valid = {
     idempotencyKey: 'checkout-2026-unique-0001',
     paymentMethod: PaymentMethod.MOBILE_MONEY,
+    deliveryZone: 'BAMAKO',
     deliveryAddress: 'Rue 123, porte bleue, ACI 2000',
     items: [
       { variantId: 'variant-one', quantity: 2, expectedUnitPrice: 1000 },
       { variantId: 'variant-two', quantity: 1, expectedTotalPrice: 2500 },
     ],
   };
+
+  it('requires a region for destinations outside Bamako in Mali', () => {
+    expect(() => createCheckoutSchema.parse({ ...valid, deliveryZone: 'MALI_REGION' })).toThrow();
+    expect(createCheckoutSchema.parse({ ...valid, deliveryZone: 'MALI_REGION', deliveryRegion: 'Ségou' }).deliveryRegion).toBe('Ségou');
+  });
+
+  it('requires a country for international destinations', () => {
+    expect(() => createCheckoutSchema.parse({ ...valid, deliveryZone: 'INTERNATIONAL' })).toThrow();
+    expect(createCheckoutSchema.parse({ ...valid, deliveryZone: 'INTERNATIONAL', deliveryCountry: 'Sénégal' }).deliveryCountry).toBe('Sénégal');
+  });
 
   it('accepts one checkout with items that may belong to different shops', () => {
     expect(createCheckoutSchema.parse(valid).items).toHaveLength(2);

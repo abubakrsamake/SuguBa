@@ -2186,3 +2186,10 @@ body { background: #f8f9f6; }
 @media (max-width:850px) {
   .cart-summary-panel { width:100%; }
 }
+
+
+.cart-shop-heading > strong { display:inline-flex; align-items:center; gap:8px; }
+.cart-shop-icon { width:15px; height:15px; fill:none; stroke:#45574b; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.cart-line-actions .text-button { display:inline-flex; align-items:center; gap:5px; color:#657168; background:transparent; box-shadow:none; }
+.cart-line-actions .text-button svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
+.cart-line-actions .text-button:hover:not(:disabled) { color:#a43d35; transform:none; }

@@ -55,9 +55,9 @@ export function useCheckout({
     setIdempotencyKey('');
     setUncertain(false);
     setUncertainShop('');
-  }, [cart, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes]);
+  }, [cart, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes, promoCode]);
 
-  const checkout = async (paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY', provider?: CheckoutPaymentProvider) => {
+  const checkout = async (paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY', provider?: CheckoutPaymentProvider, promoCode?: string) => {
     const hasGps = deliveryLatitude !== null && deliveryLongitude !== null;
     if (!token || submitting || uncertain || !cart.length || (!hasGps && deliveryAddress.trim().length < 5)) return;
     const selectedOperator = provider ? paymentOperators.find((item) => item.code === provider) : undefined;
@@ -76,7 +76,7 @@ export function useCheckout({
     try {
       const payload = buildCheckoutPayload(cart, {
         deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
-      }, key, paymentMethod);
+      }, key, paymentMethod, promoCode);
       const created = await request<{ id: string; totalAmount: number | string }>('/orders/checkout', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },

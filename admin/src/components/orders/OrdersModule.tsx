@@ -32,6 +32,9 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
   const [busy, setBusy] = useState(false);
   const [dashboard, setDashboard] = useState<OrdersDashboardData | null>(null);
   const [cancelDialogOpen, setCancelDialogOpen] = useState(false);
+  const [quoteCompany, setQuoteCompany] = useState('');
+  const [quoteAmount, setQuoteAmount] = useState('');
+  const [quoteNote, setQuoteNote] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -73,6 +76,17 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
       await apiRequest(`/orders/${selected.id}/driver`, jsonOptions('PATCH', { driverId: driverId || null }));
       await open(selected); await load();
     } catch (reason) { setError(reason instanceof Error ? reason.message : 'Affectation impossible.'); }
+    finally { setBusy(false); }
+  };
+
+  const submitDeliveryQuote = async () => {
+    if (!selected?.orderGroup?.id || !quoteCompany.trim() || !Number.isSafeInteger(Number(quoteAmount)) || Number(quoteAmount) <= 0) return;
+    setBusy(true); setError('');
+    try {
+      await apiRequest('/orders/groups/' + selected.orderGroup.id + '/delivery-quote', jsonOptions('PATCH', { transportCompany: quoteCompany.trim(), amount: Number(quoteAmount), ...(quoteNote.trim() ? { note: quoteNote.trim() } : {}) }));
+      setQuoteCompany(''); setQuoteAmount(''); setQuoteNote('');
+      await open(selected); await load();
+    } catch (reason) { setError(reason instanceof Error ? reason.message : 'Enregistrement du devis impossible.'); }
     finally { setBusy(false); }
   };
 
@@ -130,6 +144,7 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
           </dl>
           <OrderItems items={selected.items ?? []} />
           <OrderPaymentPanel order={selected} />
+          {canChangeStatus && selected.orderGroup && selected.orderGroup.deliveryQuoteStatus !== 'NOT_REQUIRED' && selected.orderGroup.deliveryQuoteStatus !== 'ACCEPTED' && <section className="panel order-delivery-quote-admin"><h4>Devis transport · commande groupée</h4><p>Destination : {selected.orderGroup.deliveryRegion ?? selected.orderGroup.deliveryCountry ?? selected.orderGroup.deliveryZone}</p>{selected.orderGroup.deliveryQuoteStatus === 'QUOTED' ? <p>Devis envoyé : {selected.orderGroup.transportCompany} · {new Intl.NumberFormat('fr-FR',{style:'currency',currency:'XOF',maximumFractionDigits:0}).format(Number(selected.orderGroup.transportQuoteAmount ?? 0))}</p> : <><label>Transporteur<input value={quoteCompany} onChange={event=>setQuoteCompany(event.target.value)} placeholder="Nom de la compagnie" /></label><label>Montant du devis (FCFA)<input type="number" min="1" step="1" value={quoteAmount} onChange={event=>setQuoteAmount(event.target.value)} placeholder="Ex. 8500" /></label><label>Note client (facultatif)<textarea value={quoteNote} onChange={event=>setQuoteNote(event.target.value)} maxLength={500} /></label><button type="button" className="primary-btn" disabled={busy || !quoteCompany.trim() || !Number.isSafeInteger(Number(quoteAmount)) || Number(quoteAmount)<=0} onClick={()=>void submitDeliveryQuote()}>Envoyer le devis au client</button></>}</section>}
           {canChangeStatus && selected.paymentMethod === 'CASH_ON_DELIVERY' && <CodRefundPanel order={selected} busy={busy} onSubmit={recordCodRefund} />}
           <OrderDeliveryPanel order={selected} />
           <OrderMap />

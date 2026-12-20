@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BulkPricingMode, OrderStatus, PaymentMethod, Role, SellerType, ShopMemberRole } from '@prisma/client';
+import { BulkPricingMode, DeliveryZone, OrderStatus, PaymentMethod, Role, SellerType, ShopMemberRole } from '@prisma/client';
 
 export const imageUrlSchema = z.preprocess((value) => {
   if (typeof value !== 'string') return value;
@@ -299,6 +299,9 @@ export const createOrderSchema = z.object({
   paymentReference: z.string().trim().max(120).optional().or(z.literal('')),
   deliveryAddress: z.string().trim().min(5).max(500).optional(),
   deliveryNeighborhood: z.string().trim().max(120).optional(),
+  deliveryZone: z.nativeEnum(DeliveryZone),
+  deliveryRegion: z.string().trim().min(2).max(100).optional(),
+  deliveryCountry: z.string().trim().min(2).max(100).optional(),
   deliveryLatitude: z.number().finite().min(-90).max(90).optional(),
   deliveryLongitude: z.number().finite().min(-180).max(180).optional(),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
@@ -319,6 +322,12 @@ export const createCheckoutSchema = z.object({
   promoCode: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_-]+$/).optional(),
   items: z.array(createOrderItemSchema).min(1).max(100),
 }).superRefine((value, ctx) => {
+  if (value.deliveryZone === DeliveryZone.MALI_REGION && !value.deliveryRegion) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryRegion'], message: 'La région de livraison est obligatoire.' });
+  }
+  if (value.deliveryZone === DeliveryZone.INTERNATIONAL && !value.deliveryCountry) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryCountry'], message: 'Le pays de livraison est obligatoire.' });
+  }
   if ((!value.deliveryAddress || value.deliveryAddress.length < 5) && value.deliveryLatitude === undefined) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryAddress'], message: 'Une adresse ou une position GPS est obligatoire.' });
   }

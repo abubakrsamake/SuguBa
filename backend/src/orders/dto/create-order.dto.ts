@@ -35,8 +35,8 @@ export class CreateOrderDto {
   @IsOptional() @IsString() @MaxLength(120)
   deliveryNeighborhood?: string;
 
-  @IsEnum(DeliveryZone)
-  deliveryZone!: DeliveryZone;
+  @IsOptional() @IsEnum(DeliveryZone)
+  deliveryZone?: DeliveryZone;
 
   @IsOptional() @IsString() @MaxLength(100)
   deliveryRegion?: string;

@@ -55,7 +55,7 @@ export function useCheckout({
     setIdempotencyKey('');
     setUncertain(false);
     setUncertainShop('');
-  }, [cart, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes, promoCode]);
+  }, [cart, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes]);
 
   const checkout = async (paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY', provider?: CheckoutPaymentProvider, promoCode?: string) => {
     const hasGps = deliveryLatitude !== null && deliveryLongitude !== null;

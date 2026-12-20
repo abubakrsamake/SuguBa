@@ -136,6 +136,7 @@ export default function CartSection({
               </section>
             ))}
           </div>
+          <aside className="cart-summary-panel" aria-label="Récapitulatif et validation de la commande">
           <p className="cart-total">Sous-total produits : <strong>{money(total)}</strong></p>
           <section className="cart-promo-card" aria-label="Code promo">
             <label className="field">Code promo / coupon
@@ -192,6 +193,7 @@ export default function CartSection({
             onClick={() => onCheckout(paymentChoice === 'CASH_ON_DELIVERY' ? 'CASH_ON_DELIVERY' : 'MOBILE_MONEY', paymentChoice === 'CASH_ON_DELIVERY' ? undefined : paymentChoice, promoCode)}>
             {submitting ? 'Validation en cours…' : 'Valider la commande'}
           </button>}
+          </aside>
         </>
       )}
       {uncertain && (

@@ -9,6 +9,7 @@ export type CheckoutPayload = {
   deliveryLatitude?: number;
   deliveryLongitude?: number;
   notes?: string;
+  promoCode?: string;
   items: Array<{
     variantId: string;
     quantity: number;
@@ -29,10 +30,12 @@ export function buildCheckoutPayload(
   destination: CheckoutDestination,
   idempotencyKey: string,
   paymentMethod: CheckoutPayload['paymentMethod'] = 'CASH_ON_DELIVERY',
+  promoCode?: string,
 ): CheckoutPayload {
   return {
     idempotencyKey,
     paymentMethod,
+    ...(promoCode?.trim() ? { promoCode: promoCode.trim().toUpperCase() } : {}),
     ...(destination.deliveryAddress.trim() ? { deliveryAddress: destination.deliveryAddress.trim() } : {}),
     ...(destination.deliveryNeighborhood.trim()
       ? { deliveryNeighborhood: destination.deliveryNeighborhood.trim() } : {}),

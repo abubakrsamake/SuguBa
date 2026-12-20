@@ -80,8 +80,8 @@ export default function CartSection({
   if (view !== 'cart') return null;
 
   return (
-    <main className="section-block">
-      <div className="section-head"><div><p className="eyebrow">Votre sélection</p><h3>Panier</h3></div></div>
+    <main className="cart-page">
+      <div className="cart-page-heading"><div><p className="eyebrow">Accueil　›　Mon panier</p><h1>Mon Panier ({cart.reduce((sum, line) => sum + line.quantity, 0)} articles)</h1><p>Commandes en cours auprès de vos commerçants à Bamako</p></div><button type="button" className="cart-clear-button" disabled={submitting || cart.length === 0} onClick={() => cart.forEach((line) => onRemove(line.variant.id))}>Vider le panier</button></div>
 
       {paymentStep && (
         <section className="settings-card" aria-labelledby="payment-proof-title">

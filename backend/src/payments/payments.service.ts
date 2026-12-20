@@ -85,6 +85,9 @@ export class PaymentsService {
     });
     if (!group) throw new NotFoundException('Commande groupée introuvable.');
     if (group.customerId !== customerId) throw new NotFoundException('Commande groupée introuvable.');
+    if (group.deliveryQuoteStatus !== 'NOT_REQUIRED' && group.deliveryQuoteStatus !== 'ACCEPTED') {
+      throw new ConflictException('Le devis de transport doit être accepté avant le paiement.');
+    }
     if (group.paymentMethod !== 'MOBILE_MONEY' || group.status !== 'PENDING') {
       throw new ConflictException('Cette commande groupée ne peut plus être payée.');
     }

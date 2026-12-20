@@ -10,6 +10,9 @@ type CartSectionProps = {
   shopCount: number;
   submitting: boolean;
   token: string;
+  deliveryZone: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL';
+  deliveryRegion: string;
+  deliveryCountry: string;
   deliveryAddress: string;
   deliveryNeighborhood: string;
   deliveryLatitude: number | null;
@@ -22,6 +25,9 @@ type CartSectionProps = {
   paymentSubmitting: boolean;
   onQuantityChange: (variantId: string, delta: number) => void;
   onRemove: (variantId: string) => void;
+  onDeliveryZoneChange: (value: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL') => void;
+  onDeliveryRegionChange: (value: string) => void;
+  onDeliveryCountryChange: (value: string) => void;
   onDeliveryAddressChange: (value: string) => void;
   onDeliveryNeighborhoodChange: (value: string) => void;
   onDeliveryNotesChange: (value: string) => void;
@@ -57,9 +63,9 @@ const PROVIDERS: Array<{ code: CheckoutPaymentProvider; label: string }> = [
 
 export default function CartSection({
   view, cart, total, shopCount, submitting, token,
-  deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
+  deliveryZone, deliveryRegion, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
   uncertain, uncertainShop, paymentOperators, paymentStep, paymentSubmitting,
-  onQuantityChange, onRemove, onDeliveryAddressChange, onDeliveryNeighborhoodChange,
+  onQuantityChange, onRemove, onDeliveryZoneChange, onDeliveryRegionChange, onDeliveryCountryChange, onDeliveryAddressChange, onDeliveryNeighborhoodChange,
   onDeliveryNotesChange, onUseCurrentLocation, onClearLocation, onCheckout, onSubmitPayment,
   onViewOrders, onResume, onLogin,
 }: CartSectionProps) {
@@ -81,7 +87,7 @@ export default function CartSection({
 
   return (
     <main className="cart-page">
-      <div className="cart-page-heading"><div><p className="eyebrow">Accueil　›　Mon panier</p><h1>Mon Panier ({cart.reduce((sum, line) => sum + line.quantity, 0)} articles)</h1><p>Commandes en cours auprès de vos commerçants à Bamako</p></div><button type="button" className="cart-clear-button" disabled={submitting || cart.length === 0} onClick={() => cart.forEach((line) => onRemove(line.variant.id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-7 4v7m6-7v7M6 6l1 15h10l1-15"/></svg> Vider le panier</button></div>
+      <div className="cart-page-heading"><div><p className="eyebrow">Accueil　›　Mon panier</p><h1>Mon Panier ({cart.reduce((sum, line) => sum + line.quantity, 0)} articles)</h1><p>Commandes auprès de vos commerçants SuguBa</p></div><button type="button" className="cart-clear-button" disabled={submitting || cart.length === 0} onClick={() => cart.forEach((line) => onRemove(line.variant.id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-7 4v7m6-7v7M6 6l1 15h10l1-15"/></svg> Vider le panier</button></div>
 
       {paymentStep && (
         <section className="settings-card" aria-labelledby="payment-proof-title">
@@ -150,11 +156,25 @@ export default function CartSection({
             <div className="cart-summary-breakdown">
               <p><span>Sous-total ({cart.reduce((sum, line) => sum + line.quantity, 0)} articles)</span><strong>{money(total)}</strong></p>
               {promoCode && <p className="cart-summary-promo"><span>Code promo</span><strong>À confirmer</strong></p>}
-              <p className="cart-summary-shipping"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7zM7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg> Livraison à Bamako</span><strong>Gratuite</strong></p>
-              <small>À Bamako, le coût de livraison est inclus dans les prix des produits. En régions et à l’international, l’expédition se fait via une compagnie de transport ; les frais sont confirmés avant expédition.</small>
+              <p className="cart-summary-shipping"><span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h11v10H3zM14 10h4l3 3v4h-7zM7 20a2 2 0 1 0 0-4 2 2 0 0 0 0 4Zm11 0a2 2 0 1 0 0-4 2 2 0 0 0 0 4Z"/></svg> {deliveryZone === 'BAMAKO' ? 'Livraison à Bamako' : deliveryZone === 'MALI_REGION' ? 'Livraison en région' : 'Livraison internationale'}</span><strong>{deliveryZone === 'BAMAKO' ? 'Incluse' : 'Devis requis'}</strong></p>
+              <small>{deliveryZone === 'BAMAKO' ? 'À Bamako, le coût de livraison est déjà intégré dans les prix des produits.' : 'Le transporteur et les frais seront confirmés par devis. Aucun frais de transport ne sera encaissé avant votre acceptation.'}</small>
             </div>
             <div className="cart-summary-grand-total"><span>TOTAL ESTIMÉ</span><strong>{money(total)}</strong></div>
             <section className="cart-delivery-section">
+              <h3>Destination de livraison</h3>
+              <label className="field">Zone de livraison *
+                <select value={deliveryZone} disabled={submitting} onChange={(event) => onDeliveryZoneChange(event.target.value as 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL')}>
+                  <option value="BAMAKO">Bamako</option>
+                  <option value="MALI_REGION">Autre région du Mali</option>
+                  <option value="INTERNATIONAL">International</option>
+                </select>
+              </label>
+              {deliveryZone === 'MALI_REGION' && <label className="field">Région / ville de destination *
+                <input required minLength={2} maxLength={100} value={deliveryRegion} disabled={submitting} onChange={(event) => onDeliveryRegionChange(event.target.value)} placeholder="Ex. : Ségou, Kayes, Sikasso…" />
+              </label>}
+              {deliveryZone === 'INTERNATIONAL' && <label className="field">Pays de destination *
+                <input required minLength={2} maxLength={100} value={deliveryCountry} disabled={submitting} onChange={(event) => onDeliveryCountryChange(event.target.value)} placeholder="Ex. : Sénégal, Côte d’Ivoire, France…" />
+              </label>}
               <h3><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s7-5.2 7-12a7 7 0 1 0-14 0c0 6.8 7 12 7 12Z"/><circle cx="12" cy="9" r="2.3"/></svg> Livraison à</h3>
               <label className="field">Adresse {hasGps ? "(facultative avec GPS)" : "*"}
                 <textarea required={!hasGps} minLength={hasGps ? undefined : 5} maxLength={500} value={deliveryAddress} disabled={submitting} placeholder={hasGps ? "Votre position GPS sera utilisée." : "Rue, porte, repère et indications"} onChange={(event) => onDeliveryAddressChange(event.target.value)} />
@@ -186,7 +206,7 @@ export default function CartSection({
               })}
             </fieldset>
             {shopCount > 1 && <p className="cart-multi-shop-note">Une commande sera créée pour chaque boutique, dans un checkout unique.</p>}
-            {token ? <button className="primary-button cart-checkout-button" type="button" disabled={submitting || uncertain || (!hasGps && deliveryAddress.trim().length < 5) || (paymentChoice !== "CASH_ON_DELIVERY" && (!selectedOperator?.enabled || !selectedOperator.phone))} onClick={() => onCheckout(paymentChoice === "CASH_ON_DELIVERY" ? "CASH_ON_DELIVERY" : "MOBILE_MONEY", paymentChoice === "CASH_ON_DELIVERY" ? undefined : paymentChoice, promoCode)}>{submitting ? "Validation en cours…" : `Encaisser & Commander (${money(total)})`}　→</button> : <button className="primary-button cart-checkout-button" type="button" onClick={onLogin}>Se connecter pour commander</button>}
+            {token ? <button className="primary-button cart-checkout-button" type="button" disabled={submitting || uncertain || (!hasGps && deliveryAddress.trim().length < 5) || (deliveryZone === 'MALI_REGION' && deliveryRegion.trim().length < 2) || (deliveryZone === 'INTERNATIONAL' && deliveryCountry.trim().length < 2) || (paymentChoice !== "CASH_ON_DELIVERY" && (!selectedOperator?.enabled || !selectedOperator.phone))} onClick={() => onCheckout(paymentChoice === "CASH_ON_DELIVERY" ? "CASH_ON_DELIVERY" : "MOBILE_MONEY", paymentChoice === "CASH_ON_DELIVERY" ? undefined : paymentChoice, promoCode)}>{submitting ? "Validation en cours…" : `Encaisser & Commander (${money(total)})`}　→</button> : <button className="primary-button cart-checkout-button" type="button" onClick={onLogin}>Se connecter pour commander</button>}
             <p className="cart-secure-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> Paiement sécurisé • Modification possible avant livraison</p>
           </aside>
         </>

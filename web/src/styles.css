@@ -823,8 +823,17 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 body { background: #f8f9f6; }
 .storefront-shell { max-width: 1440px; padding: 22px clamp(18px, 5vw, 70px) 70px; }
 .storefront-shell .topbar {
-  position: relative; top: 0; display: block; padding: 0; overflow: hidden;
-  border-radius: 0; border: 0; background: #fff; box-shadow: 0 1px 0 #e8ebe5;
+  position: sticky;
+  top: 0;
+  z-index: 1000;
+  display: block;
+  padding: 0;
+  overflow: visible;
+  border-radius: 0;
+  border: 0;
+  background: rgba(255,255,255,.98);
+  box-shadow: 0 1px 0 #e8ebe5, 0 8px 24px rgba(24,37,31,.06);
+  backdrop-filter: blur(14px);
 }
 .store-header-main { display: grid; grid-template-columns: 230px minmax(220px, 1fr) auto; align-items: center; gap: 28px; min-height: 92px; padding: 15px 22px; }
 .brand-button { padding: 0; background: transparent; box-shadow: none !important; transform: none !important; }
@@ -1900,3 +1909,25 @@ body { background: #f8f9f6; }
 .cart-summary-panel > .payment-methods { margin:10px 0; }
 .cart-summary-panel > .primary-button { width:100%; margin:8px 0 0; padding:12px; border-radius:8px; }
 @media (max-width:850px) { .cart-summary-panel { width:100%; grid-column:1; grid-row:auto; } }
+
+
+/* Sticky storefront header: keep both the search row and primary nav visible. */
+.storefront-shell .topbar {
+  position: sticky !important;
+  inset-block-start: 0 !important;
+  z-index: 1000 !important;
+  overflow: visible !important;
+}
+.storefront-shell .store-header-main,
+.storefront-shell .store-header-nav {
+  background: rgba(255,255,255,.98);
+}
+.storefront-shell .store-header-nav {
+  position: relative;
+  z-index: 1;
+}
+@media (max-width: 900px) {
+  .storefront-shell .topbar {
+    top: 0 !important;
+  }
+}

@@ -2193,3 +2193,30 @@ body { background: #f8f9f6; }
 .cart-line-actions .text-button { display:inline-flex; align-items:center; gap:5px; color:#657168; background:transparent; box-shadow:none; }
 .cart-line-actions .text-button svg { width:13px; height:13px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .cart-line-actions .text-button:hover:not(:disabled) { color:#a43d35; transform:none; }
+
+
+/* Delivery quote workflow: clear, compact customer action in order history. */
+.order-delivery-quote {
+  display:grid;
+  gap:6px;
+  flex-basis:100%;
+  margin-top:10px;
+  padding:12px 14px;
+  border:1px solid #dce7df;
+  border-radius:10px;
+  background:#f7faf7;
+}
+.order-delivery-quote p { margin:0; color:#536158; font-size:.82rem; }
+.order-delivery-quote button {
+  justify-self:start;
+  margin-top:4px;
+  padding:9px 13px;
+  border:0;
+  border-radius:7px;
+  background:#12634b;
+  color:#fff;
+  font-size:.78rem;
+  font-weight:700;
+}
+.order-delivery-quote button:disabled { opacity:.6; cursor:wait; }
+.order-line { flex-wrap:wrap; }

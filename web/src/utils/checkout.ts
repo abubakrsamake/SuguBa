@@ -4,6 +4,9 @@ import type { CartLine } from '../types/marketplace';
 export type CheckoutPayload = {
   idempotencyKey: string;
   paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY';
+  deliveryZone: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL';
+  deliveryRegion?: string;
+  deliveryCountry?: string;
   deliveryAddress?: string;
   deliveryNeighborhood?: string;
   deliveryLatitude?: number;
@@ -18,6 +21,9 @@ export type CheckoutPayload = {
 };
 
 export type CheckoutDestination = {
+  deliveryZone: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL';
+  deliveryRegion: string;
+  deliveryCountry: string;
   deliveryAddress: string;
   deliveryNeighborhood: string;
   deliveryLatitude: number | null;
@@ -35,6 +41,9 @@ export function buildCheckoutPayload(
   return {
     idempotencyKey,
     paymentMethod,
+    deliveryZone: destination.deliveryZone,
+    ...(destination.deliveryRegion.trim() ? { deliveryRegion: destination.deliveryRegion.trim() } : {}),
+    ...(destination.deliveryCountry.trim() ? { deliveryCountry: destination.deliveryCountry.trim() } : {}),
     ...(promoCode?.trim() ? { promoCode: promoCode.trim().toUpperCase() } : {}),
     ...(destination.deliveryAddress.trim() ? { deliveryAddress: destination.deliveryAddress.trim() } : {}),
     ...(destination.deliveryNeighborhood.trim()

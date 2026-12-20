@@ -218,6 +218,13 @@ export class OrdersService {
       subtotalByShop.set(shopId, (subtotalByShop.get(shopId) ?? new Prisma.Decimal(0)).add(item.lineTotal));
     }
     const subtotal = [...subtotalByShop.values()].reduce((sum, value) => sum.add(value), new Prisma.Decimal(0));
+    // Delivery is charged once per participating shop; the server remains the source of truth.
+    const deliveryFeeByShop = new Map<string, Prisma.Decimal>();
+    for (const shopId of shopIds) {
+      const shop = shopMap.get(shopId)!;
+      deliveryFeeByShop.set(shopId, new Prisma.Decimal(shop.deliveryFee));
+    }
+    const totalDeliveryFee = [...deliveryFeeByShop.values()].reduce((sum, value) => sum.add(value), new Prisma.Decimal(0));
 
     let promotion: { id: string; code: string | null; discountAmount: number; usageLimit: number | null; eligibleShopId: string | null; eligibleProductIds: string[]; eligibleSubtotal: Prisma.Decimal } | null = null;
     if (dto.promoCode?.trim()) {
@@ -295,7 +302,8 @@ export class OrdersService {
             deliveryLongitude: dto.deliveryLongitude ?? null,
             subtotalProducts: subtotal,
             discountAmount: new Prisma.Decimal(promotion?.discountAmount ?? 0),
-            totalAmount: subtotal.sub(promotion?.discountAmount ?? 0),
+            deliveryFee: totalDeliveryFee,
+            totalAmount: subtotal.sub(promotion?.discountAmount ?? 0).add(totalDeliveryFee),
           },
         });
 
@@ -303,6 +311,7 @@ export class OrdersService {
           const shopItems = validatedItems.filter((item) => item.variant.product.shopId === shopId);
           const shopSubtotal = subtotalByShop.get(shopId) ?? new Prisma.Decimal(0);
           const shopDiscount = discountByShop.get(shopId) ?? new Prisma.Decimal(0);
+          const shopDeliveryFee = deliveryFeeByShop.get(shopId) ?? new Prisma.Decimal(0);
           const order = await tx.order.create({
             data: {
               customerId, orderGroupId: createdGroup.id, shopId,
@@ -313,7 +322,7 @@ export class OrdersService {
               deliveryLongitude: dto.deliveryLongitude ?? null,
               notes: dto.notes?.trim() || null,
               subtotalProducts: shopSubtotal, discountAmount: shopDiscount,
-              deliveryFee: new Prisma.Decimal(0), totalAmount: shopSubtotal.sub(shopDiscount),
+              deliveryFee: shopDeliveryFee, totalAmount: shopSubtotal.sub(shopDiscount).add(shopDeliveryFee),
               status: OrderStatus.PENDING,
             },
           });

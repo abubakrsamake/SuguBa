@@ -963,10 +963,15 @@ export class OrdersService {
     }
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      include: { items: true },
+      include: { items: true, orderGroup: true },
     });
 
     if (!order) throw new NotFoundException('Commande introuvable.');
+    if (status !== OrderStatus.CANCELLED && order.orderGroup &&
+        order.orderGroup.deliveryQuoteStatus !== 'NOT_REQUIRED' &&
+        order.orderGroup.deliveryQuoteStatus !== 'ACCEPTED') {
+      throw new ConflictException('Le devis de transport doit être accepté avant la préparation ou la livraison.');
+    }
     if (!order.paidAt && order.paymentMethod !== 'CASH_ON_DELIVERY' && status !== OrderStatus.CANCELLED) {
       throw new BadRequestException('La commande doit être payée avant sa confirmation ou sa livraison.');
     }

@@ -10,6 +10,9 @@ export type PaymentStep = { groupId: string; amount: number | string; operator: 
 type UseCheckoutOptions = {
   token: string;
   cart: CartLine[];
+  deliveryZone: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL';
+  deliveryRegion: string;
+  deliveryCountry: string;
   deliveryAddress: string;
   deliveryNeighborhood: string;
   deliveryLatitude: number | null;
@@ -24,6 +27,9 @@ type UseCheckoutOptions = {
 export function useCheckout({
   token,
   cart,
+  deliveryZone,
+  deliveryRegion,
+  deliveryCountry,
   deliveryAddress,
   deliveryNeighborhood,
   deliveryLatitude,
@@ -55,7 +61,7 @@ export function useCheckout({
     setIdempotencyKey('');
     setUncertain(false);
     setUncertainShop('');
-  }, [cart, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes]);
+  }, [cart, deliveryZone, deliveryRegion, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes]);
 
   const checkout = async (paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY', provider?: CheckoutPaymentProvider, promoCode?: string) => {
     const hasGps = deliveryLatitude !== null && deliveryLongitude !== null;
@@ -75,7 +81,7 @@ export function useCheckout({
     setIdempotencyKey(key);
     try {
       const payload = buildCheckoutPayload(cart, {
-        deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
+        deliveryZone, deliveryRegion, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
       }, key, paymentMethod, promoCode);
       const created = await request<{ id: string; totalAmount: number | string }>('/orders/checkout', {
         method: 'POST',

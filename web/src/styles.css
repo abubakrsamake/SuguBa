@@ -1878,3 +1878,25 @@ body { background: #f8f9f6; }
   .cart-page-heading { flex-wrap:wrap; }
   .cart-page > .cart-list { grid-row:auto; }
 }
+
+
+/* One continuous order summary card, as in the supplied checkout reference. */
+.cart-summary-panel {
+  grid-column:2;
+  grid-row:2 / span 24;
+  min-width:0;
+  align-self:start;
+  overflow:hidden;
+  padding:0 16px 14px;
+  border:1px solid #e5e9e3;
+  border-radius:13px;
+  background:#fff;
+  box-shadow:0 3px 12px rgba(24,37,31,.055);
+}
+.cart-summary-panel > .cart-total { margin:0; padding:15px 0 10px; border:0; font-size:.88rem; }
+.cart-summary-panel > .cart-promo-card { margin:0; padding:8px 0 12px; border:0; border-bottom:1px solid #edf0eb; border-radius:0; background:transparent; }
+.cart-summary-panel > .muted { margin:0; padding:6px 0; border:0; background:transparent; }
+.cart-summary-panel > .field { margin:0; padding:9px 0; border:0; background:transparent; }
+.cart-summary-panel > .payment-methods { margin:10px 0; }
+.cart-summary-panel > .primary-button { width:100%; margin:8px 0 0; padding:12px; border-radius:8px; }
+@media (max-width:850px) { .cart-summary-panel { width:100%; grid-column:1; grid-row:auto; } }

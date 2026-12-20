@@ -117,7 +117,7 @@ export default function CartSection({
           <div className="cart-list">
             {groupedCart.map((group) => (
               <section className="cart-shop-card" key={group.shopId} aria-label={`Articles de ${group.shopName}`}>
-                <header className="cart-shop-heading"><strong>▣　{group.shopName}</strong><span className="cart-shop-status">✓</span></header>
+                <header className="cart-shop-heading"><strong><svg className="cart-shop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9h18l-2-6H5L3 9Zm1 0v11h16V9M9 20v-7h6v7M3 9a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></svg>{group.shopName}</strong><span className="cart-shop-status" aria-label="Boutique sélectionnée">✓</span></header>
                 {group.lines.map((line) => (
                   <article className="cart-line" key={line.variant.id}>
                     <div className="cart-product-thumb" aria-hidden="true">{line.product.images[0]?.url ? <img src={line.product.images[0].url} alt="" /> : <span>🛍</span>}</div>
@@ -130,7 +130,7 @@ export default function CartSection({
                         onClick={() => onQuantityChange(line.variant.id, 1)}>+</button>
                     </div>
                     <strong className="cart-line-total">{money(lineTotal(line.variant, line.quantity))}</strong>
-                    <div className="cart-line-actions"><button type="button" className="text-button" disabled={submitting} onClick={() => onRemove(line.variant.id)}>Supprimer　⌫</button></div>
+                    <div className="cart-line-actions"><button type="button" className="text-button" disabled={submitting} onClick={() => onRemove(line.variant.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3m-9 0 1 14h10l1-14M10 11v6m4-6v6"/></svg> Supprimer</button></div>
                   </article>
                 ))}
               </section>

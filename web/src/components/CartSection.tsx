@@ -170,7 +170,7 @@ export default function CartSection({
             </section>
             <fieldset className="field payment-methods cart-payment-methods">
               <legend>Moyen de paiement</legend>
-              <label className={\`payment-method-option \${paymentChoice === "CASH_ON_DELIVERY" ? "selected" : ""}\`}>
+              <label className={`payment-method-option ${paymentChoice === "CASH_ON_DELIVERY" ? "selected" : ""}`}>
                 <input type="radio" name="checkout-payment" checked={paymentChoice === "CASH_ON_DELIVERY"} onChange={() => setPaymentChoice("CASH_ON_DELIVERY")} />
                 <PaymentMark code="CASH_ON_DELIVERY" />
                 <span className="payment-method-copy"><strong>Paiement à la livraison / Cash</strong><small>Régler directement au livreur</small></span>
@@ -178,7 +178,7 @@ export default function CartSection({
               {PROVIDERS.map((provider) => {
                 const configured = paymentOperators.find((operator) => operator.code === provider.code);
                 const enabled = Boolean(configured?.enabled && configured.phone);
-                return <label key={provider.code} className={\`payment-method-option \${paymentChoice === provider.code ? "selected" : ""} \${!enabled ? "unavailable" : ""}\`}>
+                return <label key={provider.code} className={`payment-method-option ${paymentChoice === provider.code ? "selected" : ""} ${!enabled ? "unavailable" : ""}`}>
                   <input type="radio" name="checkout-payment" checked={paymentChoice === provider.code} disabled={!enabled} onChange={() => setPaymentChoice(provider.code)} />
                   <PaymentMark code={provider.code} />
                   <span className="payment-method-copy"><strong>{provider.label}</strong><small>{enabled ? "Paiement mobile avec vérification manuelle" : "Bientôt disponible"}</small></span>
@@ -186,7 +186,7 @@ export default function CartSection({
               })}
             </fieldset>
             {shopCount > 1 && <p className="cart-multi-shop-note">Une commande sera créée pour chaque boutique, dans un checkout unique.</p>}
-            {token ? <button className="primary-button cart-checkout-button" type="button" disabled={submitting || uncertain || (!hasGps && deliveryAddress.trim().length < 5) || (paymentChoice !== "CASH_ON_DELIVERY" && (!selectedOperator?.enabled || !selectedOperator.phone))} onClick={() => onCheckout(paymentChoice === "CASH_ON_DELIVERY" ? "CASH_ON_DELIVERY" : "MOBILE_MONEY", paymentChoice === "CASH_ON_DELIVERY" ? undefined : paymentChoice, promoCode)}>{submitting ? "Validation en cours…" : \`Encaisser & Commander (\${money(total)})\`}　→</button> : <button className="primary-button cart-checkout-button" type="button" onClick={onLogin}>Se connecter pour commander</button>}
+            {token ? <button className="primary-button cart-checkout-button" type="button" disabled={submitting || uncertain || (!hasGps && deliveryAddress.trim().length < 5) || (paymentChoice !== "CASH_ON_DELIVERY" && (!selectedOperator?.enabled || !selectedOperator.phone))} onClick={() => onCheckout(paymentChoice === "CASH_ON_DELIVERY" ? "CASH_ON_DELIVERY" : "MOBILE_MONEY", paymentChoice === "CASH_ON_DELIVERY" ? undefined : paymentChoice, promoCode)}>{submitting ? "Validation en cours…" : `Encaisser & Commander (${money(total)})`}　→</button> : <button className="primary-button cart-checkout-button" type="button" onClick={onLogin}>Se connecter pour commander</button>}
             <p className="cart-secure-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> Paiement sécurisé • Modification possible avant livraison</p>
           </aside>
         </>

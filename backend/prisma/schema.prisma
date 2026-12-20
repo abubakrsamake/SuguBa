@@ -420,6 +420,19 @@ enum OrderGroupStatus {
   CANCELLED
 }
 
+enum DeliveryZone {
+  BAMAKO
+  MALI_REGION
+  INTERNATIONAL
+}
+
+enum DeliveryQuoteStatus {
+  NOT_REQUIRED
+  QUOTE_REQUIRED
+  QUOTED
+  ACCEPTED
+}
+
 model OrderGroup {
   id                String           @id @default(uuid())
   customerId        String
@@ -436,6 +449,15 @@ model OrderGroup {
   deliveryNeighborhood String?
   deliveryLatitude  Float?
   deliveryLongitude Float?
+  deliveryZone      DeliveryZone       @default(BAMAKO)
+  deliveryRegion    String?
+  deliveryCountry   String?
+  deliveryQuoteStatus DeliveryQuoteStatus @default(NOT_REQUIRED)
+  transportCompany  String?
+  transportQuoteNote String?
+  transportQuoteAmount Decimal?         @db.Decimal(14, 2)
+  transportQuotedAt DateTime?
+  deliveryQuoteAcceptedAt DateTime?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 

@@ -52,6 +52,9 @@ export default function App() {
   const [registering, setRegistering] = useState(false);
   const [name, setName] = useState('');
   const [detailQuantity, setDetailQuantity] = useState(1);
+  const [deliveryZone, setDeliveryZone] = useState<'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL'>('BAMAKO');
+  const [deliveryRegion, setDeliveryRegion] = useState('');
+  const [deliveryCountry, setDeliveryCountry] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryNeighborhood, setDeliveryNeighborhood] = useState('');
   const [deliveryLatitude, setDeliveryLatitude] = useState<number | null>(null);
@@ -141,6 +144,9 @@ export default function App() {
   const { checkout, submitting, uncertain, uncertainShop, setUncertain, paymentOperators, paymentStep, paymentSubmitting, submitManualPayment } = useCheckout({
     token,
     cart,
+    deliveryZone,
+    deliveryRegion,
+    deliveryCountry,
     deliveryAddress,
     deliveryNeighborhood,
     deliveryLatitude,
@@ -341,6 +347,9 @@ export default function App() {
         shopCount={shopCount}
         submitting={submitting}
         token={token}
+        deliveryZone={deliveryZone}
+        deliveryRegion={deliveryRegion}
+        deliveryCountry={deliveryCountry}
         deliveryAddress={deliveryAddress}
         deliveryNeighborhood={deliveryNeighborhood}
         deliveryLatitude={deliveryLatitude}
@@ -355,6 +364,9 @@ export default function App() {
           item.variant.id === variantId ? { ...item, quantity: item.quantity + delta } : item
         ))}
         onRemove={(variantId) => setCart((current) => current.filter((item) => item.variant.id !== variantId))}
+        onDeliveryZoneChange={setDeliveryZone}
+        onDeliveryRegionChange={setDeliveryRegion}
+        onDeliveryCountryChange={setDeliveryCountry}
         onDeliveryAddressChange={setDeliveryAddress}
         onDeliveryNeighborhoodChange={setDeliveryNeighborhood}
         onDeliveryNotesChange={setDeliveryNotes}

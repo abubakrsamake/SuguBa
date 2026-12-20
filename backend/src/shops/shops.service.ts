@@ -15,6 +15,18 @@ import { CreateShopMemberDto, UpdateShopMemberDto } from './dto/shop-member.dto'
 import { isShopPublic, publicShopWhere } from '../common/shop-availability';
 import { NotificationDeliveryService } from '../notifications/notification-delivery.service';
 
+function normalizeBannerUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  const markdownLink = trimmed.match(/^\[(.*?)\]\((https?:\/\/.*?)\)$/i);
+  return markdownLink ? markdownLink[2] : trimmed;
+}
+
+function normalizeBannerUrls(urls: string[] | undefined, fallback?: string | null): string[] {
+  const values = urls ?? (fallback ? [fallback] : []);
+  return values.map((url) => normalizeBannerUrl(url)).filter((url): url is string => Boolean(url));
+}
+
 @Injectable()
 export class ShopsService {
   constructor(
@@ -165,15 +177,59 @@ export class ShopsService {
       select: {
         id: true, name: true, description: true, region: true, neighborhood: true,
         shopPhone: true, whatsappPhone: true, openingHours: true, returnPolicy: true,
-        lowStockThreshold: true,
+        bannerUrl: true, bannerUrls: true, weeklyHours: true,
+        deliveryFee: true, lowStockThreshold: true,
       },
     });
+  }
+
+  async updateNotificationPreferences(user: RequestUser, shopId: string, enabled: boolean) {
+    if (typeof enabled !== 'boolean') {
+      throw new BadRequestException('La valeur du consentement doit être un booléen.');
+    }
+    const onboardingUser = user as RequestUser & { onboarding?: boolean; onboardingShopId?: string };
+    if (onboardingUser.onboarding) {
+      if (user.role !== Role.MERCHANT || onboardingUser.onboardingShopId !== shopId) {
+        throw new ForbiddenException('Accès limité à votre dossier marchand.');
+      }
+    } else {
+      await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.shops.change_shop);
+    }
+    return this.prisma.shop.update({
+      where: { id: shopId },
+      data: {
+        externalNotificationsConsent: enabled,
+        ...(enabled ? { externalNotificationsConsentAt: new Date() } : {}),
+      },
+      select: { externalNotificationsConsent: true, externalNotificationsConsentAt: true },
+    });
+  }
+
+  async sendTestEmail(shopId: string): Promise<{ email: string; accepted: boolean; providerMessageId?: string }> {
+    const shop = await this.prisma.shop.findUnique({
+      where: { id: shopId },
+      select: { name: true, email: true, externalNotificationsConsent: true },
+    });
+    if (!shop) throw new NotFoundException('Boutique introuvable.');
+    if (!shop.email) throw new BadRequestException('Aucune adresse e-mail n’est renseignée pour cette boutique.');
+    if (!shop.externalNotificationsConsent) {
+      throw new ForbiddenException('Le marchand n’a pas donné son consentement aux notifications externes.');
+    }
+    const settings = await this.prisma.platformNotificationSettings.findUnique({
+      where: { id: 'default' },
+      select: { emailEnabled: true },
+    });
+    if (!settings?.emailEnabled) {
+      throw new BadRequestException('Les notifications e-mail sont désactivées dans les paramètres de la plateforme.');
+    }
+    const result = await this.notificationDelivery.sendTestEmail(shop.email, shop.name);
+    return { email: shop.email, accepted: result.accepted, providerMessageId: result.id };
   }
 
   async create(userId: string, dto: CreateShopDto) {
     const owner = await this.prisma.user.findUnique({
       where: { id: userId },
-      select: { role: true, status: true },
+      select: { role: true, status: true, email: true },
     });
     if (!owner || owner.role !== Role.MERCHANT || owner.status !== UserStatus.ACTIVE) {
       throw new BadRequestException('Le propriétaire doit être un marchand actif.');
@@ -198,7 +254,9 @@ export class ShopsService {
           slug,
           description: dto.description ?? null,
           logoUrl: dto.logoUrl ?? null,
-          bannerUrl: dto.bannerUrl ?? null,
+          bannerUrl: dto.bannerUrl ?? dto.bannerUrls?.[0] ?? null,
+          bannerUrls: dto.bannerUrls ?? (dto.bannerUrl ? [dto.bannerUrl] : []),
+          weeklyHours: dto.weeklyHours as unknown as Prisma.InputJsonValue | undefined,
           sellerType: dto.sellerType ?? SellerType.RETAIL_SHOP,
           region: dto.region,
           commune: dto.commune ?? null,
@@ -208,12 +266,13 @@ export class ShopsService {
           longitude: dto.longitude ?? null,
           shopPhone: dto.shopPhone,
           whatsappPhone: dto.whatsappPhone ?? null,
-          email: dto.email ?? null,
+          email: dto.email?.trim() || owner.email,
           // A newly created shop is always private and unverified.
           isPublished: false,
           isVerified: false,
           openingHours: dto.openingHours ?? null,
           returnPolicy: dto.returnPolicy ?? null,
+          deliveryFee: dto.deliveryFee ?? 0,
           payoutProvider: dto.payoutProvider ?? null,
           payoutPhone: dto.payoutPhone ?? null,
           merchantCode: dto.merchantCode?.trim() || null,
@@ -259,7 +318,9 @@ export class ShopsService {
       slug: dto.slug,
       description: dto.description,
       logoUrl: dto.logoUrl,
-      bannerUrl: dto.bannerUrl,
+      bannerUrl: dto.bannerUrls !== undefined ? (dto.bannerUrls[0] ?? null) : dto.bannerUrl,
+      bannerUrls: dto.bannerUrls,
+      weeklyHours: dto.weeklyHours as unknown as Prisma.InputJsonValue | undefined,
       sellerType: dto.sellerType,
       region: dto.region,
       commune: dto.commune,
@@ -279,6 +340,7 @@ export class ShopsService {
       publishedById: dto.isPublished === true ? currentUser.id : dto.isPublished === false || dto.isVerified === false ? null : undefined,
       openingHours: dto.openingHours,
       returnPolicy: dto.returnPolicy,
+      deliveryFee: dto.deliveryFee,
       payoutProvider: dto.payoutProvider,
       payoutPhone: dto.payoutPhone,
       merchantCode: dto.merchantCode === undefined ? undefined : dto.merchantCode.trim() || null,
@@ -286,18 +348,44 @@ export class ShopsService {
       lowStockThreshold: dto.lowStockThreshold,
     };
 
-    return this.prisma.shop.update({
+    const updatedShop = await this.prisma.shop.update({
       where: { id: shopId },
       data,
       include: { subscription: true },
     });
+
+    // Verification/publication are platform moderation events: notify the owner only,
+    // never shop agents who do not participate in platform compliance.
+    const ownerNotification = dto.isVerified !== undefined && dto.isVerified !== shop.isVerified
+      ? {
+          type: dto.isVerified ? 'SHOP_VERIFIED' : 'SHOP_VERIFICATION_REVOKED',
+          title: dto.isVerified ? 'Boutique vérifiée' : 'Vérification retirée',
+          message: dto.isVerified
+            ? `La boutique « ${shop.name} » a été vérifiée.`
+            : `La vérification de la boutique « ${shop.name} » a été retirée.`,
+        }
+      : dto.isPublished !== undefined && dto.isPublished !== shop.isPublished
+        ? {
+            type: dto.isPublished ? 'SHOP_PUBLISHED' : 'SHOP_UNPUBLISHED',
+            title: dto.isPublished ? 'Boutique publiée' : 'Publication retirée',
+            message: dto.isPublished
+              ? `La boutique « ${shop.name} » est maintenant publiée.`
+              : `La boutique « ${shop.name} » n’est plus publiée.`,
+          }
+        : null;
+    if (ownerNotification) {
+      await this.prisma.notification.create({
+        data: { userId: shop.userId, ...ownerNotification, link: '/?view=merchant-space' },
+      });
+    }
+    return updatedShop;
   }
 
   async deactivate(shopId: string) {
     const shop = await this.prisma.shop.findUnique({ where: { id: shopId } });
     if (!shop) throw new NotFoundException('Boutique introuvable.');
 
-    return this.prisma.shop.update({
+    const deactivatedShop = await this.prisma.shop.update({
       where: { id: shopId },
       data: {
         isPublished: false,
@@ -310,6 +398,16 @@ export class ShopsService {
       },
       select: { id: true, isPublished: true, isVerified: true },
     });
+    await this.prisma.notification.create({
+      data: {
+        userId: shop.userId,
+        type: 'SHOP_DEACTIVATED',
+        title: 'Boutique désactivée',
+        message: `La boutique « ${shop.name} » a été désactivée par l’administration.`,
+        link: '/?view=merchant-space',
+      },
+    });
+    return deactivatedShop;
   }
 
 

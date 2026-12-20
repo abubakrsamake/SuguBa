@@ -1,4 +1,4 @@
-﻿import { IsOptional, IsString, IsInt, Min, IsBoolean } from 'class-validator';
+﻿import { IsOptional, IsString, IsInt, Min, IsBoolean, IsNumber, IsIn } from 'class-validator';
 
 export class CatalogQueryDto {
   @IsOptional() @IsString()
@@ -12,6 +12,24 @@ export class CatalogQueryDto {
 
   @IsOptional() @IsString()
   neighborhood?: string;
+
+  @IsOptional() @IsString()
+  region?: string;
+
+  @IsOptional() @IsString()
+  shopCategoryId?: string;
+
+  @IsOptional() @IsNumber() @Min(0)
+  minPrice?: number;
+
+  @IsOptional() @IsNumber() @Min(0)
+  maxPrice?: number;
+
+  @IsOptional() @IsIn(['recommended', 'newest', 'name', 'price_asc', 'price_desc', 'best_selling', 'promotions'])
+  sort?: 'recommended' | 'newest' | 'name' | 'price_asc' | 'price_desc' | 'best_selling' | 'promotions';
+
+  @IsOptional() @IsNumber() @Min(1)
+  minRating?: number;
 
   @IsOptional() @IsInt() @Min(1)
   page?: number = 1;

@@ -73,6 +73,9 @@ export class ManualPaymentsService {
       const group = await this.prisma.orderGroup.findUnique({ where: { id: input.targetId }, include: { orders: true } });
       if (!group) throw new NotFoundException('Commande groupée introuvable.');
       if (group.customerId !== actor.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
+      if (group.deliveryQuoteStatus !== 'NOT_REQUIRED' && group.deliveryQuoteStatus !== 'ACCEPTED') {
+        throw new ConflictException('Le devis de transport doit être accepté avant le paiement.');
+      }
       target = { customerId: group.customerId, amount: group.totalAmount, paymentMethod: group.paymentMethod, status: group.orders.every(o => o.status === OrderStatus.PENDING) ? OrderStatus.PENDING : OrderStatus.CONFIRMED, orders: group.orders };
     } else {
       const order = await this.prisma.order.findUnique({ where: { id: input.targetId } });

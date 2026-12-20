@@ -68,6 +68,12 @@ export default function CartSection({
   const [transactionReference, setTransactionReference] = useState('');
   const [proof, setProof] = useState<File | null>(null);
   const hasGps = deliveryLatitude !== null && deliveryLongitude !== null;
+  const groupedCart = cart.reduce<Array<{ shopId: string; shopName: string; lines: CartLine[] }>>((groups, line) => {
+    const existing = groups.find((group) => group.shopId === line.product.shopId);
+    if (existing) existing.lines.push(line);
+    else groups.push({ shopId: line.product.shopId, shopName: line.product.shop.name, lines: [line] });
+    return groups;
+  }, []);
   const selectedOperator = paymentChoice === 'CASH_ON_DELIVERY' ? undefined : paymentOperators.find((operator) => operator.code === paymentChoice);
   if (view !== 'cart') return null;
 
@@ -107,19 +113,25 @@ export default function CartSection({
       {cart.length === 0 ? <p>{paymentStep ? 'Votre commande est créée. Terminez le paiement ci-dessus.' : 'Votre panier est vide.'}</p> : (
         <>
           <div className="cart-list">
-            {cart.map((line) => (
-              <div className="cart-line" key={line.variant.id}>
-                <div><strong>{line.product.name}</strong><p className="muted">{line.product.shop.name} · {variantLabel(line.variant)} · Prix de base : {money(line.variant.price)} / unité</p></div>
-                <div className="quantity" aria-label={`Quantité de ${line.product.name}`}>
-                  <button type="button" aria-label={`Diminuer ${line.product.name}`} disabled={submitting || line.quantity <= line.product.minOrderQty}
-                    onClick={() => onQuantityChange(line.variant.id, -1)}>−</button>
-                  <span>{line.quantity}</span>
-                  <button type="button" aria-label={`Augmenter ${line.product.name}`} disabled={submitting || line.quantity >= line.variant.stockQty}
-                    onClick={() => onQuantityChange(line.variant.id, 1)}>+</button>
-                </div>
-                <strong>{money(lineTotal(line.variant, line.quantity))}</strong>
-                <button type="button" className="text-button" disabled={submitting} onClick={() => onRemove(line.variant.id)}>Retirer</button>
-              </div>
+            {groupedCart.map((group) => (
+              <section className="cart-shop-card" key={group.shopId} aria-label={`Articles de ${group.shopName}`}>
+                <header className="cart-shop-heading"><strong>▣　{group.shopName}</strong><span className="cart-shop-status">✓</span></header>
+                {group.lines.map((line) => (
+                  <article className="cart-line" key={line.variant.id}>
+                    <div className="cart-product-thumb" aria-hidden="true">{line.product.images[0]?.url ? <img src={line.product.images[0].url} alt="" /> : <span>🛍</span>}</div>
+                    <div className="cart-product-details"><strong>{line.product.name}</strong><p className="muted">{variantLabel(line.variant)}</p><small>{money(line.variant.price)} / unité</small></div>
+                    <div className="quantity" aria-label={`Quantité de ${line.product.name}`}>
+                      <button type="button" aria-label={`Diminuer ${line.product.name}`} disabled={submitting || line.quantity <= line.product.minOrderQty}
+                        onClick={() => onQuantityChange(line.variant.id, -1)}>−</button>
+                      <span>{line.quantity}</span>
+                      <button type="button" aria-label={`Augmenter ${line.product.name}`} disabled={submitting || line.quantity >= line.variant.stockQty}
+                        onClick={() => onQuantityChange(line.variant.id, 1)}>+</button>
+                    </div>
+                    <strong className="cart-line-total">{money(lineTotal(line.variant, line.quantity))}</strong>
+                    <div className="cart-line-actions"><button type="button" className="text-button" disabled={submitting} onClick={() => onRemove(line.variant.id)}>Supprimer　⌫</button></div>
+                  </article>
+                ))}
+              </section>
             ))}
           </div>
           <p className="cart-total">Total indicatif : <strong>{money(total)}</strong></p>

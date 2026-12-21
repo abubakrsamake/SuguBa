@@ -69,6 +69,12 @@ export default function App() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!notice && !error) return;
+    const timer = window.setTimeout(() => { setNotice(''); setError(''); }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice, error]);
   const { cart, setCart, addToCart, total, shopCount, cartCount } = useCartData(setError, setNotice);
   const { followedShops, setFollowedShops } =
     useShopFollowData(view, token, selectedShopId, selectedProduct?.shopId ?? '', setError);

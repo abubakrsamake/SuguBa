@@ -16,7 +16,6 @@ type UseCustomerSessionOptions = {
   setLoginLoading: Dispatch<SetStateAction<boolean>>;
   setPassword: Dispatch<SetStateAction<string>>;
   setOrdersPage: Dispatch<SetStateAction<number>>;
-  setOrders: Dispatch<SetStateAction<unknown[]>>;
   setNotice: Dispatch<SetStateAction<string>>;
   setError: Dispatch<SetStateAction<string>>;
   setView: Dispatch<SetStateAction<View>>;
@@ -53,11 +52,11 @@ export function useCustomerSession({
     setUser(null);
     // Le panier est conservé localement lors de la déconnexion.
     resetDeliveryAddress();
-    setOrders([]);
+    clearOrders();
     clearRelatedData();
     setUncertain(false);
     setNotice('Déconnecté.');
-  }, [setToken, setUser, resetDeliveryAddress, setOrders, clearRelatedData, setUncertain, setNotice]);
+  }, [setToken, setUser, resetDeliveryAddress, clearOrders, clearRelatedData, setUncertain, setNotice]);
 
   const requireSession = async () => {
     if (!token) {

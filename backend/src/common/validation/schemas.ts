@@ -301,6 +301,7 @@ export const createOrderSchema = z.object({
   deliveryNeighborhood: z.string().trim().max(120).optional(),
   deliveryZone: z.nativeEnum(DeliveryZone).default(DeliveryZone.BAMAKO),
   deliveryRegion: z.string().trim().min(2).max(100).optional(),
+  deliveryCity: z.string().trim().min(2).max(100).optional(),
   deliveryCountry: z.string().trim().min(2).max(100).optional(),
   deliveryLatitude: z.number().finite().min(-90).max(90).optional(),
   deliveryLongitude: z.number().finite().min(-180).max(180).optional(),
@@ -327,6 +328,9 @@ export const createCheckoutSchema = z.object({
 }).superRefine((value, ctx) => {
   if (value.deliveryZone === DeliveryZone.MALI_REGION && !value.deliveryRegion) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryRegion'], message: 'La région de livraison est obligatoire.' });
+  }
+  if (value.deliveryZone === DeliveryZone.MALI_REGION && !value.deliveryCity) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryCity'], message: 'La ville ou localité de livraison est obligatoire.' });
   }
   if (value.deliveryZone === DeliveryZone.INTERNATIONAL && !value.deliveryCountry) {
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryCountry'], message: 'Le pays de livraison est obligatoire.' });

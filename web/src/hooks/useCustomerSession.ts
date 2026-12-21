@@ -19,7 +19,6 @@ type UseCustomerSessionOptions = {
   setNotice: Dispatch<SetStateAction<string>>;
   setError: Dispatch<SetStateAction<string>>;
   setView: Dispatch<SetStateAction<View>>;
-  clearOrders: () => void;
   clearRelatedData: () => void;
 };
 

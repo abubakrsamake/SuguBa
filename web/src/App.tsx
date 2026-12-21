@@ -109,7 +109,7 @@ export default function App() {
     setLoginLoading,
     setPassword,
     setOrdersPage,
-    setOrders,
+    clearOrders: () => setOrders([]),
     setNotice,
     setError,
     setView,

@@ -27,9 +27,10 @@ import type { Product, User, View } from './types/marketplace';
 import { useStorefrontActions } from './hooks/useStorefrontActions';
 import { useDeliveryData } from './hooks/useDeliveryData';
 import { useRestoreCustomerSession } from './hooks/useRestoreCustomerSession';
+import { useStoreNavigation } from './hooks/useStoreNavigation';
 
 export default function App() {
-  const [view, setView] = useState<View>('home');
+  const { view, setView, selectedProduct, setSelectedProduct, selectedShopId, setSelectedShopId, detailQuantity, setDetailQuantity, openShop: navigateToShop, openProduct } = useStoreNavigation();
   const {
     products, setProducts, shopCategories, setShopCategories,
     productPage, setProductPage, catalogRefresh, setCatalogRefresh,
@@ -39,8 +40,6 @@ export default function App() {
     catalogMaxPrice, setCatalogMaxPrice, catalogInStock, setCatalogInStock,
     catalogSort, setCatalogSort,
   } = useCatalogData();
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [selectedShopId, setSelectedShopId] = useState('');
   const {
     shops, shopDetail, shopProducts, shopProductsPage, setShopProductsPage,
     shopProductSearch, setShopProductSearch, shopCategoryId, setShopCategoryId,
@@ -52,7 +51,6 @@ export default function App() {
   const [password, setPassword] = useState('');
   const [registering, setRegistering] = useState(false);
   const [name, setName] = useState('');
-  const [detailQuantity, setDetailQuantity] = useState(1);
   const [token, setToken] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const { orders, setOrders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders } =
@@ -123,11 +121,7 @@ export default function App() {
 
 
 
-  const openShop = (id: string) => {
-    setSelectedShopId(id);
-    setShopProductsPage(1);
-    setView('shop');
-  };
+  const openShop = (id: string) => navigateToShop(id, setShopProductsPage);
 
   const { checkout, submitting, uncertain, uncertainShop, setUncertain, paymentOperators, paymentStep, paymentSubmitting, submitManualPayment } = useCheckout({
     token,
@@ -225,7 +219,7 @@ export default function App() {
         onInStockChange={(value) => { setCatalogInStock(value); setProductPage(1); }}
         onSortChange={(value) => { setCatalogSort(value); setProductPage(1); }}
         onPageChange={setProductPage}
-        onOpenProduct={(product) => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}
+        onOpenProduct={openProduct}
         onOpenShop={openShop}
         onAddToCart={(product, variant) => void addToCart(product, variant)}
       />
@@ -263,11 +257,7 @@ export default function App() {
           addToCart(product, variant, quantity);
           setView('cart');
         }}
-        onOpenRelatedProduct={(product) => {
-          setSelectedProduct(product);
-          setDetailQuantity(product.minOrderQty);
-          setView('product');
-        }}
+        onOpenRelatedProduct={openProduct}
       />
 
       <ShopDetailSection
@@ -288,7 +278,7 @@ export default function App() {
         onCategoryChange={(id) => { setShopCategoryId(id); setShopProductsPage(1); }}
         onSearchChange={(value) => { setShopProductSearch(value); setShopProductsPage(1); }}
         onPageChange={setShopProductsPage}
-        onOpenProduct={(product) => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}
+        onOpenProduct={openProduct}
         onAddToCart={(product, variant) => void addToCart(product, variant)}
       />
 
@@ -386,11 +376,7 @@ export default function App() {
         favorites={favorites}
         error={sectionError}
         onLogin={() => setView('account')}
-        onOpenProduct={(product) => {
-          setSelectedProduct(product);
-          setDetailQuantity(product.minOrderQty);
-          setView('product');
-        }}
+        onOpenProduct={openProduct}
         onRemove={(productId) => void favorite(productId, true)}
         onPageChange={setFavoritesPage}
       />      )}

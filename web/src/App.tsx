@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useState } from 'react';
 import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';
 import FavoritesSection from './components/FavoritesSection';
@@ -30,6 +30,7 @@ import { useRestoreCustomerSession } from './hooks/useRestoreCustomerSession';
 import { useCustomerLogout } from './hooks/useCustomerLogout';
 import { useStoreNavigation } from './hooks/useStoreNavigation';
 import { usePaymentStepNavigation } from './hooks/usePaymentStepNavigation';
+import { useToastAutoDismiss } from './hooks/useToastAutoDismiss';
 
 export default function App() {
   const { view, setView, selectedProduct, selectedShopId, detailQuantity, setDetailQuantity, openShop: navigateToShop, openProduct } = useStoreNavigation();
@@ -68,11 +69,7 @@ export default function App() {
     clearLocation, useCurrentLocation, resetDeliveryAddress,
   } = useDeliveryData(setError, setNotice);
 
-  useEffect(() => {
-    if (!notice && !error) return;
-    const timer = window.setTimeout(() => { setNotice(''); setError(''); }, 5000);
-    return () => window.clearTimeout(timer);
-  }, [notice, error]);
+  useToastAutoDismiss({ notice, error, setNotice, setError });
   const { cart, setCart, addToCart, total, shopCount, cartCount } = useCartData(setError, setNotice);
   const { followedShops, setFollowedShops } =
     useShopFollowData(view, token, selectedShopId, selectedProduct?.shopId ?? '', setError);

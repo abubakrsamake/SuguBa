@@ -633,7 +633,7 @@ export class OrdersService {
         items: { include: { product: { select: { name: true } }, variant: { select: { size: true, color: true, sku: true } } } },
         customer: { select: { name: true } },
         shop: { select: { name: true } },
-        orderGroup: { select: { id: true, deliveryZone: true, deliveryRegion: true, deliveryCountry: true, deliveryQuoteStatus: true, transportCompany: true, transportQuoteNote: true, transportQuoteAmount: true } },
+        orderGroup: { select: { id: true, deliveryZone: true, deliveryRegion: true, deliveryCity: true, deliveryCountry: true, deliveryQuoteStatus: true, transportCompany: true, transportQuoteNote: true, transportQuoteAmount: true } },
         driver: { select: { id: true, name: true, phone: true } },
         suggestedDriver: { select: { id: true, name: true, phone: true } },
         audits: { orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, name: true, role: true } } } },

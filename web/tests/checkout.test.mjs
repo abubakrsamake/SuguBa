@@ -17,6 +17,10 @@ function makeLine({
 }
 
 const destination = {
+  deliveryZone: 'MALI_REGION',
+  deliveryRegion: 'Ségou',
+  deliveryCity: 'San',
+  deliveryCountry: '',
   deliveryAddress: '  Rue 123, porte bleue  ',
   deliveryNeighborhood: '  ACI 2000 ',
   deliveryLatitude: 12.6392,
@@ -32,6 +36,8 @@ test('builds one parent checkout with every shop item and a shared destination',
   ], destination, 'checkout-key-123456');
 
   assert.equal(payload.idempotencyKey, 'checkout-key-123456');
+  assert.equal(payload.deliveryRegion, 'Ségou');
+  assert.equal(payload.deliveryCity, 'San');
   assert.equal(payload.deliveryAddress, 'Rue 123, porte bleue');
   assert.equal(payload.deliveryNeighborhood, 'ACI 2000');
   assert.equal(payload.deliveryLatitude, 12.6392);

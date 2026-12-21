@@ -48,10 +48,10 @@ export default function OrdersSection({
     }
     setCancelling(orderId); setActionError('');
     try {
-      await request('/orders/' + orderId + '/status', {
+      await request(orderId.startsWith('group:') ? '/orders/groups/' + orderId.slice(6) + '/cancel' : '/orders/' + orderId + '/status', {
         method: 'PATCH',
         headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status: 'CANCELLED', reason: reason.trim() }),
+        body: JSON.stringify(orderId.startsWith('group:') ? { reason: reason.trim() } : { status: 'CANCELLED', reason: reason.trim() }),
       });
       onRefresh();
     } catch (reason) {
@@ -78,7 +78,7 @@ export default function OrdersSection({
               <span>{orderStatus[order.status] ?? order.status}</span><strong>{money(order.totalAmount)}</strong>
               {order.orderGroup?.deliveryQuoteStatus === 'QUOTED' && <div className="order-delivery-quote"><p>Devis transport : <strong>{money(order.orderGroup.transportQuoteAmount ?? 0)}</strong></p><p>{order.orderGroup.transportCompany ?? 'Transporteur à confirmer'} · {order.orderGroup.deliveryRegion ?? order.orderGroup.deliveryCountry ?? 'Destination'}</p>{order.orderGroup.transportQuoteNote && <p>{order.orderGroup.transportQuoteNote}</p>}<button type="button" disabled={accepting !== null} onClick={() => void acceptQuote(order.orderGroup!.id)}>{accepting === order.orderGroup.id ? 'Acceptation…' : 'Accepter le devis et continuer'}</button></div>}
               {order.orderGroup?.deliveryQuoteStatus === 'QUOTE_REQUIRED' && <p>Devis de transport en attente de SuguBa. Aucun frais ne sera ajouté avant votre acceptation.</p>}
-              {order.status === 'PENDING' && !order.paidAt && !order.orderGroup && <button type="button" className="text-button" disabled={cancelling !== null || accepting !== null} onClick={() => void cancelOrder(order.id)}>{cancelling === order.id ? 'Annulation…' : 'Annuler la commande'}</button>}
+              {order.status === 'PENDING' && !order.paidAt && <button type="button" className="text-button" disabled={cancelling !== null || accepting !== null} onClick={() => void cancelOrder(order.orderGroup?.id ? 'group:' + order.orderGroup.id : order.id)}>{cancelling === (order.orderGroup?.id ? 'group:' + order.orderGroup.id : order.id) ? 'Annulation…' : 'Annuler la commande'}</button>}
               {order.status === 'CANCELLED' && <p className="muted">Commande annulée{order.cancellationReason ? ' : ' + order.cancellationReason : '.'}</p>}
             </article>
           ))}

@@ -89,35 +89,6 @@ export default function CartSection({
     <main className="cart-page">
       <div className="cart-page-heading"><div><p className="eyebrow">Accueil　›　Mon panier</p><h1>Mon Panier ({cart.reduce((sum, line) => sum + line.quantity, 0)} articles)</h1><p>Commandes auprès de vos commerçants SuguBa</p></div><button type="button" className="cart-clear-button" disabled={submitting || cart.length === 0} onClick={() => cart.forEach((line) => onRemove(line.variant.id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-7 4v7m6-7v7M6 6l1 15h10l1-15"/></svg> Vider le panier</button></div>
 
-      {paymentStep && (
-        <section className="settings-card" aria-labelledby="payment-proof-title">
-          <h3 id="payment-proof-title">Terminer le paiement {paymentStep.operator.label}</h3>
-          <p>Montant à transférer : <strong>{money(paymentStep.amount)}</strong></p>
-          <p>Envoyez le montant au numéro : <strong>{paymentStep.operator.phone}</strong></p>
-          {paymentStep.operator.holderName && <p>Nom du bénéficiaire : <strong>{paymentStep.operator.holderName}</strong></p>}
-          <p>{paymentStep.instructions}</p>
-          <form onSubmit={(event) => {
-            event.preventDefault();
-            if (!proof || payerPhone.trim().length < 8 || transactionReference.trim().length < 4) return;
-            onSubmitPayment({ payerPhone, transactionReference, proof });
-          }}>
-            <label className="field">Numéro utilisé pour le transfert *
-              <input required minLength={8} maxLength={20} value={payerPhone} onChange={(event) => setPayerPhone(event.target.value)} placeholder="Ex. : 70 00 00 00" />
-            </label>
-            <label className="field">Référence de la transaction *
-              <input required minLength={4} maxLength={100} value={transactionReference} onChange={(event) => setTransactionReference(event.target.value)} />
-            </label>
-            <label className="field">Capture ou reçu du paiement * (JPG, PNG, WebP ou PDF, 5 Mo maximum)
-              <input required type="file" accept="image/jpeg,image/png,image/webp,application/pdf" onChange={(event) => setProof(event.target.files?.[0] ?? null)} />
-            </label>
-            <button className="primary-button" type="submit" disabled={paymentSubmitting || !proof}>
-              {paymentSubmitting ? 'Envoi en cours…' : 'Envoyer la preuve de paiement'}
-            </button>
-          </form>
-          <p className="muted">La commande restera en attente jusqu’à la vérification de votre paiement par SuguBa.</p>
-        </section>
-      )}
-
       {cart.length === 0 ? <p>{paymentStep ? 'Votre commande est créée. Terminez le paiement ci-dessus.' : 'Votre panier est vide.'}</p> : (
         <>
           <div className="cart-list">

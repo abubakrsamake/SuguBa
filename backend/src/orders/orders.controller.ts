@@ -92,6 +92,15 @@ export class OrdersController {
     return this.ordersService.setDeliveryQuote(user, id, dto);
   }
 
+  @Patch('groups/:id/cancel')
+  async cancelOrderGroup(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({ reason: z.string().trim().min(5).max(500) }))) dto: { reason: string },
+  ) {
+    return this.ordersService.cancelOrderGroup(user.id, id, dto.reason);
+  }
+
   @Patch('groups/:id/delivery-quote/accept')
   async acceptDeliveryQuote(
     @CurrentUser() user: RequestUser,

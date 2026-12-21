@@ -24,8 +24,8 @@ type UseCustomerSessionOptions = {
 
 export function useCustomerSession({
   token, identifier, password, registering, name,
-  setToken, setUser, setLoginLoading, setPassword, setOrdersPage, clearOrders,
-  setNotice, setError, setView, clearRelatedData, clearOrders,
+  setToken, setUser, setLoginLoading, setPassword, setOrdersPage,
+  setNotice, setError, setView, clearRelatedData,
 }: UseCustomerSessionOptions) {
   const sessionToken = useRef('');
 
@@ -43,11 +43,6 @@ export function useCustomerSession({
     setNotice(`Connecté : ${result.user.name}.`);
   }, [clearRelatedData, setToken, setUser, setOrdersPage, setPassword, setNotice]);
 
-  const logout = useCallback(() => {
-    sessionToken.current = '';
-    window.localStorage.removeItem('suguba.customer.access_token');
-    setToken('');
-    setUser(null);
   const requireSession = async () => {
     if (!token) {
       setError('Connectez-vous ou créez un compte pour continuer.');
@@ -81,7 +76,7 @@ export function useCustomerSession({
       const result = await request<LoginResult>(registering ? '/auth/register' : '/auth/login', {
         method: 'POST',
         body: JSON.stringify(registering ? { name: name.trim(), username: value, password } : {
-          ...(/^[+0-9()\s-]+$/.test(value) ? { phone: value } : { username: value }),
+          ...(/^[+0-9()\\s-]+$/.test(value) ? { phone: value } : { username: value }),
           password,
         }),
       });

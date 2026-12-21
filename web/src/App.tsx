@@ -114,8 +114,6 @@ export default function App() {
     setError,
     setView,
     clearRelatedData: clearRelatedSessionData,
-    resetDeliveryAddress,
-    setUncertain,
   });
 
   useGoogleSignIn(view, token, googleClientId, finishLogin, setError);
@@ -355,7 +353,18 @@ export default function App() {
         onPasswordChange={setPassword}
         loginLoading={loginLoading}
         onLogin={(event) => void login(event)}
-        onLogout={logout}
+        onLogout={() => {
+          sessionToken.current = '';
+          window.localStorage.removeItem('suguba.customer.access_token');
+          setToken('');
+          setUser(null);
+          // Le panier est conservé localement lors de la déconnexion.
+          resetDeliveryAddress();
+          setOrders([]);
+          clearRelatedSessionData();
+          setUncertain(false);
+          setNotice('Déconnecté.');
+        }}
         googleClientId={googleClientId}
       />}
           {view === 'merchant-space' && <MerchantPortal onBack={() => setView('account')} />}

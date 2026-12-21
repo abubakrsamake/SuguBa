@@ -261,8 +261,12 @@ export default function App() {
         onOpenMerchantSpace={() => setView('merchant-space')}
       />
 
-      {notice && <p className="feedback success" role="status">{notice}</p>}
-      {error && <p className="feedback error" role="alert">{error}</p>}
+      {(notice || error) && (
+        <div className="toast-viewport" aria-live="polite" aria-atomic="true">
+          {error && <div className="app-toast app-toast-error" role="alert"><span className="app-toast-icon">!</span><span>{error}</span><button type="button" aria-label="Fermer" onClick={() => setError('')}>×</button></div>}
+          {notice && <div className="app-toast app-toast-success" role="status"><span className="app-toast-icon">✓</span><span>{notice}</span><button type="button" aria-label="Fermer" onClick={() => setNotice('')}>×</button></div>}
+        </div>
+      )}
 
       <HomeSection
         view={view}

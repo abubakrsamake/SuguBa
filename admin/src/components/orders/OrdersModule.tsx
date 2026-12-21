@@ -51,7 +51,18 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
     } finally { setLoading(false); }
   }, [page, status, search]);
 
-  useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    void load();
+    const refreshVisibleOrders = () => {
+      if (document.visibilityState === 'visible') {
+        void load();
+        apiRequest<OrdersDashboardData>('/orders/dashboard').then(setDashboard).catch(() => setDashboard(null));
+      }
+    };
+    const timer = window.setInterval(refreshVisibleOrders, 30000);
+    window.addEventListener('focus', refreshVisibleOrders);
+    return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshVisibleOrders); };
+  }, [load]);
   useEffect(() => { setPage(1); }, [search, status]);
   useEffect(() => {
     apiRequest<OrdersDashboardData>('/orders/dashboard').then(setDashboard).catch(() => setDashboard(null));
@@ -144,7 +155,7 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
           </dl>
           <OrderItems items={selected.items ?? []} />
           <OrderPaymentPanel order={selected} />
-          {canChangeStatus && selected.orderGroup && selected.orderGroup.deliveryQuoteStatus !== 'NOT_REQUIRED' && selected.orderGroup.deliveryQuoteStatus !== 'ACCEPTED' && <section className="panel order-delivery-quote-admin"><h4>Devis transport · commande groupée</h4><p>Destination : {selected.orderGroup.deliveryRegion ?? selected.orderGroup.deliveryCountry ?? selected.orderGroup.deliveryZone}</p>{selected.orderGroup.deliveryQuoteStatus === 'QUOTED' ? <p>Devis envoyé : {selected.orderGroup.transportCompany} · {new Intl.NumberFormat('fr-FR',{style:'currency',currency:'XOF',maximumFractionDigits:0}).format(Number(selected.orderGroup.transportQuoteAmount ?? 0))}</p> : <><label>Transporteur<input value={quoteCompany} onChange={event=>setQuoteCompany(event.target.value)} placeholder="Nom de la compagnie" /></label><label>Montant du devis (FCFA)<input type="number" min="1" step="1" value={quoteAmount} onChange={event=>setQuoteAmount(event.target.value)} placeholder="Ex. 8500" /></label><label>Note client (facultatif)<textarea value={quoteNote} onChange={event=>setQuoteNote(event.target.value)} maxLength={500} /></label><button type="button" className="primary-btn" disabled={busy || !quoteCompany.trim() || !Number.isSafeInteger(Number(quoteAmount)) || Number(quoteAmount)<=0} onClick={()=>void submitDeliveryQuote()}>Envoyer le devis au client</button></>}</section>}
+          {canChangeStatus && selected.orderGroup && selected.orderGroup.deliveryQuoteStatus !== 'NOT_REQUIRED' && selected.orderGroup.deliveryQuoteStatus !== 'ACCEPTED' && <section className="panel order-delivery-quote-admin"><h4>Devis transport · commande groupée</h4><p>Destination : {selected.orderGroup.deliveryRegion ?? selected.orderGroup.deliveryCountry ?? selected.orderGroup.deliveryZone}</p>{selected.orderGroup.deliveryQuoteStatus === 'QUOTED' ? <p>Devis envoyé : {selected.orderGroup.transportCompany} · {new Intl.NumberFormat('fr-FR',{style:'currency',currency:'XOF',maximumFractionDigits:0}).format(Number(selected.orderGroup.transportQuoteAmount ?? 0))}</p> : <><div className="order-quote-fields"><label>Transporteur<input value={quoteCompany} onChange={event=>setQuoteCompany(event.target.value)} placeholder="Nom de la compagnie" /></label><label>Montant du devis (FCFA)<input type="number" min="1" step="1" value={quoteAmount} onChange={event=>setQuoteAmount(event.target.value)} placeholder="Ex. 8500" /></label><label className="order-quote-note">Note client (facultatif)<textarea value={quoteNote} onChange={event=>setQuoteNote(event.target.value)} maxLength={500} /></label></div><button type="button" className="primary-btn" disabled={busy || !quoteCompany.trim() || !Number.isSafeInteger(Number(quoteAmount)) || Number(quoteAmount)<=0} onClick={()=>void submitDeliveryQuote()}>Envoyer le devis au client</button></>}</section>}
           {canChangeStatus && selected.paymentMethod === 'CASH_ON_DELIVERY' && <CodRefundPanel order={selected} busy={busy} onSubmit={recordCodRefund} />}
           <OrderDeliveryPanel order={selected} />
           <OrderMap />

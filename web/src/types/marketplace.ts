@@ -69,6 +69,8 @@ export type Order = {
   paidAt?: string | null;
   cancellationReason?: string | null;
   totalAmount: number | string;
+  createdAt?: string;
+  items?: Array<{ id: string; variantId: string; quantity: number; totalPrice: number | string }>;
   shop: { name: string } | null;
   orderGroup?: { id: string; deliveryZone: string; deliveryRegion?: string | null; deliveryCity?: string | null; deliveryCountry?: string | null; deliveryQuoteStatus: string; transportCompany?: string | null; transportQuoteNote?: string | null; transportQuoteAmount?: number | string | null } | null;
 };

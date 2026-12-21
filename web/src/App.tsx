@@ -23,14 +23,14 @@ import { useGoogleSignIn } from './hooks/useGoogleSignIn';
 import { useCheckout } from './hooks/useCheckout';
 import { useCartData } from './hooks/useCartData';
 import { useCustomerSession } from './hooks/useCustomerSession';
-import type { Product, User, View } from './types/marketplace';
+import type { User, View } from './types/marketplace';
 import { useStorefrontActions } from './hooks/useStorefrontActions';
 import { useDeliveryData } from './hooks/useDeliveryData';
 import { useRestoreCustomerSession } from './hooks/useRestoreCustomerSession';
 import { useStoreNavigation } from './hooks/useStoreNavigation';
 
 export default function App() {
-  const { view, setView, selectedProduct, setSelectedProduct, selectedShopId, setSelectedShopId, detailQuantity, setDetailQuantity, openShop: navigateToShop, openProduct } = useStoreNavigation();
+  const { view, setView, selectedProduct, selectedShopId, detailQuantity, setDetailQuantity, openShop: navigateToShop, openProduct } = useStoreNavigation();
   const {
     products, setProducts, shopCategories, setShopCategories,
     productPage, setProductPage, catalogRefresh, setCatalogRefresh,

@@ -124,17 +124,6 @@ export default function App() {
 
   const openShop = (id: string) => navigateToShop(id, setShopProductsPage);
 
-  const logout = useCustomerLogout({
-    sessionToken,
-    setToken,
-    setUser,
-    resetDeliveryAddress,
-    clearOrders: () => setOrders([]),
-    clearRelatedData: clearRelatedSessionData,
-    setUncertain,
-    setNotice,
-  });
-
   const { checkout, submitting, uncertain, uncertainShop, setUncertain, paymentOperators, paymentStep, paymentSubmitting, submitManualPayment } = useCheckout({
     token,
     cart,
@@ -150,6 +139,17 @@ export default function App() {
     requireSession,
     setCart,
     setError,
+    setNotice,
+  });
+
+  const logout = useCustomerLogout({
+    sessionToken,
+    setToken,
+    setUser,
+    resetDeliveryAddress,
+    clearOrders: () => setOrders([]),
+    clearRelatedData: clearRelatedSessionData,
+    setUncertain,
     setNotice,
   });
 

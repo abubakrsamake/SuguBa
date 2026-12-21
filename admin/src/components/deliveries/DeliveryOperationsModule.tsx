@@ -15,6 +15,7 @@ type DeliveryOrder = {
   driver?: { id: string; name: string; phone: string | null; driverLastLatitude?: number | null; driverLastLongitude?: number | null; driverLocationUpdatedAt?: string | null } | null;
 };
 type OrdersResult = { items: DeliveryOrder[]; total: number; page: number; limit: number };
+type QuoteOrder = { id: string; createdAt: string; customer?: { id: string; name: string } | null; orderGroup?: { id: string; deliveryZone: string; deliveryRegion?: string | null; deliveryCountry?: string | null; deliveryQuoteStatus: string; transportCompany?: string | null; transportQuoteNote?: string | null; transportQuoteAmount?: number | string | null } | null };
 type DeliveryDriver = {
   id: string; name: string; phone: string | null; status: string; driverAvailable: boolean;
   driverLastLatitude: number | null; driverLastLongitude: number | null; driverLocationUpdatedAt: string | null;
@@ -70,7 +71,7 @@ const isRecentMaliPosition = (driver: DeliveryDriver, now: number) => {
   return Number.isFinite(timestamp) && age >= -60_000 && age <= 5 * 60_000;
 };
 
-export default function DeliveryOperationsModule({ search, canViewDriverLocations, canAssignDrivers, onOpenDrivers }: { search: string; canViewDriverLocations: boolean; canAssignDrivers: boolean; onOpenDrivers: () => void }) {
+export default function DeliveryOperationsModule({ search, canViewDriverLocations, canAssignDrivers, canManageDeliveryQuotes, onOpenDrivers }: { search: string; canViewDriverLocations: boolean; canAssignDrivers: boolean; canManageDeliveryQuotes: boolean; onOpenDrivers: () => void }) {
   const [activeTab, setActiveTab] = useState<DeliveryStatus>('CONFIRMED');
   const [orders, setOrders] = useState<DeliveryOrder[]>([]);
   const [counts, setCounts] = useState<Record<DeliveryStatus, number>>({ CONFIRMED: 0, DELIVERING: 0, DELIVERED: 0 });
@@ -86,6 +87,53 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
   const [assignmentDrafts, setAssignmentDrafts] = useState<Record<string, string>>({});
   const [assignmentBusyId, setAssignmentBusyId] = useState<string | null>(null);
   const [assignmentError, setAssignmentError] = useState('');
+  const [quoteOrders, setQuoteOrders] = useState<QuoteOrder[]>([]);
+  const [quotesLoading, setQuotesLoading] = useState(false);
+  const [quoteBusyId, setQuoteBusyId] = useState<string | null>(null);
+  const [quoteError, setQuoteError] = useState('');
+  const [quoteDrafts, setQuoteDrafts] = useState<Record<string, { company: string; amount: string; note: string }>>({});
+
+  const loadQuotes = useCallback(async () => {
+    if (!canManageDeliveryQuotes) return;
+    setQuotesLoading(true);
+    setQuoteError('');
+    try {
+      const result = await apiRequest<OrdersResult & { items: QuoteOrder[] }>('/orders?status=PENDING&page=1&limit=100');
+      const groups = new Map<string, QuoteOrder>();
+      for (const order of result.items) {
+        if (order.orderGroup?.deliveryQuoteStatus === 'QUOTE_REQUIRED') groups.set(order.orderGroup.id, order);
+      }
+      setQuoteOrders([...groups.values()]);
+    } catch (reason) {
+      setQuoteError(reason instanceof Error ? reason.message : 'Chargement des devis en attente impossible.');
+    } finally {
+      setQuotesLoading(false);
+    }
+  }, [canManageDeliveryQuotes]);
+
+  useEffect(() => { void loadQuotes(); }, [loadQuotes]);
+
+  const submitDeliveryQuote = async (order: QuoteOrder) => {
+    const group = order.orderGroup;
+    if (!group) return;
+    const draft = quoteDrafts[group.id] ?? { company: '', amount: '', note: '' };
+    const amount = Number(draft.amount);
+    if (draft.company.trim().length < 2 || !Number.isSafeInteger(amount) || amount <= 0) {
+      setQuoteError('Renseignez un transporteur et un montant entier positif en FCFA.');
+      return;
+    }
+    setQuoteBusyId(group.id);
+    setQuoteError('');
+    try {
+      await apiRequest('/orders/groups/' + group.id + '/delivery-quote', jsonOptions('PATCH', { transportCompany: draft.company.trim(), amount, ...(draft.note.trim() ? { note: draft.note.trim() } : {}) }));
+      setQuoteDrafts(current => { const next = { ...current }; delete next[group.id]; return next; });
+      await loadQuotes();
+    } catch (reason) {
+      setQuoteError(reason instanceof Error ? reason.message : 'Enregistrement du devis impossible.');
+    } finally {
+      setQuoteBusyId(null);
+    }
+  };
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -215,6 +263,32 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
             <article><span>GPS récent au Mali</span><strong>{driversLoading ? '…' : recentMaliPositions.toLocaleString('fr-FR')}</strong></article>
           </div>
           <p className="delivery-fleet-summary-note">Position considérée récente si elle date de moins de 5 minutes et se trouve dans l’enveloppe géographique indicative du Mali. La carte détaillée reste dans Livreurs → Suivi GPS.</p>
+        </section>
+      )}
+      {canManageDeliveryQuotes && (
+        <section className="panel content-panel delivery-quotes-panel" aria-label="Devis de transport à établir">
+          <div className="panel-header">
+            <div><p className="small-label">Avant paiement</p><h3>Devis de transport à établir</h3><p className="helper-text">Les commandes hors Bamako restent bloquées au paiement jusqu’à l’acceptation du devis par le client.</p></div>
+            <button type="button" className="ghost-btn" onClick={() => void loadQuotes()} disabled={quotesLoading}>{quotesLoading ? 'Actualisation…' : 'Actualiser les devis'}</button>
+          </div>
+          {quoteError && <div className="error-box" role="alert">{quoteError}</div>}
+          {quotesLoading ? <p className="helper-text">Chargement des commandes en attente de devis…</p> : quoteOrders.length === 0 ? <div className="empty-state"><h3>Aucun devis à établir</h3><p>Les nouvelles commandes nécessitant un transport externe apparaîtront ici.</p></div> : (
+            <div className="delivery-quotes-list">
+              {quoteOrders.map(order => {
+                const group = order.orderGroup!;
+                const draft = quoteDrafts[group.id] ?? { company: '', amount: '', note: '' };
+                return <article className="delivery-quote-card" key={group.id}>
+                  <div className="delivery-quote-card-heading"><div><strong>Commande #{shortId(group.id)}</strong><span>{order.customer?.name ?? 'Client'} · {group.deliveryRegion || group.deliveryCountry || 'Destination à préciser'}</span></div><span className="delivery-quote-status">Devis requis</span></div>
+                  <div className="delivery-quote-fields">
+                    <label>Transporteur<input value={draft.company} maxLength={120} placeholder="Nom du transporteur" onChange={event => setQuoteDrafts(current => ({ ...current, [group.id]: { ...draft, company: event.target.value } }))} /></label>
+                    <label>Montant (FCFA)<input type="number" min="1" step="1" inputMode="numeric" value={draft.amount} placeholder="Ex. 5000" onChange={event => setQuoteDrafts(current => ({ ...current, [group.id]: { ...draft, amount: event.target.value } }))} /></label>
+                    <label className="delivery-quote-note-field">Note pour le client<input value={draft.note} maxLength={500} placeholder="Délai, conditions ou précision (facultatif)" onChange={event => setQuoteDrafts(current => ({ ...current, [group.id]: { ...draft, note: event.target.value } }))} /></label>
+                  </div>
+                  <div className="delivery-quote-card-footer"><small>Créée le {date(order.createdAt)} · Le paiement reste indisponible avant acceptation.</small><button type="button" className="delivery-assignment-save" disabled={quoteBusyId === group.id} onClick={() => void submitDeliveryQuote(order)}>{quoteBusyId === group.id ? 'Envoi…' : 'Envoyer le devis au client'}</button></div>
+                </article>;
+              })}
+            </div>
+          )}
         </section>
       )}
       <section className="delivery-operations-kpis" aria-label="Synthèse des livraisons">

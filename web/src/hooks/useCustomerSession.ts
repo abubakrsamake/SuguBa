@@ -26,7 +26,7 @@ type UseCustomerSessionOptions = {
 
 export function useCustomerSession({
   token, identifier, password, registering, name,
-  setToken, setUser, setLoginLoading, setPassword, setOrdersPage, setOrders,
+  setToken, setUser, setLoginLoading, setPassword, setOrdersPage, clearOrders,
   setNotice, setError, setView, clearRelatedData, resetDeliveryAddress, setUncertain,
 }: UseCustomerSessionOptions) {
   const sessionToken = useRef('');

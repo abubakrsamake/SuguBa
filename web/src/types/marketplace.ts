@@ -65,6 +65,9 @@ export type Order = {
   id: string;
   customerId: string;
   status: string;
+  paymentMethod: 'MOBILE_MONEY' | 'CASH_ON_DELIVERY';
+  paidAt?: string | null;
+  cancellationReason?: string | null;
   totalAmount: number | string;
   shop: { name: string } | null;
   orderGroup?: { id: string; deliveryZone: string; deliveryRegion?: string | null; deliveryCountry?: string | null; deliveryQuoteStatus: string; transportCompany?: string | null; transportQuoteNote?: string | null; transportQuoteAmount?: number | string | null } | null;

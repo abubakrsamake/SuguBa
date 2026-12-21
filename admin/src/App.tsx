@@ -141,6 +141,15 @@ function App() {
   const [logoutSubmitting, setLogoutSubmitting] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
 
+  useEffect(() => {
+    if (!notice && !error) return;
+    const timer = window.setTimeout(() => {
+      setNotice('');
+      setError('');
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice, error]);
+
   const showError = (reason: unknown) => {
     setError(reason instanceof Error ? reason.message : 'Opération impossible.');
   };
@@ -896,8 +905,10 @@ function App() {
           </div>
         </header>
 
-        {error && <div className="error-box global-message">{error}</div>}
-        {notice && <div className="success-box global-message">{notice}</div>}
+        {(error || notice) && <div className="toast-viewport admin-toast-viewport" aria-live="polite" aria-atomic="true">
+          {error && <div className="app-toast app-toast-error" role="alert"><span className="app-toast-icon">!</span><span>{error}</span><button type="button" aria-label="Fermer" onClick={() => setError('')}>×</button></div>}
+          {notice && <div className="app-toast app-toast-success" role="status"><span className="app-toast-icon">✓</span><span>{notice}</span><button type="button" aria-label="Fermer" onClick={() => setNotice('')}>×</button></div>}
+        </div>}
 
         {section === 'drivers' && (
           <DriversModule

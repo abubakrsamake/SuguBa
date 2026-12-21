@@ -44,25 +44,28 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
     try {
       const result = await apiRequest<OrdersPageResult>(`/orders?${params.toString()}`);
       setItems(result.items); setTotal(result.total);
-      setSelected((current) => current ? result.items.find((item) => item.id === current.id) ?? current : null);
     } catch (reason) {
       setItems([]); setTotal(0);
       setError(reason instanceof Error ? reason.message : 'Chargement des commandes impossible.');
     } finally { setLoading(false); }
   }, [page, status, search]);
 
+  const refreshVisibleOrders = useCallback(async () => {
+    if (document.visibilityState !== 'visible') return;
+    await load();
+    apiRequest<OrdersDashboardData>('/orders/dashboard').then(setDashboard).catch(() => setDashboard(null));
+    if (selected) {
+      try { setSelected(await apiRequest<Order>(`/orders/${selected.id}`)); }
+      catch { /* Keep the currently displayed detail if a refresh temporarily fails. */ }
+    }
+  }, [load, selected]);
+
   useEffect(() => {
-    void load();
-    const refreshVisibleOrders = () => {
-      if (document.visibilityState === 'visible') {
-        void load();
-        apiRequest<OrdersDashboardData>('/orders/dashboard').then(setDashboard).catch(() => setDashboard(null));
-      }
-    };
-    const timer = window.setInterval(refreshVisibleOrders, 30000);
+    void refreshVisibleOrders();
+    const timer = window.setInterval(() => void refreshVisibleOrders(), 30000);
     window.addEventListener('focus', refreshVisibleOrders);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshVisibleOrders); };
-  }, [load]);
+  }, [refreshVisibleOrders]);
   useEffect(() => { setPage(1); }, [search, status]);
   useEffect(() => {
     apiRequest<OrdersDashboardData>('/orders/dashboard').then(setDashboard).catch(() => setDashboard(null));

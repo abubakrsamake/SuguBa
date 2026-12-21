@@ -5,6 +5,7 @@ import FavoritesSection from './components/FavoritesSection';
 import MessagesSection from './components/MessagesSection';
 import OrdersSection from './components/OrdersSection';
 import CartSection from './components/CartSection';
+import ManualPaymentSection from './components/ManualPaymentSection';
 import CatalogSection from './components/CatalogSection';
 import ShopsSection from './components/ShopsSection';
 import ProductDetailSection from './components/ProductDetailSection';
@@ -157,6 +158,16 @@ export default function App() {
     setError,
     setNotice,
   });
+
+  useEffect(() => {
+    if (!paymentStep) {
+      setView((current) => current.startsWith('payment-') ? 'cart' : current);
+      return;
+    }
+    const nextView = paymentStep.operator.code === 'ORANGE_MONEY' ? 'payment-orange-money'
+      : paymentStep.operator.code === 'MOOV_MONEY' ? 'payment-moov-money' : 'payment-wave';
+    setView(nextView);
+  }, [paymentStep]);
 
   const favorite = async (productId: string, remove = false) => {
     if (!await requireSession()) return;
@@ -358,8 +369,6 @@ export default function App() {
         uncertain={uncertain}
         uncertainShop={uncertainShop}
         paymentOperators={paymentOperators}
-        paymentStep={paymentStep}
-        paymentSubmitting={paymentSubmitting}
         onQuantityChange={(variantId, delta) => setCart((current) => current.map((item) =>
           item.variant.id === variantId ? { ...item, quantity: item.quantity + delta } : item
         ))}
@@ -380,10 +389,16 @@ export default function App() {
           );
         }}
         onCheckout={(paymentMethod, provider, promoCode) => void checkout(paymentMethod, provider, promoCode)}
-        onSubmitPayment={(input) => void submitManualPayment(input)}
         onViewOrders={() => setView('orders')}
         onResume={() => setUncertain(false)}
         onLogin={() => setView('account')}
+      />
+
+      <ManualPaymentSection
+        paymentStep={paymentStep}
+        submitting={paymentSubmitting}
+        onSubmit={(input) => void submitManualPayment(input)}
+        onBackToOrders={() => setView('orders')}
       />
 
       <OrdersSection

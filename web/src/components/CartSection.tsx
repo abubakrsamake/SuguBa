@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { CartLine, View } from '../types/marketplace';
 import { lineTotal, money, variantLabel } from '../utils/marketplace';
-import type { CheckoutPaymentProvider, PaymentOperator, PaymentStep } from '../hooks/useCheckout';
+import type { CheckoutPaymentProvider, PaymentOperator } from '../hooks/useCheckout';
 
 type CartSectionProps = {
   view: View;
@@ -21,8 +21,6 @@ type CartSectionProps = {
   uncertain: boolean;
   uncertainShop: string;
   paymentOperators: PaymentOperator[];
-  paymentStep: PaymentStep | null;
-  paymentSubmitting: boolean;
   onQuantityChange: (variantId: string, delta: number) => void;
   onRemove: (variantId: string) => void;
   onDeliveryZoneChange: (value: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL') => void;
@@ -34,7 +32,6 @@ type CartSectionProps = {
   onUseCurrentLocation: () => void;
   onClearLocation: () => void;
   onCheckout: (paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY', provider?: CheckoutPaymentProvider, promoCode?: string) => void;
-  onSubmitPayment: (input: { payerPhone: string; transactionReference: string; proof: File }) => void;
   onViewOrders: () => void;
   onResume: () => void;
   onLogin: () => void;
@@ -64,9 +61,9 @@ const PROVIDERS: Array<{ code: CheckoutPaymentProvider; label: string }> = [
 export default function CartSection({
   view, cart, total, shopCount, submitting, token,
   deliveryZone, deliveryRegion, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
-  uncertain, uncertainShop, paymentOperators, paymentStep, paymentSubmitting,
+  uncertain, uncertainShop, paymentOperators,
   onQuantityChange, onRemove, onDeliveryZoneChange, onDeliveryRegionChange, onDeliveryCountryChange, onDeliveryAddressChange, onDeliveryNeighborhoodChange,
-  onDeliveryNotesChange, onUseCurrentLocation, onClearLocation, onCheckout, onSubmitPayment,
+  onDeliveryNotesChange, onUseCurrentLocation, onClearLocation, onCheckout,
   onViewOrders, onResume, onLogin,
 }: CartSectionProps) {
   const [paymentChoice, setPaymentChoice] = useState<'CASH_ON_DELIVERY' | CheckoutPaymentProvider>('CASH_ON_DELIVERY');

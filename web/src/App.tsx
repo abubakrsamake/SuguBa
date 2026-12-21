@@ -12,7 +12,6 @@ import ProductDetailSection from './components/ProductDetailSection';
 import HomeSection from './components/HomeSection';
 import ShopDetailSection from './components/ShopDetailSection';
 import MerchantPortal from './MerchantPortal';
-import { ApiError, request } from './services/api/client';
 import StoreHeader from './components/StoreHeader';
 import { useCatalogData } from './hooks/useCatalogData';
 import { useOrdersData } from './hooks/useOrdersData';
@@ -27,6 +26,7 @@ import { useCustomerSession } from './hooks/useCustomerSession';
 import type { Product, User, View } from './types/marketplace';
 import { useStorefrontActions } from './hooks/useStorefrontActions';
 import { useDeliveryData } from './hooks/useDeliveryData';
+import { useRestoreCustomerSession } from './hooks/useRestoreCustomerSession';
 
 export default function App() {
   const [view, setView] = useState<View>('home');
@@ -118,25 +118,7 @@ export default function App() {
 
   useGoogleSignIn(view, token, googleClientId, finishLogin, setError);
 
-  useEffect(() => {
-    const savedToken = window.localStorage.getItem('suguba.customer.access_token');
-    if (!savedToken) return;
-    let active = true;
-    void request<{ user: User }>('/auth/me', {
-      headers: { Authorization: `Bearer ${savedToken}` },
-    }).then((result) => {
-      if (active) finishLogin({ access_token: savedToken, user: result.user });
-    }).catch((reason) => {
-      if (!active) return;
-      if (reason instanceof ApiError && reason.status === 401) {
-        window.localStorage.removeItem('suguba.customer.access_token');
-      } else {
-        // Keep the saved session during temporary network/server failures.
-        setError('Connexion au serveur impossible. Votre session est conservée ; réessayez lorsque le réseau revient.');
-      }
-    });
-    return () => { active = false; };
-  }, [finishLogin, setError]);
+  useRestoreCustomerSession(finishLogin, setError);
 
 
 

@@ -55,6 +55,7 @@ export default function App() {
   const [detailQuantity, setDetailQuantity] = useState(1);
   const [deliveryZone, setDeliveryZone] = useState<'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL'>('BAMAKO');
   const [deliveryRegion, setDeliveryRegion] = useState('');
+  const [deliveryCity, setDeliveryCity] = useState('');
   const [deliveryCountry, setDeliveryCountry] = useState('');
   const [deliveryAddress, setDeliveryAddress] = useState('');
   const [deliveryNeighborhood, setDeliveryNeighborhood] = useState('');
@@ -147,6 +148,7 @@ export default function App() {
     cart,
     deliveryZone,
     deliveryRegion,
+    deliveryCity,
     deliveryCountry,
     deliveryAddress,
     deliveryNeighborhood,
@@ -360,6 +362,7 @@ export default function App() {
         token={token}
         deliveryZone={deliveryZone}
         deliveryRegion={deliveryRegion}
+        deliveryCity={deliveryCity}
         deliveryCountry={deliveryCountry}
         deliveryAddress={deliveryAddress}
         deliveryNeighborhood={deliveryNeighborhood}
@@ -375,6 +378,7 @@ export default function App() {
         onRemove={(variantId) => setCart((current) => current.filter((item) => item.variant.id !== variantId))}
         onDeliveryZoneChange={setDeliveryZone}
         onDeliveryRegionChange={setDeliveryRegion}
+        onDeliveryCityChange={setDeliveryCity}
         onDeliveryCountryChange={setDeliveryCountry}
         onDeliveryAddressChange={setDeliveryAddress}
         onDeliveryNeighborhoodChange={setDeliveryNeighborhood}

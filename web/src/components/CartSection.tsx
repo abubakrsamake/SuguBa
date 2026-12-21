@@ -64,7 +64,7 @@ export default function CartSection({
   view, cart, total, shopCount, submitting, token,
   deliveryZone, deliveryRegion, deliveryCity, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
   uncertain, uncertainShop, paymentOperators,
-  onQuantityChange, onRemove, onDeliveryZoneChange, onDeliveryRegionChange, onDeliveryCountryChange, onDeliveryAddressChange, onDeliveryNeighborhoodChange,
+  onQuantityChange, onRemove, onDeliveryZoneChange, onDeliveryRegionChange, onDeliveryCityChange, onDeliveryCountryChange, onDeliveryAddressChange, onDeliveryNeighborhoodChange,
   onDeliveryNotesChange, onUseCurrentLocation, onClearLocation, onCheckout,
   onViewOrders, onResume, onLogin,
 }: CartSectionProps) {

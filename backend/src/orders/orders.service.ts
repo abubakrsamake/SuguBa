@@ -853,7 +853,7 @@ export class OrdersService {
         group.orders.some(order => order.paidAt || order.status !== OrderStatus.PENDING)) {
       throw new ConflictException('Cette commande ne peut plus recevoir de devis de transport.');
     }
-    return this.prisma.orderGroup.update({
+    const updated = await this.prisma.orderGroup.update({
       where: { id: groupId },
       data: {
         transportCompany: company,
@@ -863,10 +863,29 @@ export class OrdersService {
         deliveryQuoteStatus: 'QUOTED',
       },
     });
+    // Notifications are deliberately sent after the quote is committed.
+    await Promise.all([
+      this.prisma.notification.create({
+        data: {
+          userId: group.customerId,
+          type: 'DELIVERY_QUOTE_ISSUED',
+          title: 'Devis de transport disponible',
+          message: `Le transporteur ${company} a proposé ${input.amount.toLocaleString('fr-FR')} FCFA pour votre livraison. Consultez votre commande pour accepter le devis.`,
+          link: '/orders',
+        },
+      }),
+      notifyAdmins(this.prisma, {
+        type: 'DELIVERY_QUOTE_ISSUED',
+        title: 'Devis de transport émis',
+        message: `Un devis de ${input.amount.toLocaleString('fr-FR')} FCFA a été émis pour la commande groupée ${groupId.slice(0, 8)}.`,
+        link: '/orders',
+      }),
+    ]);
+    return updated;
   }
 
   async acceptDeliveryQuote(customerId: string, groupId: string) {
-    return this.prisma.$transaction(async tx => {
+    const accepted = await this.prisma.$transaction(async tx => {
       const group = await tx.orderGroup.findUnique({
         where: { id: groupId }, include: { orders: { orderBy: { id: 'asc' } } },
       });
@@ -900,7 +919,7 @@ export class OrdersService {
           },
         });
       }
-      return tx.orderGroup.update({
+      const updated = await tx.orderGroup.update({
         where: { id: group.id },
         data: {
           deliveryFee: group.deliveryFee.add(fee),
@@ -909,7 +928,28 @@ export class OrdersService {
           deliveryQuoteAcceptedAt: new Date(),
         },
       });
+      return { group: updated, fee, transportCompany: group.transportCompany };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    // Notify both sides only after the acceptance transaction has committed.
+    await Promise.all([
+      notifyAdmins(this.prisma, {
+        type: 'DELIVERY_QUOTE_ACCEPTED',
+        title: 'Devis de transport accepté',
+        message: `Le client a accepté le devis de ${accepted.fee.toLocaleString('fr-FR')} FCFA pour la commande groupée ${groupId.slice(0, 8)}.`,
+        link: '/orders',
+      }),
+      this.prisma.notification.create({
+        data: {
+          userId: customerId,
+          type: 'DELIVERY_QUOTE_ACCEPTED',
+          title: 'Devis accepté',
+          message: `Votre devis de transport de ${accepted.fee.toLocaleString('fr-FR')} FCFA est accepté. Vous pouvez poursuivre le paiement.`,
+          link: '/orders',
+        },
+      }),
+    ]);
+    return accepted.group;
   }
 
   async exportCsv(user: RequestUser, shopId?: string) {

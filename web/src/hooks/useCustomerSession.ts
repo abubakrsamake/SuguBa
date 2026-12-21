@@ -16,16 +16,19 @@ type UseCustomerSessionOptions = {
   setLoginLoading: Dispatch<SetStateAction<boolean>>;
   setPassword: Dispatch<SetStateAction<string>>;
   setOrdersPage: Dispatch<SetStateAction<number>>;
+  setOrders: Dispatch<SetStateAction<unknown[]>>;
   setNotice: Dispatch<SetStateAction<string>>;
   setError: Dispatch<SetStateAction<string>>;
   setView: Dispatch<SetStateAction<View>>;
+  resetDeliveryAddress: () => void;
+  setUncertain: Dispatch<SetStateAction<boolean>>;
   clearRelatedData: () => void;
 };
 
 export function useCustomerSession({
   token, identifier, password, registering, name,
-  setToken, setUser, setLoginLoading, setPassword, setOrdersPage,
-  setNotice, setError, setView, clearRelatedData,
+  setToken, setUser, setLoginLoading, setPassword, setOrdersPage, setOrders,
+  setNotice, setError, setView, clearRelatedData, resetDeliveryAddress, setUncertain,
 }: UseCustomerSessionOptions) {
   const sessionToken = useRef('');
 
@@ -42,6 +45,19 @@ export function useCustomerSession({
     setPassword('');
     setNotice(`Connecté : ${result.user.name}.`);
   }, [clearRelatedData, setToken, setUser, setOrdersPage, setPassword, setNotice]);
+
+  const logout = useCallback(() => {
+    sessionToken.current = '';
+    window.localStorage.removeItem('suguba.customer.access_token');
+    setToken('');
+    setUser(null);
+    // Le panier est conservé localement lors de la déconnexion.
+    resetDeliveryAddress();
+    setOrders([]);
+    clearRelatedData();
+    setUncertain(false);
+    setNotice('Déconnecté.');
+  }, [setToken, setUser, resetDeliveryAddress, setOrders, clearRelatedData, setUncertain, setNotice]);
 
   const requireSession = async () => {
     if (!token) {
@@ -88,5 +104,5 @@ export function useCustomerSession({
     }
   };
 
-  return { sessionToken, finishLogin, requireSession, login };
+  return { sessionToken, finishLogin, requireSession, login, logout };
 }

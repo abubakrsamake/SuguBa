@@ -29,6 +29,7 @@ import { useDeliveryData } from './hooks/useDeliveryData';
 import { useRestoreCustomerSession } from './hooks/useRestoreCustomerSession';
 import { useCustomerLogout } from './hooks/useCustomerLogout';
 import { useStoreNavigation } from './hooks/useStoreNavigation';
+import { usePaymentStepNavigation } from './hooks/usePaymentStepNavigation';
 
 export default function App() {
   const { view, setView, selectedProduct, selectedShopId, detailQuantity, setDetailQuantity, openShop: navigateToShop, openProduct } = useStoreNavigation();
@@ -153,15 +154,7 @@ export default function App() {
     setNotice,
   });
 
-  useEffect(() => {
-    if (!paymentStep) {
-      setView((current) => current.startsWith('payment-') ? 'cart' : current);
-      return;
-    }
-    const nextView = paymentStep.operator.code === 'ORANGE_MONEY' ? 'payment-orange-money'
-      : paymentStep.operator.code === 'MOOV_MONEY' ? 'payment-moov-money' : 'payment-wave';
-    setView(nextView);
-  }, [paymentStep]);
+  usePaymentStepNavigation(paymentStep, setView);
 
   const { favorite, followShop, contactShop, sendMessage } = useStorefrontActions({
     token,

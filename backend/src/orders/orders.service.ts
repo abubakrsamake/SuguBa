@@ -952,6 +952,57 @@ export class OrdersService {
     return accepted.group;
   }
 
+  async cancelOrderGroup(customerId: string, groupId: string, reason: string) {
+    const cleanReason = reason?.trim() ?? '';
+    if (cleanReason.length < 5 || cleanReason.length > 500) {
+      throw new BadRequestException('Le motif d’annulation doit contenir entre 5 et 500 caractères.');
+    }
+    const result = await this.prisma.$transaction(async tx => {
+      const group = await tx.orderGroup.findUnique({
+        where: { id: groupId },
+        include: { orders: { include: { items: true, payments: true } } },
+      });
+      if (!group || group.customerId !== customerId) throw new NotFoundException('Commande groupée introuvable.');
+      if (group.status !== 'PENDING' || !group.orders.length ||
+          group.orders.some(order => order.status !== OrderStatus.PENDING || order.paidAt ||
+            order.payments.some(payment => payment.status === 'PENDING' || payment.status === 'PROCESSING'))) {
+        throw new ConflictException('Cette commande ne peut plus être annulée directement. Contactez le support pour une demande de remboursement ou de retour.');
+      }
+      const submissions = await tx.manualPaymentSubmission.findMany({
+        where: { orderGroupId: groupId, status: 'PENDING_REVIEW' }, select: { id: true },
+      });
+      if (submissions.length) throw new ConflictException('Une preuve de paiement est en cours de vérification. Contactez le support avant toute annulation.');
+      const changed = await tx.orderGroup.updateMany({
+        where: { id: groupId, status: 'PENDING' }, data: { status: 'CANCELLED' },
+      });
+      if (changed.count !== 1) throw new ConflictException('La commande a changé. Actualisez puis réessayez.');
+      for (const order of group.orders) {
+        const transition = await tx.order.updateMany({
+          where: { id: order.id, status: OrderStatus.PENDING, paidAt: null },
+          data: { status: OrderStatus.CANCELLED, cancellationReason: cleanReason, processedById: customerId },
+        });
+        if (transition.count !== 1) throw new ConflictException('Une boutique a déjà commencé le traitement de la commande.');
+        for (const item of order.items) {
+          await tx.productVariant.update({ where: { id: item.variantId }, data: { stockQty: { increment: item.quantity } } });
+        }
+        await tx.cashCollection.updateMany({ where: { orderId: order.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+        await tx.orderAudit.create({
+          data: { orderId: order.id, actorId: customerId, action: 'STATUS_CHANGED', fromStatus: OrderStatus.PENDING, toStatus: OrderStatus.CANCELLED, reason: cleanReason },
+        });
+      }
+      return { groupId, orderIds: group.orders.map(order => order.id), shopIds: [...new Set(group.orders.map(order => order.shopId))] };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    await Promise.all([
+      this.prisma.notification.create({
+        data: { userId: customerId, type: 'ORDER_GROUP_CANCELLED', title: 'Commande annulée', message: 'Votre commande multi-boutiques a été annulée.', link: '/orders' },
+      }),
+      ...result.shopIds.map(shopId => notifyShopMembers(this.prisma, shopId, PERMISSIONS.orders.cancel_order, {
+        type: 'ORDER_CANCELLED', title: 'Commande annulée par le client', message: 'Une commande de votre boutique a été annulée par le client.', link: '/orders',
+      })),
+    ]);
+    return { id: result.groupId, status: 'CANCELLED', cancelledOrders: result.orderIds.length };
+  }
+
   async exportCsv(user: RequestUser, shopId?: string) {
     if (shopId) {
       await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.orders.view_order);

@@ -27,6 +27,7 @@ import type { User, View } from './types/marketplace';
 import { useStorefrontActions } from './hooks/useStorefrontActions';
 import { useDeliveryData } from './hooks/useDeliveryData';
 import { useRestoreCustomerSession } from './hooks/useRestoreCustomerSession';
+import { useCustomerLogout } from './hooks/useCustomerLogout';
 import { useStoreNavigation } from './hooks/useStoreNavigation';
 
 export default function App() {
@@ -122,6 +123,17 @@ export default function App() {
 
 
   const openShop = (id: string) => navigateToShop(id, setShopProductsPage);
+
+  const logout = useCustomerLogout({
+    sessionToken,
+    setToken,
+    setUser,
+    resetDeliveryAddress,
+    clearOrders: () => setOrders([]),
+    clearRelatedData: clearRelatedSessionData,
+    setUncertain,
+    setNotice,
+  });
 
   const { checkout, submitting, uncertain, uncertainShop, setUncertain, paymentOperators, paymentStep, paymentSubmitting, submitManualPayment } = useCheckout({
     token,
@@ -351,18 +363,7 @@ export default function App() {
         onPasswordChange={setPassword}
         loginLoading={loginLoading}
         onLogin={(event) => void login(event)}
-        onLogout={() => {
-          sessionToken.current = '';
-          window.localStorage.removeItem('suguba.customer.access_token');
-          setToken('');
-          setUser(null);
-          // Le panier est conservé localement lors de la déconnexion.
-          resetDeliveryAddress();
-          setOrders([]);
-          clearRelatedSessionData();
-          setUncertain(false);
-          setNotice('Déconnecté.');
-        }}
+        onLogout={logout}
         googleClientId={googleClientId}
       />}
           {view === 'merchant-space' && <MerchantPortal onBack={() => setView('account')} />}

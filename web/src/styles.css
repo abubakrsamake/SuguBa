@@ -2241,3 +2241,14 @@ body { background: #f8f9f6; }
 .manual-payment-summary>strong{font-size:14px;overflow-wrap:anywhere}
 .manual-payment-summary .muted{margin-top:16px;padding:10px;background:#f5f7f6;border-radius:7px}
 @media(max-width:760px){.manual-payment-page{width:100%;margin:16px 0 32px}.manual-payment-layout{grid-template-columns:1fr;gap:10px}.manual-payment-panel,.manual-payment-summary{padding:14px}}
+
+/* Panier : même largeur utile et mêmes alignements que la navigation principale. */
+.storefront-shell .cart-page {
+  width:100%;
+  max-width:none;
+  margin:24px 0 56px;
+  padding:0;
+}
+@media (max-width:850px) {
+  .storefront-shell .cart-page { width:100%; margin:18px 0 36px; padding:0; }
+}

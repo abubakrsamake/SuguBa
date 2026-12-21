@@ -72,7 +72,7 @@ export type Order = {
   shop: { name: string } | null;
   orderGroup?: { id: string; deliveryZone: string; deliveryRegion?: string | null; deliveryCountry?: string | null; deliveryQuoteStatus: string; transportCompany?: string | null; transportQuoteNote?: string | null; transportQuoteAmount?: number | string | null } | null;
 };
-export type View = 'home' | 'catalog' | 'shops' | 'cart' | 'orders' | 'product' | 'shop' | 'account' | 'favorites' | 'messages' | 'merchant-register' | 'merchant-space';
+export type View = 'home' | 'catalog' | 'shops' | 'cart' | 'orders' | 'product' | 'shop' | 'account' | 'favorites' | 'messages' | 'merchant-register' | 'merchant-space' | 'payment-orange-money' | 'payment-moov-money' | 'payment-wave';
 export type Conversation = { id: string; shop: { name: string }; customer: { name: string } };
 export type Message = { id: string; senderId: string; body: string; createdAt: string; sender: { name: string } };
 export type ApiPage<T> = { items: T[]; total: number; page: number; limit: number };

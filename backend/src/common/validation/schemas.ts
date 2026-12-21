@@ -319,6 +319,7 @@ export const createCheckoutSchema = z.object({
   deliveryNeighborhood: z.string().trim().max(120).optional(),
   deliveryZone: z.nativeEnum(DeliveryZone).default(DeliveryZone.BAMAKO),
   deliveryRegion: z.string().trim().min(2).max(100).optional(),
+  deliveryCity: z.string().trim().min(2).max(100).optional(),
   deliveryCountry: z.string().trim().min(2).max(100).optional(),
   deliveryLatitude: z.number().finite().min(-90).max(90).optional(),
   deliveryLongitude: z.number().finite().min(-180).max(180).optional(),

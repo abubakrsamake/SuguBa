@@ -97,7 +97,6 @@ export default function App() {
     finishLogin,
     requireSession,
     login,
-    logout,
   } = useCustomerSession({
     token,
     identifier,
@@ -109,7 +108,6 @@ export default function App() {
     setLoginLoading,
     setPassword,
     setOrdersPage,
-    clearOrders: () => setOrders([]),
     setNotice,
     setError,
     setView,

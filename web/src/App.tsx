@@ -26,6 +26,7 @@ import { useCartData } from './hooks/useCartData';
 import { useCustomerSession } from './hooks/useCustomerSession';
 import type { Product, User, View } from './types/marketplace';
 import { useStorefrontActions } from './hooks/useStorefrontActions';
+import { useDeliveryData } from './hooks/useDeliveryData';
 
 export default function App() {
   const [view, setView] = useState<View>('home');
@@ -52,15 +53,6 @@ export default function App() {
   const [registering, setRegistering] = useState(false);
   const [name, setName] = useState('');
   const [detailQuantity, setDetailQuantity] = useState(1);
-  const [deliveryZone, setDeliveryZone] = useState<'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL'>('BAMAKO');
-  const [deliveryRegion, setDeliveryRegion] = useState('');
-  const [deliveryCity, setDeliveryCity] = useState('');
-  const [deliveryCountry, setDeliveryCountry] = useState('');
-  const [deliveryAddress, setDeliveryAddress] = useState('');
-  const [deliveryNeighborhood, setDeliveryNeighborhood] = useState('');
-  const [deliveryLatitude, setDeliveryLatitude] = useState<number | null>(null);
-  const [deliveryLongitude, setDeliveryLongitude] = useState<number | null>(null);
-  const [deliveryNotes, setDeliveryNotes] = useState('');
   const [token, setToken] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const { orders, setOrders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders } =
@@ -68,6 +60,13 @@ export default function App() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const {
+    deliveryZone, setDeliveryZone, deliveryRegion, setDeliveryRegion,
+    deliveryCity, setDeliveryCity, deliveryCountry, setDeliveryCountry,
+    deliveryAddress, setDeliveryAddress, deliveryNeighborhood, setDeliveryNeighborhood,
+    deliveryLatitude, deliveryLongitude, deliveryNotes, setDeliveryNotes,
+    clearLocation, useCurrentLocation, resetDeliveryAddress,
+  } = useDeliveryData(setError, setNotice);
 
   useEffect(() => {
     if (!notice && !error) return;
@@ -341,15 +340,8 @@ export default function App() {
         onDeliveryAddressChange={setDeliveryAddress}
         onDeliveryNeighborhoodChange={setDeliveryNeighborhood}
         onDeliveryNotesChange={setDeliveryNotes}
-        onClearLocation={() => { setDeliveryLatitude(null); setDeliveryLongitude(null); }}
-        onUseCurrentLocation={() => {
-          if (!navigator.geolocation) { setError('La géolocalisation n’est pas disponible sur cet appareil.'); return; }
-          navigator.geolocation.getCurrentPosition(
-            ({ coords }) => { setDeliveryLatitude(coords.latitude); setDeliveryLongitude(coords.longitude); setNotice('Position GPS ajoutée à la livraison.'); setError(''); },
-            () => setError('Position GPS non récupérée. Vous pouvez continuer en saisissant uniquement l’adresse.'),
-            { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 },
-          );
-        }}
+        onClearLocation={clearLocation}
+        onUseCurrentLocation={useCurrentLocation}
         onCheckout={(paymentMethod, provider, promoCode) => void checkout(paymentMethod, provider, promoCode)}
         onViewOrders={() => setView('orders')}
         onResume={() => setUncertain(false)}
@@ -393,11 +385,7 @@ export default function App() {
           setToken('');
           setUser(null);
           // Le panier est conservé localement lors de la déconnexion.
-          setDeliveryAddress('');
-          setDeliveryNeighborhood('');
-          setDeliveryLatitude(null);
-          setDeliveryLongitude(null);
-          setDeliveryNotes('');
+          resetDeliveryAddress();
           setOrders([]);
           clearRelatedSessionData();
           setUncertain(false);

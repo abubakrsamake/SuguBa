@@ -13,9 +13,12 @@ describe('createCheckoutSchema', () => {
     ],
   };
 
-  it('requires a region for destinations outside Bamako in Mali', () => {
+  it('requires both region and city for destinations outside Bamako in Mali', () => {
     expect(() => createCheckoutSchema.parse({ ...valid, deliveryZone: 'MALI_REGION' })).toThrow();
-    expect(createCheckoutSchema.parse({ ...valid, deliveryZone: 'MALI_REGION', deliveryRegion: 'Ségou' }).deliveryRegion).toBe('Ségou');
+    expect(() => createCheckoutSchema.parse({ ...valid, deliveryZone: 'MALI_REGION', deliveryRegion: 'Ségou' })).toThrow();
+    const parsed = createCheckoutSchema.parse({ ...valid, deliveryZone: 'MALI_REGION', deliveryRegion: 'Ségou', deliveryCity: 'San' });
+    expect(parsed.deliveryRegion).toBe('Ségou');
+    expect(parsed.deliveryCity).toBe('San');
   });
 
   it('requires a country for international destinations', () => {

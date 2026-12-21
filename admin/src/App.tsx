@@ -889,7 +889,7 @@ function App() {
             </label>
           )}
           <div className="topbar-actions">
-            {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); }} />}
+            {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); setDashboardRefresh((value) => value + 1); }} />}
             <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
             {working ? 'Actualisation…' : 'Actualiser'}
             </button>
@@ -1177,6 +1177,7 @@ function App() {
 
         {section === 'orders' && (
           <OrdersModule
+            key={dashboardRefresh}
             search={search}
             canAssignDriver={currentUser.permissions.includes('orders.assign_driver') && currentUser.role === 'ADMIN'}
             canChangeStatus={currentUser.permissions.includes('orders.change_order_status')}

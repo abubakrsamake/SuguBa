@@ -39,7 +39,8 @@ export default function AnalyticsDashboard({user,profile,refresh}:{user:AuthUser
  const [error,setError]=useState('');
  const [loading,setLoading]=useState(false);
  const [exporting,setExporting]=useState(false);
- const [requestVersion,setRequestVersion]=useState(0);\n const [lastUpdated,setLastUpdated]=useState<Date|null>(null);
+ const [requestVersion,setRequestVersion]=useState(0);
+ const [lastUpdated,setLastUpdated]=useState<Date|null>(null);
  const path=user.role==='ADMIN'?'/analytics/admin':shopId?`/analytics/shops/${shopId}`:'';
  useEffect(()=>{const shops=profile?.accessibleShops.filter(s=>s.isOwner)??[];setShopId(current=>shops.some(s=>s.shopId===current)?current:shops[0]?.shopId??'');},[profile]);
  useEffect(()=>{if(!path)return;const controller=new AbortController();setLoading(true);setError('');apiRequest<Report>(`${path}?days=${days}`,{signal:controller.signal}).then(result=>{setData(result);setLastUpdated(new Date());}).catch((err:unknown)=>{if(!controller.signal.aborted)setError(err instanceof Error?err.message:'Statistiques indisponibles.');}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});return()=>controller.abort();},[path,days,refresh,requestVersion]);

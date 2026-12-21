@@ -134,8 +134,30 @@ export default function CartSection({
                   <option value="INTERNATIONAL">International</option>
                 </select>
               </label>
-              {deliveryZone === 'MALI_REGION' && <label className="field">Région / ville de destination *
-                <input required minLength={2} maxLength={100} value={deliveryRegion} disabled={submitting} onChange={(event) => onDeliveryRegionChange(event.target.value)} placeholder="Ex. : Ségou, Kayes, Sikasso…" />
+              {deliveryZone === 'MALI_REGION' && <label className="field">Région et ville / localité de destination *
+                <input required minLength={2} maxLength={100} list="suguba-mali-regions" value={deliveryRegion} disabled={submitting} onChange={(event) => onDeliveryRegionChange(event.target.value)} placeholder="Choisir une région ou saisir « Région — ville »" aria-describedby="suguba-region-help" />
+                <datalist id="suguba-mali-regions">
+                  <option value="Kayes" />
+                  <option value="Nioro" />
+                  <option value="Kita" />
+                  <option value="Koulikoro" />
+                  <option value="Dioïla" />
+                  <option value="Nara" />
+                  <option value="Sikasso" />
+                  <option value="Bougouni" />
+                  <option value="Koutiala" />
+                  <option value="Ségou" />
+                  <option value="San" />
+                  <option value="Mopti" />
+                  <option value="Bandiagara" />
+                  <option value="Douentza" />
+                  <option value="Tombouctou" />
+                  <option value="Taoudénit" />
+                  <option value="Gao" />
+                  <option value="Ménaka" />
+                  <option value="Kidal" />
+                </datalist>
+                <small id="suguba-region-help">Sélectionnez votre région. Si votre ville ou localité est différente, précisez-la après la région (ex. : Ségou — San).</small>
               </label>}
               {deliveryZone === 'INTERNATIONAL' && <label className="field">Pays de destination *
                 <input required minLength={2} maxLength={100} value={deliveryCountry} disabled={submitting} onChange={(event) => onDeliveryCountryChange(event.target.value)} placeholder="Ex. : Sénégal, Côte d’Ivoire, France…" />

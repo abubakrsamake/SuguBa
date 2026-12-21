@@ -2223,21 +2223,21 @@ body { background: #f8f9f6; }
 
 
 /* Dedicated, compact Mobile Money confirmation pages */
-.manual-payment-page{width:min(1080px,calc(100% - 32px));margin:24px auto 56px}
-.manual-payment-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.9fr);gap:20px;align-items:start}
-.manual-payment-panel,.manual-payment-summary{background:#fff;border:1px solid #e5e9e8;border-radius:12px;padding:20px;min-width:0}
-.manual-payment-panel h1{font-size:clamp(20px,2vw,26px);margin:12px 0 6px}
-.manual-payment-step,.manual-payment-pending{display:inline-flex;align-items:center;border-radius:999px;background:#fff3cf;color:#79520a;padding:5px 10px;font-size:12px;font-weight:600}
-.manual-payment-instructions{margin:18px 0;padding:14px 16px;border:1px solid #f0dfb7;border-radius:9px;background:#fffaf0;color:#6d4b16;font-size:14px}
+.manual-payment-page{width:100%;max-width:none;margin:20px 0 48px}
+.manual-payment-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(260px,.9fr);gap:16px;align-items:start}
+.manual-payment-panel,.manual-payment-summary{background:#fff;border:1px solid #e5e9e8;border-radius:10px;padding:16px;min-width:0}
+.manual-payment-panel h1{font-size:clamp(20px,2vw,25px);margin:10px 0 5px}
+.manual-payment-step,.manual-payment-pending{display:inline-flex;align-items:center;border-radius:999px;background:#fff3cf;color:#79520a;padding:4px 9px;font-size:11px;font-weight:600}
+.manual-payment-instructions{margin:14px 0;padding:11px 13px;border:1px solid #f0dfb7;border-radius:8px;background:#fffaf0;color:#6d4b16;font-size:13px}
 .manual-payment-instructions p{margin:5px 0}
-.manual-payment-instructions p:first-child{font-size:16px}
-.manual-payment-form{display:grid;gap:12px;margin-top:16px}
-.manual-payment-form .field{display:grid;gap:6px;font-size:13px;font-weight:600}
-.manual-payment-form input:not([type=file]){width:100%;min-height:42px;padding:9px 12px;border:1px solid #d9dfdd;border-radius:8px;font:inherit;font-weight:400}
-.manual-payment-form input[type=file]{width:100%;min-height:52px;padding:12px;border:1px dashed #cbd5d1;border-radius:8px;background:#fbfcfc;font-size:13px}
-.manual-payment-form .primary-button{width:100%;min-height:44px;margin-top:2px}
-.manual-payment-summary h2{font-size:17px;margin:0 0 12px}
-.manual-payment-summary>p{font-size:12px;color:#6b7280;margin:18px 0 4px}
+.manual-payment-instructions p:first-child{font-size:15px}
+.manual-payment-form{display:grid;gap:10px;margin-top:13px}
+.manual-payment-form .field{display:grid;gap:5px;font-size:12px;font-weight:600}
+.manual-payment-form input:not([type=file]){width:100%;min-height:39px;padding:8px 10px;border:1px solid #d9dfdd;border-radius:7px;font:inherit;font-weight:400}
+.manual-payment-form input[type=file]{width:100%;min-height:48px;padding:10px;border:1px dashed #cbd5d1;border-radius:7px;background:#fbfcfc;font-size:12px}
+.manual-payment-form .primary-button{width:100%;min-height:42px;margin-top:2px}
+.manual-payment-summary h2{font-size:16px;margin:0 0 10px}
+.manual-payment-summary>p{font-size:12px;color:#6b7280;margin:15px 0 4px}
 .manual-payment-summary>strong{font-size:14px;overflow-wrap:anywhere}
-.manual-payment-summary .muted{margin-top:20px;padding:12px;background:#f5f7f6;border-radius:8px}
-@media(max-width:760px){.manual-payment-page{width:min(100% - 24px,600px);margin:16px auto 36px}.manual-payment-layout{grid-template-columns:1fr;gap:12px}.manual-payment-panel,.manual-payment-summary{padding:16px}}
+.manual-payment-summary .muted{margin-top:16px;padding:10px;background:#f5f7f6;border-radius:7px}
+@media(max-width:760px){.manual-payment-page{width:100%;margin:16px 0 32px}.manual-payment-layout{grid-template-columns:1fr;gap:10px}.manual-payment-panel,.manual-payment-summary{padding:14px}}

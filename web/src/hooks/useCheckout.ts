@@ -83,7 +83,7 @@ export function useCheckout({
     setIdempotencyKey(key);
     try {
       const payload = buildCheckoutPayload(cart, {
-        deliveryZone, deliveryRegion, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
+        deliveryZone, deliveryRegion, deliveryCity, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
       }, key, paymentMethod, promoCode);
       const created = await request<{ id: string; totalAmount: number | string }>('/orders/checkout', {
         method: 'POST',

@@ -12,6 +12,7 @@ type CartSectionProps = {
   token: string;
   deliveryZone: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL';
   deliveryRegion: string;
+  deliveryCity: string;
   deliveryCountry: string;
   deliveryAddress: string;
   deliveryNeighborhood: string;
@@ -25,6 +26,7 @@ type CartSectionProps = {
   onRemove: (variantId: string) => void;
   onDeliveryZoneChange: (value: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL') => void;
   onDeliveryRegionChange: (value: string) => void;
+  onDeliveryCityChange: (value: string) => void;
   onDeliveryCountryChange: (value: string) => void;
   onDeliveryAddressChange: (value: string) => void;
   onDeliveryNeighborhoodChange: (value: string) => void;
@@ -60,7 +62,7 @@ const PROVIDERS: Array<{ code: CheckoutPaymentProvider; label: string }> = [
 
 export default function CartSection({
   view, cart, total, shopCount, submitting, token,
-  deliveryZone, deliveryRegion, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
+  deliveryZone, deliveryRegion, deliveryCity, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
   uncertain, uncertainShop, paymentOperators,
   onQuantityChange, onRemove, onDeliveryZoneChange, onDeliveryRegionChange, onDeliveryCountryChange, onDeliveryAddressChange, onDeliveryNeighborhoodChange,
   onDeliveryNotesChange, onUseCurrentLocation, onClearLocation, onCheckout,
@@ -134,8 +136,9 @@ export default function CartSection({
                   <option value="INTERNATIONAL">International</option>
                 </select>
               </label>
-              {deliveryZone === 'MALI_REGION' && <label className="field">Région et ville / localité de destination *
-                <input required minLength={2} maxLength={100} list="suguba-mali-regions" value={deliveryRegion} disabled={submitting} onChange={(event) => onDeliveryRegionChange(event.target.value)} placeholder="Choisir une région ou saisir « Région — ville »" aria-describedby="suguba-region-help" />
+              {deliveryZone === 'MALI_REGION' && <>
+                <label className="field">Région de destination *
+                <input required minLength={2} maxLength={100} list="suguba-mali-regions" value={deliveryRegion} disabled={submitting} onChange={(event) => onDeliveryRegionChange(event.target.value)} placeholder="Choisir ou saisir la région" />
                 <datalist id="suguba-mali-regions">
                   <option value="Kayes" />
                   <option value="Nioro" />
@@ -157,8 +160,11 @@ export default function CartSection({
                   <option value="Ménaka" />
                   <option value="Kidal" />
                 </datalist>
-                <small id="suguba-region-help">Sélectionnez votre région. Si votre ville ou localité est différente, précisez-la après la région (ex. : Ségou — San).</small>
-              </label>}
+                </label>
+                <label className="field">Ville / localité de destination *
+                  <input required minLength={2} maxLength={100} value={deliveryCity} disabled={submitting} onChange={(event) => onDeliveryCityChange(event.target.value)} placeholder="Ex. : San, Kayes, Koutiala…" />
+                </label>
+              </>}
               {deliveryZone === 'INTERNATIONAL' && <label className="field">Pays de destination *
                 <input required minLength={2} maxLength={100} value={deliveryCountry} disabled={submitting} onChange={(event) => onDeliveryCountryChange(event.target.value)} placeholder="Ex. : Sénégal, Côte d’Ivoire, France…" />
               </label>}
@@ -193,7 +199,7 @@ export default function CartSection({
               })}
             </fieldset>
             {shopCount > 1 && <p className="cart-multi-shop-note">Une commande sera créée pour chaque boutique, dans un checkout unique.</p>}
-            {token ? <button className="primary-button cart-checkout-button" type="button" disabled={submitting || uncertain || (!hasGps && deliveryAddress.trim().length < 5) || (deliveryZone === 'MALI_REGION' && deliveryRegion.trim().length < 2) || (deliveryZone === 'INTERNATIONAL' && deliveryCountry.trim().length < 2) || (paymentChoice !== "CASH_ON_DELIVERY" && (!selectedOperator?.enabled || !selectedOperator.phone))} onClick={() => onCheckout(paymentChoice === "CASH_ON_DELIVERY" ? "CASH_ON_DELIVERY" : "MOBILE_MONEY", paymentChoice === "CASH_ON_DELIVERY" ? undefined : paymentChoice, promoCode)}>{submitting ? "Validation en cours…" : `Encaisser & Commander (${money(total)})`}　→</button> : <button className="primary-button cart-checkout-button" type="button" onClick={onLogin}>Se connecter pour commander</button>}
+            {token ? <button className="primary-button cart-checkout-button" type="button" disabled={submitting || uncertain || (!hasGps && deliveryAddress.trim().length < 5) || (deliveryZone === 'MALI_REGION' && (deliveryRegion.trim().length < 2 || deliveryCity.trim().length < 2)) || (deliveryZone === 'INTERNATIONAL' && deliveryCountry.trim().length < 2) || (paymentChoice !== "CASH_ON_DELIVERY" && (!selectedOperator?.enabled || !selectedOperator.phone))} onClick={() => onCheckout(paymentChoice === "CASH_ON_DELIVERY" ? "CASH_ON_DELIVERY" : "MOBILE_MONEY", paymentChoice === "CASH_ON_DELIVERY" ? undefined : paymentChoice, promoCode)}>{submitting ? "Validation en cours…" : `Encaisser & Commander (${money(total)})`}　→</button> : <button className="primary-button cart-checkout-button" type="button" onClick={onLogin}>Se connecter pour commander</button>}
             <p className="cart-secure-note"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10" width="14" height="11" rx="2"/><path d="M8 10V7a4 4 0 1 1 8 0v3"/></svg> Paiement sécurisé • Modification possible avant livraison</p>
           </aside>
         </>

@@ -83,7 +83,7 @@ export default function CartSection({
     <main className="cart-page">
       <div className="cart-page-heading"><div><p className="eyebrow">Accueil　›　Mon panier</p><h1>Mon Panier ({cart.reduce((sum, line) => sum + line.quantity, 0)} articles)</h1><p>Commandes auprès de vos commerçants SuguBa</p></div><button type="button" className="cart-clear-button" disabled={submitting || cart.length === 0} onClick={() => cart.forEach((line) => onRemove(line.variant.id))}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-7 4v7m6-7v7M6 6l1 15h10l1-15"/></svg> Vider le panier</button></div>
 
-      {cart.length === 0 ? <p>{paymentStep ? 'Votre commande est créée. Terminez le paiement ci-dessus.' : 'Votre panier est vide.'}</p> : (
+      {cart.length === 0 ? <p>{'Votre panier est vide.'}</p> : (
         <>
           <div className="cart-list">
             {groupedCart.map((group) => (

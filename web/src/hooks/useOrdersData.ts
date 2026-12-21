@@ -29,12 +29,6 @@ export function useOrdersData(view: View, token: string, user: User | null) {
   useEffect(() => {
     if (view !== 'orders') return;
     void loadOrders();
-    const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void loadOrders();
-    }, 30000);
-    const onFocus = () => void loadOrders();
-    window.addEventListener('focus', onFocus);
-    return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
   }, [view, loadOrders]);
 
   return { orders, setOrders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders };

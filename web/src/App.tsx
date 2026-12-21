@@ -398,12 +398,11 @@ export default function App() {
         onLogin={() => setView('account')}
       />
 
-      <ManualPaymentSection
+      {view.startsWith('payment-') && <ManualPaymentSection
         paymentStep={paymentStep}
         submitting={paymentSubmitting}
         onSubmit={(input) => void submitManualPayment(input)}
-        onBackToOrders={() => setView('orders')}
-      />
+      />}
 
       <OrdersSection
         view={view}

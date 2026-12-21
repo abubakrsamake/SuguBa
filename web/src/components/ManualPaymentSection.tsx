@@ -6,7 +6,6 @@ type Props = {
   paymentStep: PaymentStep | null;
   submitting: boolean;
   onSubmit: (input: { payerPhone: string; transactionReference: string; proof: File }) => void;
-  onBackToOrders: () => void;
 };
 
 const OPERATOR_COPY = {
@@ -15,7 +14,7 @@ const OPERATOR_COPY = {
   WAVE: { title: 'Paiement Wave', short: 'Wave', instruction: 'Ouvrez Wave, envoyez le montant exact au compte indiqué, puis renseignez la référence de transaction.', phoneLabel: 'Compte Wave bénéficiaire' },
 } as const;
 
-export default function ManualPaymentSection({ paymentStep, submitting, onSubmit, onBackToOrders }: Props) {
+export default function ManualPaymentSection({ paymentStep, submitting, onSubmit }: Props) {
   const [payerPhone, setPayerPhone] = useState('');
   const [transactionReference, setTransactionReference] = useState('');
   const [proof, setProof] = useState<File | null>(null);
@@ -58,7 +57,6 @@ export default function ManualPaymentSection({ paymentStep, submitting, onSubmit
           <p>Référence de commande</p><strong>{paymentStep.groupId}</strong>
           <p>Total à payer</p><strong>{money(paymentStep.amount)}</strong>
           <p className="muted">Besoin d’aide ? Contactez l’assistance SuguBa.</p>
-          <button type="button" className="text-button" onClick={onBackToOrders}>Consulter mes commandes</button>
         </aside>
       </div>
     </main>

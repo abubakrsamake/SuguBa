@@ -2280,3 +2280,54 @@ body { background: #f8f9f6; }
 .customer-order-details dd{margin:0;color:#2d3d32;font-size:.73rem;font-weight:650;overflow-wrap:anywhere}
 .order-details-toggle{margin-left:auto;white-space:nowrap}
 @media(max-width:560px){.customer-notifications-panel{position:fixed;top:72px;right:12px}.customer-order-details dl{grid-template-columns:1fr}.order-details-toggle{margin-left:0}}
+
+
+/* Notifications flottantes globales : visibles sans remonter la page */
+.toast-viewport {
+  position: fixed;
+  z-index: 3000;
+  right: max(22px, env(safe-area-inset-right));
+  bottom: max(22px, env(safe-area-inset-bottom));
+  width: min(420px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+.app-toast {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 11px;
+  padding: 14px 14px;
+  border: 1px solid rgba(148,163,184,.22);
+  border-radius: 16px;
+  background: rgba(255,255,255,.97);
+  color: #172033;
+  box-shadow: 0 16px 48px rgba(15,23,42,.18);
+  backdrop-filter: blur(14px);
+  font-size: .92rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  animation: app-toast-in .24s ease-out both;
+  pointer-events: auto;
+}
+.app-toast-error { border-left: 4px solid #dc2626; }
+.app-toast-success { border-left: 4px solid #16a34a; }
+.app-toast-icon {
+  width: 30px; height: 30px; display: grid; place-items: center;
+  border-radius: 50%; font-weight: 800;
+}
+.app-toast-error .app-toast-icon { background: #fee2e2; color: #b91c1c; }
+.app-toast-success .app-toast-icon { background: #dcfce7; color: #15803d; }
+.app-toast button {
+  padding: 0; width: 28px; height: 28px; border-radius: 50%;
+  background: #f1f5f9; color: #475569; font-size: 1.2rem;
+}
+@keyframes app-toast-in {
+  from { opacity: 0; transform: translate3d(18px, 12px, 0); }
+  to { opacity: 1; transform: translate3d(0,0,0); }
+}
+@media (max-width: 600px) {
+  .toast-viewport { right: 12px; bottom: max(12px, env(safe-area-inset-bottom)); width: calc(100vw - 24px); }
+}

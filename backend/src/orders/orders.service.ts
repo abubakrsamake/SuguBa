@@ -1187,7 +1187,18 @@ export class OrdersService {
       }
     }
     const labels: Partial<Record<OrderStatus, string>> = { [OrderStatus.PENDING]: 'en attente', [OrderStatus.CONFIRMED]: 'confirmée', [OrderStatus.DELIVERING]: 'en livraison', [OrderStatus.DELIVERED]: 'livrée', [OrderStatus.CANCELLED]: 'annulée', [OrderStatus.PARTIALLY_REFUNDED]: 'partiellement remboursée', [OrderStatus.REFUNDED]: 'remboursée' };
-    await notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.change_order_status, { type: 'ORDER_STATUS_CHANGED', title: 'Mise à jour de commande', message: `La commande ${order.id.slice(0, 8)} est maintenant ${labels[status]}.`, link: '/orders' });
+    await Promise.all([
+      this.prisma.notification.create({
+        data: {
+          userId: order.customerId,
+          type: 'ORDER_STATUS_CHANGED',
+          title: 'Votre commande a été mise à jour',
+          message: `La commande ${order.id.slice(0, 8)} est maintenant ${labels[status]}.`,
+          link: '/orders',
+        },
+      }),
+      notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.change_order_status, { type: 'ORDER_STATUS_CHANGED', title: 'Mise à jour de commande', message: `La commande ${order.id.slice(0, 8)} est maintenant ${labels[status]}.`, link: '/orders' }),
+    ]);
     return updatedOrder;
   }
 }

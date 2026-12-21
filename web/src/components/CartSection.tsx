@@ -67,9 +67,6 @@ export default function CartSection({
   onViewOrders, onResume, onLogin,
 }: CartSectionProps) {
   const [paymentChoice, setPaymentChoice] = useState<'CASH_ON_DELIVERY' | CheckoutPaymentProvider>('CASH_ON_DELIVERY');
-  const [payerPhone, setPayerPhone] = useState('');
-  const [transactionReference, setTransactionReference] = useState('');
-  const [proof, setProof] = useState<File | null>(null);
   const [promoInput, setPromoInput] = useState('');
   const [promoCode, setPromoCode] = useState('');
   const hasGps = deliveryLatitude !== null && deliveryLongitude !== null;

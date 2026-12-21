@@ -70,7 +70,7 @@ export type Order = {
   cancellationReason?: string | null;
   totalAmount: number | string;
   shop: { name: string } | null;
-  orderGroup?: { id: string; deliveryZone: string; deliveryRegion?: string | null; deliveryCountry?: string | null; deliveryQuoteStatus: string; transportCompany?: string | null; transportQuoteNote?: string | null; transportQuoteAmount?: number | string | null } | null;
+  orderGroup?: { id: string; deliveryZone: string; deliveryRegion?: string | null; deliveryCity?: string | null; deliveryCountry?: string | null; deliveryQuoteStatus: string; transportCompany?: string | null; transportQuoteNote?: string | null; transportQuoteAmount?: number | string | null } | null;
 };
 export type View = 'home' | 'catalog' | 'shops' | 'cart' | 'orders' | 'product' | 'shop' | 'account' | 'favorites' | 'messages' | 'merchant-register' | 'merchant-space' | 'payment-orange-money' | 'payment-moov-money' | 'payment-wave';
 export type Conversation = { id: string; shop: { name: string }; customer: { name: string } };

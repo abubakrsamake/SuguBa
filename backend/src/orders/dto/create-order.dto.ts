@@ -42,6 +42,9 @@ export class CreateOrderDto {
   deliveryRegion?: string;
 
   @IsOptional() @IsString() @MaxLength(100)
+  deliveryCity?: string;
+
+  @IsOptional() @IsString() @MaxLength(100)
   deliveryCountry?: string;
 
 

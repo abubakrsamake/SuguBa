@@ -2134,3 +2134,23 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 
 /* Order details now open in a modal, so the list uses the full workspace width. */
 .orders-module { grid-template-columns: minmax(0, 1fr); }
+
+
+/* Delivery quote administration — compact form cards, consistent with delivery workspace. */
+.delivery-quotes-panel{display:grid;gap:13px}
+.delivery-quotes-panel>.panel-header{align-items:flex-start}
+.delivery-quotes-list{display:grid;gap:10px}
+.delivery-quote-card{display:grid;gap:12px;min-width:0;padding:13px 14px;border:1px solid var(--sg-border);border-radius:12px;background:#fff}
+.delivery-quote-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.delivery-quote-card-heading>div{display:grid;gap:4px;min-width:0}
+.delivery-quote-card-heading strong{color:var(--sg-ink);font-size:.78rem}
+.delivery-quote-card-heading span:not(.delivery-quote-status){color:var(--sg-muted);font-size:.68rem;overflow-wrap:anywhere}
+.delivery-quote-status{flex:0 0 auto;padding:5px 8px;border-radius:999px;background:#fff4df;color:#91621e;font-size:.64rem;font-weight:750}
+.delivery-quote-fields{display:grid;grid-template-columns:minmax(180px,.9fr) minmax(150px,.65fr) minmax(220px,1.4fr);gap:10px}
+.delivery-quote-fields label{display:grid;gap:5px;min-width:0;color:var(--sg-muted);font-size:.67rem;font-weight:700}
+.delivery-quote-fields input{width:100%;min-width:0;min-height:37px;padding:8px 10px;border:1px solid var(--sg-border);border-radius:8px;background:#fff;color:var(--sg-ink);font:inherit;font-size:.73rem}
+.delivery-quote-fields input:focus{outline:2px solid #c49a5555;border-color:#b99a62}
+.delivery-quote-card-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.delivery-quote-card-footer small{color:var(--sg-muted);font-size:.65rem;line-height:1.45}
+@media(max-width:760px){.delivery-quote-fields{grid-template-columns:1fr 1fr}.delivery-quote-note-field{grid-column:1/-1}}
+@media(max-width:480px){.delivery-quote-fields{grid-template-columns:1fr}.delivery-quote-note-field{grid-column:auto}.delivery-quote-card-footer{align-items:stretch;flex-direction:column}.delivery-quote-card-footer button{width:100%}}

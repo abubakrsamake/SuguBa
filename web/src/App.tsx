@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useState } from 'react';
 import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';
 import FavoritesSection from './components/FavoritesSection';
@@ -16,8 +16,6 @@ import StoreHeader from './components/StoreHeader';
 import { useCatalogData } from './hooks/useCatalogData';
 import { useOrdersData } from './hooks/useOrdersData';
 import { useShopData } from './hooks/useShopData';
-import { useFavoritesData } from './hooks/useFavoritesData';
-import { useMessagesData } from './hooks/useMessagesData';
 import { useShopFollowData } from './hooks/useShopFollowData';
 import { useGoogleSignIn } from './hooks/useGoogleSignIn';
 import { useCheckout } from './hooks/useCheckout';
@@ -31,6 +29,7 @@ import { useCustomerLogout } from './hooks/useCustomerLogout';
 import { useStoreNavigation } from './hooks/useStoreNavigation';
 import { usePaymentStepNavigation } from './hooks/usePaymentStepNavigation';
 import { useToastAutoDismiss } from './hooks/useToastAutoDismiss';
+import { useCustomerCommunicationData } from './hooks/useCustomerCommunicationData';
 
 export default function App() {
   const { view, setView, selectedProduct, selectedShopId, detailQuantity, setDetailQuantity, openShop: navigateToShop, openProduct } = useStoreNavigation();
@@ -73,23 +72,14 @@ export default function App() {
   const { cart, setCart, addToCart, total, shopCount, cartCount } = useCartData(setError, setNotice);
   const { followedShops, setFollowedShops } =
     useShopFollowData(view, token, selectedShopId, selectedProduct?.shopId ?? '', setError);
-  const [messageBody, setMessageBody] = useState('');
-  const [sectionError, setSectionError] = useState('');
-  const [refresh, setRefresh] = useState(0);
-  const { favorites, setFavorites, favoritesPage, setFavoritesPage } =
-    useFavoritesData(token, view, refresh, setSectionError);
   const {
-    conversations, setConversations, conversationPage, setConversationPage,
+    messageBody, setMessageBody, sectionError, refresh, setRefresh,
+    favorites, favoritesPage, setFavoritesPage,
+    conversations, conversationPage, setConversationPage,
     conversationId, setConversationId, messages, setMessages, messagePage, setMessagePage,
-  } = useMessagesData(token, view, refresh, setSectionError);
+    clearRelatedSessionData,
+  } = useCustomerCommunicationData({ token, view });
   const googleClientId = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID;
-
-  const clearRelatedSessionData = useCallback(() => {
-    setFavorites(null);
-    setConversations(null);
-    setMessages(null);
-    setConversationId('');
-  }, []);
 
   const {
     sessionToken,

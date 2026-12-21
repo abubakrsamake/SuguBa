@@ -28,7 +28,7 @@ const destination = {
   deliveryNotes: '  Appeler à l’arrivée  ',
 };
 
-test('builds one parent checkout with every shop item and a shared destination', () => {
+test('builds one parent checkout with every shop item and separate region and city destination', () => {
   const payload = buildCheckoutPayload([
     makeLine({ shopId: 'shop-1', variantId: 'variant-1' }),
     makeLine({ shopId: 'shop-2', shopName: 'Boutique 2', variantId: 'variant-2', quantity: 3 }),

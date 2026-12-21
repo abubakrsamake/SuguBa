@@ -451,6 +451,7 @@ model OrderGroup {
   deliveryLongitude Float?
   deliveryZone      DeliveryZone       @default(BAMAKO)
   deliveryRegion    String?
+  deliveryCity      String?
   deliveryCountry   String?
   deliveryQuoteStatus DeliveryQuoteStatus @default(NOT_REQUIRED)
   transportCompany  String?

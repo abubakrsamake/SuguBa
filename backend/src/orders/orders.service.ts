@@ -305,6 +305,7 @@ export class OrdersService {
             deliveryLongitude: dto.deliveryLongitude ?? null,
             deliveryZone: dto.deliveryZone,
             deliveryRegion: dto.deliveryRegion?.trim() || null,
+            deliveryCity: dto.deliveryCity?.trim() || null,
             deliveryCountry: dto.deliveryCountry?.trim() || (dto.deliveryZone === 'INTERNATIONAL' ? null : 'Mali'),
             deliveryQuoteStatus: quoteRequired ? 'QUOTE_REQUIRED' : 'NOT_REQUIRED',
             subtotalProducts: subtotal,

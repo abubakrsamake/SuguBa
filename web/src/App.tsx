@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';
 import FavoritesSection from './components/FavoritesSection';
@@ -24,9 +24,8 @@ import { useGoogleSignIn } from './hooks/useGoogleSignIn';
 import { useCheckout } from './hooks/useCheckout';
 import { useCartData } from './hooks/useCartData';
 import { useCustomerSession } from './hooks/useCustomerSession';
-import type {
-  Product, User, View, Conversation,
-} from './types/marketplace';
+import type { Product, User, View } from './types/marketplace';
+import { useStorefrontActions } from './hooks/useStorefrontActions';
 
 export default function App() {
   const [view, setView] = useState<View>('home');
@@ -177,73 +176,22 @@ export default function App() {
     setView(nextView);
   }, [paymentStep]);
 
-  const favorite = async (productId: string, remove = false) => {
-    if (!await requireSession()) return;
-    try {
-      await request(`/favorites/${productId}`, {
-        method: remove ? 'DELETE' : 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setNotice(remove ? 'Produit retiré des favoris.' : 'Produit ajouté aux favoris.');
-      setRefresh((value) => value + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Action impossible.');
-    }
-  };
-
-  const followShop = async (shopId: string) => {
-    if (!await requireSession()) return;
-    const following = followedShops.has(shopId);
-    setError('');
-    try {
-      await request(`/catalog/shops/${shopId}/follow`, {
-        method: following ? 'DELETE' : 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setFollowedShops((current) => {
-        const next = new Set(current);
-        if (following) next.delete(shopId);
-        else next.add(shopId);
-        return next;
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Suivi de la boutique impossible.');
-    }
-  };
-
-  const contactShop = async (shopId: string) => {
-    if (!await requireSession()) return;
-    try {
-      const conversation = await request<Conversation>('/conversations', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ shopId }),
-      });
-      setConversationId(conversation.id);
-      setMessagePage(1);
-      setMessages(null);
-      setView('messages');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Discussion indisponible.');
-    }
-  };
-
-  const sendMessage = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!messageBody.trim() || !await requireSession()) return;
-    try {
-      await request(`/conversations/${conversationId}/messages`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ body: messageBody }),
-      });
-      setMessageBody('');
-      setMessagePage(1);
-      setRefresh((value) => value + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Envoi impossible.');
-    }
-  };
+  const { favorite, followShop, contactShop, sendMessage } = useStorefrontActions({
+    token,
+    requireSession,
+    followedShops,
+    setFollowedShops,
+    setNotice,
+    setError,
+    setRefresh,
+    setConversationId,
+    setMessagePage,
+    setMessages,
+    setView,
+    messageBody,
+    conversationId,
+    setMessageBody,
+  });
 
   return (
     <div className="page-shell storefront-shell">
@@ -492,7 +440,7 @@ export default function App() {
         onConversationPageChange={setConversationPage}
         onMessagePageChange={setMessagePage}
         onMessageBodyChange={setMessageBody}
-        onSendMessage={(event) => void sendMessage(event)}
+        onSendMessage={(event) => { event.preventDefault(); void sendMessage(); }}
       />      )}
     </div>
   );

@@ -12,6 +12,7 @@ type UseCheckoutOptions = {
   cart: CartLine[];
   deliveryZone: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL';
   deliveryRegion: string;
+  deliveryCity: string;
   deliveryCountry: string;
   deliveryAddress: string;
   deliveryNeighborhood: string;
@@ -29,6 +30,7 @@ export function useCheckout({
   cart,
   deliveryZone,
   deliveryRegion,
+  deliveryCity,
   deliveryCountry,
   deliveryAddress,
   deliveryNeighborhood,
@@ -61,7 +63,7 @@ export function useCheckout({
     setIdempotencyKey('');
     setUncertain(false);
     setUncertainShop('');
-  }, [cart, deliveryZone, deliveryRegion, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes]);
+  }, [cart, deliveryZone, deliveryRegion, deliveryCity, deliveryCountry, deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes]);
 
   const checkout = async (paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY', provider?: CheckoutPaymentProvider, promoCode?: string) => {
     const hasGps = deliveryLatitude !== null && deliveryLongitude !== null;

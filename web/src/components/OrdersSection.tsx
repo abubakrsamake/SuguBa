@@ -29,6 +29,7 @@ export default function OrdersSection({
   onPageChange,
 }: OrdersSectionProps) {
   const [accepting, setAccepting] = useState<string | null>(null);
+  const [cancelling, setCancelling] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const acceptQuote = async (groupId: string) => {
     if (!token || accepting) return;
@@ -36,6 +37,28 @@ export default function OrdersSection({
     try { await request('/orders/groups/' + groupId + '/delivery-quote/accept', { method: 'PATCH', headers: { Authorization: 'Bearer ' + token } }); onRefresh(); }
     catch (reason) { setActionError(reason instanceof Error ? reason.message : 'Acceptation du devis impossible.'); }
     finally { setAccepting(null); }
+  };
+  const cancelOrder = async (orderId: string) => {
+    if (!token || accepting || cancelling) return;
+    const reason = window.prompt('Motif de l’annulation (5 caractères minimum) :');
+    if (reason === null) return;
+    if (reason.trim().length < 5) {
+      setActionError('Le motif doit contenir au moins 5 caractères.');
+      return;
+    }
+    setCancelling(orderId); setActionError('');
+    try {
+      await request('/orders/' + orderId + '/status', {
+        method: 'PATCH',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status: 'CANCELLED', reason: reason.trim() }),
+      });
+      onRefresh();
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : 'Annulation impossible.');
+    } finally {
+      setCancelling(null);
+    }
   };
   if (view !== 'orders') return null;
 
@@ -55,6 +78,8 @@ export default function OrdersSection({
               <span>{orderStatus[order.status] ?? order.status}</span><strong>{money(order.totalAmount)}</strong>
               {order.orderGroup?.deliveryQuoteStatus === 'QUOTED' && <div className="order-delivery-quote"><p>Devis transport : <strong>{money(order.orderGroup.transportQuoteAmount ?? 0)}</strong></p><p>{order.orderGroup.transportCompany ?? 'Transporteur à confirmer'} · {order.orderGroup.deliveryRegion ?? order.orderGroup.deliveryCountry ?? 'Destination'}</p>{order.orderGroup.transportQuoteNote && <p>{order.orderGroup.transportQuoteNote}</p>}<button type="button" disabled={accepting !== null} onClick={() => void acceptQuote(order.orderGroup!.id)}>{accepting === order.orderGroup.id ? 'Acceptation…' : 'Accepter le devis et continuer'}</button></div>}
               {order.orderGroup?.deliveryQuoteStatus === 'QUOTE_REQUIRED' && <p>Devis de transport en attente de SuguBa. Aucun frais ne sera ajouté avant votre acceptation.</p>}
+              {order.status === 'PENDING' && !order.paidAt && <button type="button" className="text-button" disabled={cancelling !== null || accepting !== null} onClick={() => void cancelOrder(order.id)}>{cancelling === order.id ? 'Annulation…' : 'Annuler la commande'}</button>}
+              {order.status === 'CANCELLED' && <p className="muted">Commande annulée{order.cancellationReason ? ' : ' + order.cancellationReason : '.'}</p>}
             </article>
           ))}
           {!loading && !error && <Pagination page={page} total={total} pageSize={20} onChange={onPageChange} />}

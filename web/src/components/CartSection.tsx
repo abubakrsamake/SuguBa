@@ -6,7 +6,7 @@ type Props = {
   onQuantityChange: (variantId: string, delta: number) => void; onRemove: (variantId: string) => void; onContinue: () => void; onHome: () => void;
 };
 
-export default function CartSection({ view, cart, total, shopCount, submitting, onQuantityChange, onRemove, onContinue }: Props) {
+export default function CartSection({ view, cart, total, shopCount, submitting, onQuantityChange, onRemove, onContinue, onHome }: Props) {
   if (view !== 'cart') return null;
   const count = cart.reduce((sum, line) => sum + line.quantity, 0);
   const groups = cart.reduce<Array<{ id: string; name: string; lines: CartLine[] }>>((acc, line) => {

@@ -986,8 +986,7 @@ export class DeliveryService {
     order: { id: string; customerId: string; driverId: string | null; shopId: string },
     method: DeliveryConfirmationMethod,
   ) {
-    const shop = await tx.shop.findUnique({ where: { id: order.shopId }, select: { userId: true } });
-    const recipients = [...new Set([order.customerId, order.driverId, shop?.userId].filter((id): id is string => Boolean(id)))];
+    const recipients = [...new Set([order.customerId, order.driverId].filter((id): id is string => Boolean(id)))];
     if (!recipients.length) return;
     await tx.notification.createMany({
       data: recipients.map((userId) => ({

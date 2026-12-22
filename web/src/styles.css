@@ -2816,3 +2816,29 @@ body { background: #f8f9f6; }
 .order-live-tracking>small,.tracking-unavailable small{color:var(--muted-ink);font-size:.65rem}
 .tracking-unavailable{display:grid;gap:5px}
 .tracking-unavailable strong{font-size:.78rem;color:#785d22}
+
+
+/* Embedded customer delivery route */
+.tracking-map-frame {
+  width: 100%;
+  height: 280px;
+  margin: 14px 0 10px;
+  overflow: hidden;
+  border: 1px solid #dbe3ef;
+  border-radius: 12px;
+  background: #f1f5f9;
+}
+.tracking-map-frame iframe {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 0;
+}
+.tracking-destination-missing {
+  margin: 12px 0;
+  color: #64748b;
+  font-size: 0.88rem;
+}
+@media (max-width: 640px) {
+  .tracking-map-frame { height: 220px; }
+}

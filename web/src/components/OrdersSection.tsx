@@ -32,6 +32,8 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [orderDetail, setOrderDetail] = useState<any>(null);
+  const [detailLoading, setDetailLoading] = useState(false);
   const [filter, setFilter] = useState<OrderFilter>('ACTIVE');
   const [search, setSearch] = useState('');
 
@@ -43,6 +45,19 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   }), [orders, filter, search]);
 
   const selectedOrder = visibleOrders.find((order) => order.id === selectedOrderId) ?? visibleOrders[0] ?? null;
+
+  useEffect(() => {
+    if (!token || !selectedOrder?.id) { setOrderDetail(null); return; }
+    let active = true;
+    setDetailLoading(true);
+    request('/orders/' + selectedOrder.id, { headers: { Authorization: 'Bearer ' + token } })
+      .then((detail) => { if (active) setOrderDetail(detail); })
+      .catch(() => { if (active) setOrderDetail(null); })
+      .finally(() => { if (active) setDetailLoading(false); });
+    return () => { active = false; };
+  }, [token, selectedOrder?.id, orders]);
+
+  const detailOrder = orderDetail?.id === selectedOrder?.id ? orderDetail : selectedOrder;
 
   const acceptQuote = async (groupId: string) => {
     if (!token || accepting) return;
@@ -78,12 +93,12 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
     COMPLETED: orders.filter((order) => filterFor(order) === 'COMPLETED').length,
     CANCELLED: orders.filter((order) => filterFor(order) === 'CANCELLED').length,
   };
-  const status = selectedOrder?.status ?? '';
+  const status = detailOrder?.status ?? '';
   const progress = status === 'DELIVERED' ? 3 : status === 'DELIVERING' ? 2 : status === 'CONFIRMED' ? 1 : 0;
   const group = selectedOrder?.orderGroup;
   const quotePending = group?.deliveryQuoteStatus === 'QUOTE_REQUIRED';
   const quoted = group?.deliveryQuoteStatus === 'QUOTED';
-  const isPending = status === 'PENDING' && !selectedOrder?.paidAt;
+  const isPending = status === 'PENDING' && !detailOrder?.paidAt;
 
   return (
     <main className="orders-page">
@@ -149,14 +164,15 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                   <div className="order-delivery-quote"><div><strong>Devis transport : {money(group.transportQuoteAmount ?? 0)}</strong><p>{group.transportCompany ?? 'Transporteur à confirmer'} · {[group.deliveryRegion, group.deliveryCity, group.deliveryCountry].filter(Boolean).join(' — ') || 'Destination'}</p>{group.transportQuoteNote && <p>{group.transportQuoteNote}</p>}</div><button type="button" disabled={accepting !== null} onClick={() => void acceptQuote(group.id)}>{accepting === group.id ? 'Acceptation…' : 'Accepter le devis'}</button></div>
                 )}
 
-                <div className="order-detail-shop"><div className="order-shop-icon">▦</div><div><strong>{selectedOrder.shop?.name ?? 'Boutique SuguBa'}</strong><small>Boutique partenaire</small></div><span className="shop-verified-label">Vendeur</span></div>
+                <div className="order-detail-shop"><div className="order-shop-icon">▦</div><div><strong>{selectedOrder.shop?.name ?? 'Boutique SuguBa'}</strong><small>{detailLoading ? 'Chargement des détails…' : 'Boutique partenaire'}</small></div><span className="shop-verified-label">Vendeur</span></div>
+                {detailOrder?.driver && <div className="order-driver-contact"><span className="driver-avatar">⌖</span><span><strong>{detailOrder.driver.name}</strong><small>Livreur affecté à votre commande</small></span>{detailOrder.driver.phone && <a href={'tel:' + detailOrder.driver.phone}>Appeler le livreur · {detailOrder.driver.phone}</a>}</div>}
                 <div className="order-items-list">
                   <h3>Articles commandés</h3>
-                  {(selectedOrder.items ?? []).map((item) => <div className="order-item-row" key={item.id}><span><strong>Article</strong><small>Variante · {item.variantId.slice(0, 8)}</small></span><span>× {item.quantity}</span><strong>{money(item.totalPrice)}</strong></div>)}
-                  {!selectedOrder.items?.length && <p className="muted">Le détail des articles n’est pas disponible.</p>}
+                  {(detailOrder?.items ?? selectedOrder.items ?? []).map((item: any) => <div className="order-item-row" key={item.id}><span><strong>{item.product?.name ?? 'Article'}</strong><small>{[item.variant?.size, item.variant?.color].filter(Boolean).join(' · ') || 'Variante'}</small></span><span>× {item.quantity}</span><strong>{money(item.totalPrice)}</strong></div>)}
+                  {!(detailOrder?.items ?? selectedOrder.items)?.length && <p className="muted">Le détail des articles n’est pas disponible.</p>}
                 </div>
                 <div className="order-payment-address">
-                  <div><h3>▣ Paiement</h3><strong>{selectedOrder.paymentMethod === 'CASH_ON_DELIVERY' ? 'Paiement à la livraison' : 'Mobile Money'}</strong><small>{selectedOrder.paidAt ? 'Paiement confirmé' : 'Paiement en attente de confirmation'}</small>{selectedOrder.paidAt && <small>Payé le {dateLabel(selectedOrder.paidAt)}</small>}</div>
+                  <div><h3>▣ Paiement</h3><strong>{detailOrder?.paymentMethod === 'CASH_ON_DELIVERY' ? 'Paiement à la livraison' : 'Mobile Money'}</strong><small>{detailOrder?.paidAt ? 'Paiement confirmé' : 'Paiement en attente de confirmation'}</small>{detailOrder?.paidAt && <small>Payé le {dateLabel(detailOrder?.paidAt)}</small>}</div>
                   <div><h3>⌖ Livraison</h3><strong>{group?.deliveryCity || group?.deliveryRegion || (group?.deliveryZone === 'BAMAKO' ? 'Bamako' : 'Adresse de livraison')}</strong><small>{[group?.deliveryRegion, group?.deliveryCountry].filter(Boolean).join(' · ') || 'Adresse communiquée lors de la commande'}</small></div>
                 </div>
                 <div className="order-total-summary"><div><span>Sous-total / commande</span><strong>{money(selectedOrder.totalAmount)}</strong></div>{group?.deliveryQuoteStatus === 'QUOTED' && <div><span>Devis transport (à accepter)</span><strong>{money(group.transportQuoteAmount ?? 0)}</strong></div>}<div className="order-total-line"><strong>Total de la commande</strong><strong>{money(selectedOrder.totalAmount)}</strong></div></div>

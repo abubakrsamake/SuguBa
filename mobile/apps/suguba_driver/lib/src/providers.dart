@@ -95,6 +95,8 @@ class DriverLocationTracking {
   final ApiClient _client;
   StreamSubscription<Position>? _subscription;
   bool _starting = false;
+  bool _sending = false;
+  Position? _pendingPosition;
   bool get isRunning => _subscription != null;
 
   Future<void> start() async {
@@ -149,15 +151,27 @@ class DriverLocationTracking {
   }
 
   Future<void> _send(Position position) async {
+    // Coalesce rapid GPS updates instead of sending overlapping HTTP requests.
+    _pendingPosition = position;
+    if (_sending) return;
+    _sending = true;
     try {
-      await _client.request<Map<String, dynamic>>(
-        method: 'PATCH',
-        path: '/drivers/me/location',
-        data: {'latitude': position.latitude, 'longitude': position.longitude},
-        parser: (data) => Map<String, dynamic>.from(data as Map),
-      );
-    } catch (error) {
-      debugPrint('SuguBa GPS upload failed: $error');
+      while (_pendingPosition != null) {
+        final next = _pendingPosition!;
+        _pendingPosition = null;
+        try {
+          await _client.request<Map<String, dynamic>>(
+            method: 'PATCH',
+            path: '/drivers/me/location',
+            data: {'latitude': next.latitude, 'longitude': next.longitude},
+            parser: (data) => Map<String, dynamic>.from(data as Map),
+          );
+        } catch (error) {
+          debugPrint('SuguBa GPS upload failed: $error');
+        }
+      }
+    } finally {
+      _sending = false;
     }
   }
 

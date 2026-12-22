@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { request } from '../services/api/client';
 import type { Order, View } from '../types/marketplace';
 import { money } from '../utils/marketplace';

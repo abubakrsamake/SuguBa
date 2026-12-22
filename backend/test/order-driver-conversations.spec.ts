@@ -1,0 +1,75 @@
+import { ForbiddenException, NotFoundException } from '@nestjs/common';
+import { OrderStatus, Role } from '@prisma/client';
+import { ConversationsService } from '../src/conversations/conversations.service';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { RequestUser } from '../src/common/types/request-user.type';
+
+describe('order driver conversations authorization', () => {
+  const order = {
+    id: 'order-1', customerId: 'client-1', driverId: 'driver-current',
+    status: OrderStatus.DELIVERING, shop: { name: 'Boutique' },
+  };
+  const conversation = {
+    id: 'conversation-1', orderId: order.id, customerId: order.customerId,
+    driverId: order.driverId, order: { id: order.id, status: order.status, shop: order.shop },
+    customer: { name: 'Client' }, driver: { name: 'Livreur' },
+  };
+  const client = { id: 'client-1', role: Role.CLIENT } as RequestUser;
+  const currentDriver = { id: 'driver-current', role: Role.DRIVER } as RequestUser;
+
+  function setup(currentOrder = order) {
+    const prisma: any = {
+      order: { findUnique: jest.fn().mockResolvedValue(currentOrder) },
+      orderConversation: { upsert: jest.fn().mockResolvedValue(conversation) },
+      $transaction: jest.fn(async (callback: (tx: any) => Promise<unknown>) => callback({
+        orderMessage: { create: jest.fn().mockResolvedValue({ id: 'message-1', createdAt: new Date(), body: 'Bonjour' }) },
+        orderConversation: { update: jest.fn().mockResolvedValue(conversation) },
+      })),
+    };
+    return { prisma, service: new ConversationsService(prisma as PrismaService) };
+  }
+
+  it('allows the order owner to read the assigned-driver conversation', async () => {
+    const { prisma, service } = setup();
+    await expect(service.orderMessages(client, order.id, 1, 20)).resolves.toMatchObject({ conversation });
+    expect(prisma.orderConversation.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      where: { orderId: order.id },
+      create: { orderId: order.id, customerId: 'client-1', driverId: 'driver-current' },
+    }));
+  });
+
+  it('allows only the currently assigned driver', async () => {
+    const { service } = setup();
+    await expect(service.orderMessages(currentDriver, order.id, 1, 20)).resolves.toMatchObject({ conversation });
+    const previousDriver = { id: 'driver-previous', role: Role.DRIVER } as RequestUser;
+    await expect(service.orderMessages(previousDriver, order.id, 1, 20)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
+  it('denies a different customer and roles outside client/driver', async () => {
+    const { prisma, service } = setup();
+    const otherClient = { id: 'client-other', role: Role.CLIENT } as RequestUser;
+    await expect(service.orderMessages(otherClient, order.id, 1, 20)).rejects.toBeInstanceOf(NotFoundException);
+    const admin = { id: 'admin-1', role: Role.ADMIN } as RequestUser;
+    await expect(service.orderMessages(admin, order.id, 1, 20)).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.orderConversation.upsert).not.toHaveBeenCalled();
+  });
+
+  it('rejects sending after delivery is completed', async () => {
+    const deliveredOrder = { ...order, status: OrderStatus.DELIVERED };
+    const { prisma, service } = setup(deliveredOrder);
+    await expect(service.sendOrderMessage(client, order.id, 'Encore un message')).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('keeps the conversation linked to the new driver after reassignment', async () => {
+    const reassigned = { ...order, driverId: 'driver-new' };
+    const { prisma, service } = setup(reassigned);
+    const newDriver = { id: 'driver-new', role: Role.DRIVER } as RequestUser;
+    await expect(service.orderMessages(newDriver, order.id, 1, 20)).resolves.toMatchObject({ conversation });
+    expect(prisma.orderConversation.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: { customerId: 'client-1', driverId: 'driver-new' },
+    }));
+    const oldDriver = { id: 'driver-current', role: Role.DRIVER } as RequestUser;
+    await expect(service.orderMessages(oldDriver, order.id, 1, 20)).rejects.toBeInstanceOf(NotFoundException);
+  });
+});

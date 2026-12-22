@@ -910,6 +910,7 @@ export class DeliveryService {
             deliveryOtpHash: null,
           },
         });
+        await this.notifyDeliveryCompleted(tx, order, method);
         await this.clearDriverLocationIfNoActiveDeliveries(tx, order.driverId);
         return completed;
       }
@@ -975,8 +976,28 @@ export class DeliveryService {
           deliveryOtpHash: null,
         },
       });
+      await this.notifyDeliveryCompleted(tx, order, method);
       await this.clearDriverLocationIfNoActiveDeliveries(tx, order.driverId);
       return completed;
+  }
+
+  private async notifyDeliveryCompleted(
+    tx: Prisma.TransactionClient,
+    order: { id: string; customerId: string; driverId: string | null; shopId: string },
+    method: DeliveryConfirmationMethod,
+  ) {
+    const shop = await tx.shop.findUnique({ where: { id: order.shopId }, select: { userId: true } });
+    const recipients = [...new Set([order.customerId, order.driverId, shop?.userId].filter((id): id is string => Boolean(id)))];
+    if (!recipients.length) return;
+    await tx.notification.createMany({
+      data: recipients.map((userId) => ({
+        userId,
+        type: 'DELIVERY_COMPLETED',
+        title: 'Livraison confirmée',
+        message: `La commande ${order.id.slice(0, 8)} a été livrée et confirmée (${method === DeliveryConfirmationMethod.CUSTOMER_OTP ? 'code client' : 'confirmation'}).`,
+        link: '/orders',
+      })),
+    });
   }
 
   private async clearDriverLocationIfNoActiveDeliveries(

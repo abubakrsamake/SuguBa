@@ -2576,6 +2576,14 @@ body { background: #f8f9f6; }
 }
 
 
+/* Largeur commune : la boutique, son menu principal, le panier et le checkout
+   partagent toute la largeur disponible de la fenêtre. */
+.storefront-shell {
+  width:100%;
+  max-width:none;
+  margin:0;
+}
+
 /* Panier et finalisation : même conteneur horizontal que la navigation.
    Le menu principal utilise 22px de retrait interne de chaque côté. */
 .storefront-shell .cart-page.cart-page-refined {

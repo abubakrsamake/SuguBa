@@ -615,7 +615,7 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
       await widget.onChanged();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Livraison confirmée.'),
+          const SnackBar(content: Text('Livraison confirmée.')),
         );
       }
     } catch (error) {

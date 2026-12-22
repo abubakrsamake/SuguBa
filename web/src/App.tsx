@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { useCustomerIdentity } from './hooks/useCustomerIdentity';
 import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';

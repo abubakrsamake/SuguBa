@@ -2576,16 +2576,28 @@ body { background: #f8f9f6; }
 }
 
 
-/* One consistent breadcrumb directly below the primary navigation.
-   Its horizontal bounds match the inner content of the main menu. */
+/* Panier et finalisation : même conteneur horizontal que la navigation.
+   Le menu principal utilise 22px de retrait interne de chaque côté. */
+.storefront-shell .cart-page.cart-page-refined {
+  width:100%;
+  max-width:none;
+  margin:0;
+  padding:0 22px;
+}
+.storefront-shell .checkout-page {
+  width:100%;
+  max-width:none;
+  margin:0 0 56px;
+  padding:0 22px;
+}
 .storefront-shell .store-page-breadcrumb {
   display:flex;
   align-items:center;
   flex-wrap:wrap;
   gap:10px;
-  width:calc(100% - 44px);
+  width:100%;
   min-height:42px;
-  margin:0 22px 18px;
+  margin:0 0 18px;
   padding:0;
   color:#77837b;
   font-size:.78rem;
@@ -2615,23 +2627,14 @@ body { background: #f8f9f6; }
   margin-top:0;
 }
 .storefront-shell .cart-page-heading { margin-top:0; }
-.storefront-shell .checkout-page {
+.storefront-shell .checkout-layout {
   width:100%;
   max-width:none;
-  margin:0 0 56px;
-  padding:0;
-}
-.storefront-shell .checkout-layout {
-  width:calc(100% - 44px);
-  max-width:1180px;
-  margin:0 auto;
+  margin:0;
 }
 @media(max-width:760px) {
-  .storefront-shell .store-page-breadcrumb {
-    width:calc(100% - 28px);
-    margin:0 14px 14px;
-    min-height:38px;
-  }
-  .storefront-shell .checkout-layout { width:calc(100% - 28px); }
+  .storefront-shell .cart-page.cart-page-refined,
+  .storefront-shell .checkout-page { padding-left:14px; padding-right:14px; }
+  .storefront-shell .store-page-breadcrumb { min-height:38px; margin-bottom:14px; }
   .storefront-shell .checkout-page { margin-bottom:36px; }
 }

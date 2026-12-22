@@ -13,7 +13,7 @@ type Props = {
   onDeliveryAddressChange: (value: string) => void; onDeliveryNeighborhoodChange: (value: string) => void; onDeliveryNotesChange: (value: string) => void;
   onUseCurrentLocation: () => void; onClearLocation: () => void;
   onCheckout: (paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY', provider?: CheckoutPaymentProvider, promoCode?: string) => void;
-  onViewOrders: () => void; onResume: () => void; onLogin: () => void; onBackToCart: () => void;
+  onViewOrders: () => void; onResume: () => void; onLogin: () => void; onHome: () => void; onCart: () => void;
 };
 
 const providers: Array<{ code: CheckoutPaymentProvider; label: string; mark: string }> = [
@@ -28,7 +28,7 @@ export default function CheckoutSection(props: Props) {
     deliveryAddress, deliveryNeighborhood, deliveryLatitude, deliveryLongitude, deliveryNotes,
     uncertain, uncertainShop, paymentOperators, onDeliveryZoneChange, onDeliveryRegionChange, onDeliveryCityChange,
     onDeliveryCountryChange, onDeliveryAddressChange, onDeliveryNeighborhoodChange, onDeliveryNotesChange,
-    onUseCurrentLocation, onClearLocation, onCheckout, onViewOrders, onResume, onLogin, onBackToCart,
+    onUseCurrentLocation, onClearLocation, onCheckout, onViewOrders, onResume, onLogin, onHome, onCart,
   } = props;
   const [paymentChoice, setPaymentChoice] = useState<'CASH_ON_DELIVERY' | CheckoutPaymentProvider>('CASH_ON_DELIVERY');
   const [promoInput, setPromoInput] = useState('');
@@ -48,7 +48,7 @@ export default function CheckoutSection(props: Props) {
   if (view !== 'checkout') return null;
 
   return <main className="checkout-page">
-    <div className="checkout-heading-row"><button type="button" className="text-button checkout-back-button" onClick={onBackToCart}>← Retour au panier</button><p className="eyebrow checkout-breadcrumb">Accueil　›　Panier　›　Finaliser la commande</p></div>
+    <nav className="breadcrumb checkout-breadcrumb-nav" aria-label="Fil d’Ariane"><button type="button" onClick={onHome}>Accueil</button><span>›</span><button type="button" onClick={onCart}>Panier</button><span>›</span><strong>Finaliser la commande</strong></nav>
     <div className="checkout-layout">
       <section className="checkout-main-card">
         <h1>Finaliser la commande</h1>

@@ -267,6 +267,7 @@ describe('Delivery OTP security', () => {
         updateMany: verifyUpdate,
         findUnique: jest.fn().mockResolvedValue({ ...order, deliveryOtpVerifiedAt: new Date() }),
         update: jest.fn().mockResolvedValue(deliveredOrder),
+        count: jest.fn().mockResolvedValue(0),
       },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
     };

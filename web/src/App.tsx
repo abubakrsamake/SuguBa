@@ -341,6 +341,7 @@ export default function App() {
         total={ordersTotal}
         onRefresh={() => void loadOrders()}
         onPageChange={setOrdersPage}
+        onOpenMessages={() => setView('messages')}
       />
       {view === 'account' && <AccountSection
         token={token}

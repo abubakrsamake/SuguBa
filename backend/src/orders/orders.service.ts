@@ -829,6 +829,22 @@ export class OrdersService {
         },
       });
       if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
+      // Once the order leaves its former driver, clear stale GPS only if no other delivery remains active for them.
+      if (order.driverId && order.driverId !== driverId) {
+        const remainingDeliveries = await tx.order.count({
+          where: { driverId: order.driverId, status: OrderStatus.DELIVERING },
+        });
+        if (remainingDeliveries === 0) {
+          await tx.user.update({
+            where: { id: order.driverId },
+            data: {
+              driverLastLatitude: null,
+              driverLastLongitude: null,
+              driverLocationUpdatedAt: null,
+            },
+          });
+        }
+      }
       if (order.paymentMethod === 'CASH_ON_DELIVERY' && !driverId) {
         await tx.cashCollection.updateMany({
           where: { orderId, status: 'PENDING' },

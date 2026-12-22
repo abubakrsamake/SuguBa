@@ -2762,3 +2762,12 @@ body { background: #f8f9f6; }
 .orders-detail-empty{min-height:220px;display:grid;place-items:center}
 @media(max-width:850px){.orders-layout{grid-template-columns:1fr}.orders-list{grid-template-columns:repeat(2,minmax(0,1fr))}.order-detail-panel{grid-row:1}}
 @media(max-width:560px){.orders-page{padding:14px 12px 40px}.orders-list{grid-template-columns:1fr}.order-progress{gap:4px;padding:13px 10px}.order-progress-step{gap:4px}.order-progress-step strong{font-size:.61rem}.order-progress-step small{font-size:.55rem}.progress-dot{flex-basis:16px;width:16px;height:16px}.order-detail-header{padding:13px}.order-detail-header h2{font-size:.92rem}.order-payment-address{grid-template-columns:1fr}.order-delivery-quote{align-items:flex-start;flex-direction:column}.order-detail-footer{align-items:flex-start;flex-direction:column}}
+
+
+.order-driver-contact{display:flex;align-items:center;gap:10px;padding:11px 17px;border-bottom:1px solid var(--line);background:#fbfdfb}
+.driver-avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:var(--brand-soft);color:var(--brand)}
+.order-driver-contact>span:nth-child(2){display:grid;gap:2px}
+.order-driver-contact strong{font-size:.77rem}
+.order-driver-contact small{font-size:.67rem;color:var(--muted-ink)}
+.order-driver-contact a{margin-left:auto;color:var(--brand);font-size:.72rem;font-weight:650;text-decoration:none}
+@media(max-width:560px){.order-driver-contact{align-items:flex-start;flex-wrap:wrap}.order-driver-contact a{margin-left:44px}}

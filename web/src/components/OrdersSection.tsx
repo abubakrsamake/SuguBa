@@ -14,6 +14,7 @@ type OrdersSectionProps = {
   total: number;
   onRefresh: () => void;
   onPageChange: (page: number) => void;
+  onOpenMessages: () => void;
 };
 
 type OrderFilter = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
@@ -27,7 +28,7 @@ const filterFor = (order: Order): OrderFilter => {
 const shortId = (id: string) => id.length > 16 ? id.slice(-8).toUpperCase() : id.toUpperCase();
 const dateLabel = (value?: string) => value ? new Date(value).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Date non renseignée';
 
-export default function OrdersSection({ view, token, orders, loading, error, page, total, onRefresh, onPageChange }: OrdersSectionProps) {
+export default function OrdersSection({ view, token, orders, loading, error, page, total, onRefresh, onPageChange, onOpenMessages }: OrdersSectionProps) {
   const [accepting, setAccepting] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
@@ -164,8 +165,8 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                   <div className="order-delivery-quote"><div><strong>Devis transport : {money(group.transportQuoteAmount ?? 0)}</strong><p>{group.transportCompany ?? 'Transporteur à confirmer'} · {[group.deliveryRegion, group.deliveryCity, group.deliveryCountry].filter(Boolean).join(' — ') || 'Destination'}</p>{group.transportQuoteNote && <p>{group.transportQuoteNote}</p>}</div><button type="button" disabled={accepting !== null} onClick={() => void acceptQuote(group.id)}>{accepting === group.id ? 'Acceptation…' : 'Accepter le devis'}</button></div>
                 )}
 
-                <div className="order-detail-shop"><div className="order-shop-icon">▦</div><div><strong>{selectedOrder.shop?.name ?? 'Boutique SuguBa'}</strong><small>{detailLoading ? 'Chargement des détails…' : 'Boutique partenaire'}</small></div><span className="shop-verified-label">Vendeur</span></div>
-                {detailOrder?.driver && <div className="order-driver-contact"><span className="driver-avatar">⌖</span><span><strong>{detailOrder.driver.name}</strong><small>Livreur affecté à votre commande</small></span>{detailOrder.driver.phone && <a href={'tel:' + detailOrder.driver.phone}>Appeler le livreur · {detailOrder.driver.phone}</a>}</div>}
+                {detailOrder?.driver && <div className="order-driver-contact"><span className="driver-avatar">⌖</span><span><strong>{detailOrder.driver.name}</strong><small>Livreur SuguBa · Affecté à votre commande</small></span><div className="order-contact-actions">{detailOrder.driver.phone && <a href={'tel:' + detailOrder.driver.phone}>⌕ Appeler le livreur</a>}<button type="button" onClick={onOpenMessages}>Message <span aria-hidden="true">◌</span></button></div></div>}
+                <div className="order-detail-shop"><div className="order-shop-icon">▦</div><div><strong>{selectedOrder.shop?.name ?? 'Boutique SuguBa'}</strong><small>{detailLoading ? 'Chargement des détails…' : 'Vendeur'}</small></div><div className="order-shop-actions"><button type="button" onClick={onOpenMessages}>Message <span aria-hidden="true">◌</span></button></div></div>
                 <div className="order-items-list">
                   <h3>Articles commandés</h3>
                   {(detailOrder?.items ?? selectedOrder.items ?? []).map((item: any) => <div className="order-item-row" key={item.id}><span><strong>{item.product?.name ?? 'Article'}</strong><small>{[item.variant?.size, item.variant?.color].filter(Boolean).join(' · ') || 'Variante'}</small></span><span>× {item.quantity}</span><strong>{money(item.totalPrice)}</strong></div>)}

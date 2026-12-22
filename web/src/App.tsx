@@ -320,7 +320,8 @@ export default function App() {
         onViewOrders={() => setView('orders')}
         onResume={() => setUncertain(false)}
         onLogin={() => setView('account')}
-        onBackToCart={() => setView('cart')}
+        onHome={() => setView('home')}
+        onCart={() => setView('cart')}
       />
 
       {view.startsWith('payment-') && <ManualPaymentSection

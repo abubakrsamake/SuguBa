@@ -109,6 +109,11 @@ export class OrdersController {
     return this.ordersService.acceptDeliveryQuote(user.id, id);
   }
 
+  @Get(':id/tracking')
+  async getCustomerTracking(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.ordersService.getCustomerTracking(user, id);
+  }
+
   @Get(':id')
   async getOne(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.ordersService.findOne(user, id);

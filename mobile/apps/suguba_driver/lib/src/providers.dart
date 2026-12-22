@@ -172,6 +172,12 @@ class DriverLocationTracking {
       }
     } finally {
       _sending = false;
+      // A GPS event can arrive just as the previous upload loop is finishing.
+      // Restart the drain immediately so the last position is never stranded.
+      final pending = _pendingPosition;
+      if (pending != null) {
+        unawaited(_send(pending));
+      }
     }
   }
 

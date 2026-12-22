@@ -30,6 +30,28 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> {
   void initState() {
     super.initState();
     _available = ref.read(driverAuthProvider).valueOrNull?.available ?? false;
+    Future.microtask(_resumeActiveDeliveryTracking);
+  }
+
+  Future<void> _resumeActiveDeliveryTracking() async {
+    try {
+      final result = await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
+        path: '/orders',
+        queryParameters: {'page': 1, 'limit': 50},
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      final orders = result['items'] as List? ?? const [];
+      final hasActiveDelivery = orders.any((raw) =>
+        raw is Map && raw['status'] == 'DELIVERING');
+      final tracking = ref.read(driverLocationTrackingProvider);
+      if (hasActiveDelivery) {
+        await tracking.start();
+      } else {
+        await tracking.stop();
+      }
+    } catch (error) {
+      debugPrint('Impossible de restaurer le suivi GPS actif : $error');
+    }
   }
 
   @override

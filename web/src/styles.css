@@ -2792,3 +2792,14 @@ body { background: #f8f9f6; }
   .order-route-illustration{break-inside:avoid}
   @page{size:A4;margin:14mm}
 }
+
+
+/* Consistent line icons for order contacts and shop identity */
+.order-contact-actions svg,.order-shop-icon svg,.inline-order-icon,.driver-avatar svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;flex:0 0 auto}
+.order-shop-icon{width:38px;height:38px;border-radius:10px;background:#edf5f0;color:var(--brand)}
+.order-shop-icon svg{width:22px;height:22px}
+.driver-avatar{width:38px;height:38px;flex:0 0 38px}
+.order-contact-actions a,.order-contact-actions button,.order-shop-actions button{min-height:34px}
+.inline-order-icon{vertical-align:-3px;margin-right:4px}
+.order-detail-shop>div:nth-child(2){min-width:0}
+.order-detail-shop>div:nth-child(2) small{overflow-wrap:anywhere}

@@ -48,7 +48,7 @@ export default function CheckoutSection(props: Props) {
   if (view !== 'checkout') return null;
 
   return <main className="checkout-page">
-    <nav className="breadcrumb checkout-breadcrumb-nav" aria-label="Fil d’Ariane"><button type="button" onClick={onHome}>Accueil</button><span>›</span><button type="button" onClick={onCart}>Panier</button><span>›</span><strong>Finaliser la commande</strong></nav>
+    <nav className="store-page-breadcrumb" aria-label="Fil d’Ariane"><button type="button" onClick={onHome}>Accueil</button><span>›</span><button type="button" onClick={onCart}>Panier</button><span>›</span><strong>Finaliser la commande</strong></nav>
     <div className="checkout-layout">
       <section className="checkout-main-card">
         <h1>Finaliser la commande</h1>

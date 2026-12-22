@@ -271,6 +271,7 @@ describe('Delivery OTP security', () => {
       },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
       user: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      notification: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
     };
     const service = new DeliveryService({
       order: { findUnique: jest.fn().mockResolvedValue(order), updateMany: attemptUpdate },
@@ -297,6 +298,12 @@ describe('Delivery OTP security', () => {
     }));
     expect(result.paidAt).toBeNull();
     expect(tx.orderAudit.create).toHaveBeenCalled();
+    expect(tx.notification.createMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.arrayContaining([
+        expect.objectContaining({ userId: 'customer-1', type: 'DELIVERY_COMPLETED' }),
+        expect.objectContaining({ userId: 'driver-1', type: 'DELIVERY_COMPLETED' }),
+      ]),
+    }));
   });
 
   it('rejects a second concurrent valid OTP confirmation before settling delivery', async () => {

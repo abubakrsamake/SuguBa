@@ -179,7 +179,19 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                     {tracking?.trackingAvailable && tracking.position ? <>
                       <div className="tracking-live-heading"><span className="tracking-live-dot"></span><strong>Position du livreur actualisée</strong><small>Actualisation automatique toutes les 10 secondes</small></div>
                       <div className="tracking-coordinate-row"><span>Latitude : {tracking.position.latitude.toFixed(5)}</span><span>Longitude : {tracking.position.longitude.toFixed(5)}</span></div>
-                      <a className="tracking-map-link" href={'https://www.google.com/maps?q=' + tracking.position.latitude + ',' + tracking.position.longitude} target="_blank" rel="noreferrer">Voir la position sur la carte ↗</a>
+                      {tracking.destination?.latitude != null && tracking.destination?.longitude != null ? (
+                        <div className="tracking-map-frame">
+                          <iframe
+                            title="Carte de suivi de la livraison"
+                            loading="lazy"
+                            referrerPolicy="no-referrer-when-downgrade"
+                            src={'https://www.google.com/maps?output=embed&saddr=' + tracking.position.latitude + ',' + tracking.position.longitude + '&daddr=' + tracking.destination.latitude + ',' + tracking.destination.longitude}
+                          />
+                        </div>
+                      ) : (
+                        <p className="tracking-destination-missing">La carte intégrée sera disponible dès que les coordonnées GPS de destination seront renseignées.</p>
+                      )}
+                      <a className="tracking-map-link" href={'https://www.google.com/maps/dir/' + tracking.position.latitude + ',' + tracking.position.longitude + '/' + (tracking.destination?.latitude != null && tracking.destination?.longitude != null ? tracking.destination.latitude + ',' + tracking.destination.longitude : '')} target="_blank" rel="noreferrer">Ouvrir l’itinéraire dans Google Maps ↗</a>
                       <small>Dernière position reçue : {new Date(tracking.position.updatedAt).toLocaleString('fr-FR')}</small>
                     </> : <div className="tracking-unavailable"><strong>{trackingError ? 'Suivi temporairement indisponible' : 'En attente de la position GPS du livreur'}</strong><small>{tracking?.reason === 'LOCATION_STALE' ? 'La dernière position reçue est trop ancienne. Le suivi reprendra dès réception d’une nouvelle position.' : 'Le livreur doit démarrer le partage GPS depuis son application.'}</small></div>}
                   </div>

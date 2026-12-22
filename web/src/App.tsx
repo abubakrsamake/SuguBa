@@ -287,6 +287,7 @@ export default function App() {
         ))}
         onRemove={(variantId) => setCart((current) => current.filter((item) => item.variant.id !== variantId))}
         onContinue={() => setView('checkout')}
+        onHome={() => setView('home')}
       />
 
       <CheckoutSection

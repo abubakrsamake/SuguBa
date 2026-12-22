@@ -84,6 +84,59 @@ export class ConversationsService {
     });
   }
 
+
+  async listOrderConversations(user: RequestUser, page: number, limit: number) {
+    if (user.role !== Role.CLIENT && user.role !== Role.DRIVER) throw new ForbiddenException('Messagerie réservée au client et au livreur.');
+    const where = user.role === Role.CLIENT ? { customerId: user.id } : { driverId: user.id };
+    const [items, total] = await Promise.all([
+      this.prisma.orderConversation.findMany({ where, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * limit, take: limit,
+        select: { id: true, orderId: true, customerId: true, driverId: true, updatedAt: true,
+          order: { select: { id: true, status: true, shop: { select: { name: true } } } },
+          customer: { select: { name: true } }, driver: { select: { name: true } } } }),
+      this.prisma.orderConversation.count({ where }),
+    ]);
+    return { items, total, page, limit };
+  }
+
+  async orderMessages(user: RequestUser, orderId: string, page: number, limit: number) {
+    const conversation = await this.getAuthorizedOrderConversation(user, orderId);
+    const where = { conversationId: conversation.id };
+    const [items, total] = await Promise.all([
+      this.prisma.orderMessage.findMany({ where, select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit }),
+      this.prisma.orderMessage.count({ where }),
+    ]);
+    return { conversation, items: items.reverse(), total, page, limit };
+  }
+
+  async sendOrderMessage(user: RequestUser, orderId: string, body: string) {
+    const conversation = await this.getAuthorizedOrderConversation(user, orderId);
+    if (['DELIVERED', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(conversation.order.status)) {
+      throw new ForbiddenException('Cette discussion est en lecture seule car la livraison est terminée.');
+    }
+    return this.prisma.$transaction(async tx => {
+      const message = await tx.orderMessage.create({ data: { conversationId: conversation.id, senderId: user.id, body },
+        select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } } } });
+      await tx.orderConversation.update({ where: { id: conversation.id }, data: { updatedAt: message.createdAt } });
+      return message;
+    });
+  }
+
+  private async getAuthorizedOrderConversation(user: RequestUser, orderId: string) {
+    if (user.role !== Role.CLIENT && user.role !== Role.DRIVER) throw new ForbiddenException('Accès réservé au client et au livreur.');
+    const order = await this.prisma.order.findUnique({ where: { id: orderId },
+      select: { id: true, customerId: true, driverId: true, status: true, shop: { select: { name: true } } } });
+    if (!order) throw new NotFoundException('Commande introuvable.');
+    const allowed = user.role === Role.CLIENT ? order.customerId === user.id : order.driverId === user.id;
+    if (!allowed || !order.driverId) throw new NotFoundException('Discussion de livraison introuvable.');
+    return this.prisma.orderConversation.upsert({
+      where: { orderId }, create: { orderId, customerId: order.customerId, driverId: order.driverId },
+      update: { customerId: order.customerId, driverId: order.driverId },
+      include: { order: { select: { id: true, status: true, shop: { select: { name: true } } } },
+        customer: { select: { name: true } }, driver: { select: { name: true } } },
+    });
+  }
+
   private async authorize(user: RequestUser, id: string, permission: string) {
     const conversation = await this.prisma.shopConversation.findUnique({
       where: { id },

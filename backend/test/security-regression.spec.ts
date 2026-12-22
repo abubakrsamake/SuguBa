@@ -573,6 +573,7 @@ describe('security regressions', () => {
         findUnique: jest.fn().mockResolvedValue({ id: 'order-1', driverId: 'driver-1' }),
       },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
+      notification: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
     };
     const prisma = {
       order: { findUnique: jest.fn().mockResolvedValue({

@@ -2771,3 +2771,24 @@ body { background: #f8f9f6; }
 .order-driver-contact small{font-size:.67rem;color:var(--muted-ink)}
 .order-driver-contact a{margin-left:auto;color:var(--brand);font-size:.72rem;font-weight:650;text-decoration:none}
 @media(max-width:560px){.order-driver-contact{align-items:flex-start;flex-wrap:wrap}.order-driver-contact a{margin-left:44px}}
+
+
+/* Orders page follows the exact shared storefront container width. */
+.storefront-shell .orders-page{width:100%;max-width:none;margin:0;padding:18px 0 64px}
+.order-driver-contact{order:0}
+.order-contact-actions,.order-shop-actions{display:flex;align-items:center;gap:8px;margin-left:auto}
+.order-contact-actions a,.order-contact-actions button,.order-shop-actions button{display:inline-flex;align-items:center;gap:5px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font-size:.7rem;font-weight:600;text-decoration:none;white-space:nowrap}
+.order-contact-actions button,.order-shop-actions button{cursor:pointer}
+.order-contact-actions button:hover,.order-shop-actions button:hover,.order-contact-actions a:hover{border-color:var(--brand);color:var(--brand)}
+.order-detail-shop{order:1}
+.order-invoice-button{display:inline-flex;align-items:center;gap:7px;padding:7px 0;border:0;background:transparent;color:var(--ink);font-size:.72rem;font-weight:600;cursor:pointer}
+.order-invoice-button:hover{color:var(--brand)}
+@media(max-width:560px){.storefront-shell .orders-page{padding:14px 0 40px}.order-contact-actions{width:100%;margin:4px 0 0 44px;flex-wrap:wrap}.order-shop-actions{margin-left:auto}}
+@media print{
+  body *{visibility:hidden!important}
+  .order-detail-panel,.order-detail-panel *{visibility:visible!important}
+  .order-detail-panel{position:absolute!important;inset:0!important;width:100%!important;max-width:none!important;border:0!important;box-shadow:none!important;overflow:visible!important}
+  .order-detail-header .orders-refresh,.order-contact-actions,.order-shop-actions,.order-cancel-button,.order-delivery-quote button,.order-invoice-button{display:none!important}
+  .order-route-illustration{break-inside:avoid}
+  @page{size:A4;margin:14mm}
+}

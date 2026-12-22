@@ -66,7 +66,9 @@ describe('driver assignment permissions and lifecycle', () => {
       order: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findUnique: jest.fn().mockResolvedValue({ id: order.id, driver: { id: 'driver-new', name: 'Moussa', phone: null } }),
+        count: jest.fn().mockResolvedValue(0),
       },
+      user: { update: jest.fn().mockResolvedValue({}) },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
     };
     const prisma: any = {

@@ -901,7 +901,7 @@ export class DeliveryService {
             },
           });
         }
-        return tx.order.update({
+        const completed = await tx.order.update({
           where: { id: orderId },
           data: {
             status: OrderStatus.DELIVERED,
@@ -910,6 +910,8 @@ export class DeliveryService {
             deliveryOtpHash: null,
           },
         });
+        await this.clearDriverLocationIfNoActiveDeliveries(tx, order.driverId);
+        return completed;
       }
 
       const commission = await tx.orderCommission.findUnique({ where: { orderId } });
@@ -964,7 +966,7 @@ export class DeliveryService {
           },
         });
       }
-      return tx.order.update({
+      const completed = await tx.order.update({
         where: { id: orderId },
         data: {
           status: OrderStatus.DELIVERED,
@@ -973,5 +975,28 @@ export class DeliveryService {
           deliveryOtpHash: null,
         },
       });
+      await this.clearDriverLocationIfNoActiveDeliveries(tx, order.driverId);
+      return completed;
   }
+
+  private async clearDriverLocationIfNoActiveDeliveries(
+    tx: Prisma.TransactionClient,
+    driverId: string | null,
+  ) {
+    if (!driverId) return;
+    const remaining = await tx.order.count({
+      where: { driverId, status: OrderStatus.DELIVERING },
+    });
+    if (remaining === 0) {
+      await tx.user.updateMany({
+        where: { id: driverId, role: 'DRIVER' },
+        data: {
+          driverLastLatitude: null,
+          driverLastLongitude: null,
+          driverLocationUpdatedAt: null,
+        },
+      });
+    }
+  }
+
 }

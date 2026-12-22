@@ -2576,9 +2576,10 @@ body { background: #f8f9f6; }
 }
 
 
-/* Largeur commune : la boutique, son menu principal, le panier et le checkout
-   partagent toute la largeur disponible de la fenêtre. */
-.storefront-shell {
+/* Sur le panier et le checkout, le conteneur parent s'élargit avec le menu
+   afin que les deux pages utilisent exactement la même largeur disponible. */
+.storefront-shell:has(.cart-page.cart-page-refined),
+.storefront-shell:has(.checkout-page) {
   width:100%;
   max-width:none;
   margin:0;

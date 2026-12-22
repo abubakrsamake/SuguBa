@@ -1,7 +1,6 @@
 
 import 'dart:async';
 import 'package:dio/dio.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:file_picker/file_picker.dart';
 // ignore: deprecated_member_use
@@ -20,134 +19,24 @@ class DriverDashboardScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<DriverDashboardScreen> createState() => _DriverDashboardScreenState();
 }
-class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> with WidgetsBindingObserver {
+class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> {
   String _selectedType = 'IDENTITY_CARD';
   bool _uploading = false;
   bool? _available;
   bool _availabilityUpdating = false;
   String? _uploadError;
-  bool _sharingLocation = false;
-  bool _startingLocation = false;
-  String? _locationError;
-  DateTime? _lastLocationSentAt;
-  StreamSubscription<Position>? _locationSubscription;
 
   @override
   void initState() {
     super.initState();
     _available = ref.read(driverAuthProvider).valueOrNull?.available ?? false;
-    WidgetsBinding.instance.addObserver(this);
   }
 
   @override
   void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _locationSubscription?.cancel();
     super.dispose();
   }
 
-  @override
-  void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_sharingLocation) return;
-    if (state == AppLifecycleState.resumed) {
-      unawaited(_resumeLocationStream());
-    }
-  }
-
-  Future<void> _sendLocation(Position position) async {
-    try {
-      await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
-        method: 'PATCH',
-        path: '/drivers/me/location',
-        data: {'latitude': position.latitude, 'longitude': position.longitude},
-        parser: (data) => Map<String, dynamic>.from(data as Map),
-      );
-      if (mounted) {
-        setState(() {
-          _lastLocationSentAt = DateTime.now();
-          _locationError = null;
-        });
-      }
-    } catch (error) {
-      if (mounted) setState(() => _locationError = 'Envoi GPS impossible : $error');
-    }
-  }
-
-  Future<void> _resumeLocationStream() async {
-    if (!_sharingLocation || _locationSubscription != null) return;
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        if (mounted) setState(() => _locationError = 'Activez le service de localisation du téléphone.');
-        return;
-      }
-      final permission = await Geolocator.checkPermission();
-      if (permission != LocationPermission.whileInUse && permission != LocationPermission.always) {
-        if (mounted) setState(() => _locationError = 'Autorisation GPS indisponible. Réactivez le partage de position.');
-        return;
-      }
-      _locationSubscription = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 25,
-        ),
-      ).listen(
-        (position) => unawaited(_sendLocation(position)),
-        onError: (Object error) {
-          if (mounted) setState(() => _locationError = 'Lecture GPS interrompue : $error');
-        },
-      );
-    } catch (error) {
-      if (mounted) setState(() => _locationError = 'Suivi GPS indisponible : $error');
-    }
-  }
-
-  Future<void> _startLocationSharing() async {
-    if (_startingLocation || _sharingLocation) return;
-    setState(() { _startingLocation = true; _locationError = null; });
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        await Geolocator.openLocationSettings();
-        throw StateError('Activez la localisation puis réessayez.');
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.deniedForever) {
-        await Geolocator.openAppSettings();
-        throw StateError('Autorisation refusée. Modifiez-la dans les paramètres de l’application.');
-      }
-      if (permission == LocationPermission.denied) {
-        throw StateError('Autorisation GPS refusée.');
-      }
-      if (mounted) setState(() => _sharingLocation = true);
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 20),
-        ),
-      );
-      await _sendLocation(position);
-      await _resumeLocationStream();
-    } catch (error) {
-      if (mounted) {
-        setState(() {
-          _sharingLocation = false;
-          _locationError = error.toString().replaceFirst('Bad state: ', '');
-        });
-      }
-      await _locationSubscription?.cancel();
-      _locationSubscription = null;
-    } finally {
-      if (mounted) setState(() => _startingLocation = false);
-    }
-  }
-
-  Future<void> _stopLocationSharing() async {
-    setState(() { _sharingLocation = false; _locationError = null; });
-    await _locationSubscription?.cancel();
-    _locationSubscription = null;
-  }
   Future<void> _setAvailability(bool available) async {
     if (_availabilityUpdating) return;
     final previous = _available ?? false;
@@ -230,24 +119,7 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
             onChanged: _availabilityUpdating ? null : _setAvailability,
           )),
           const SizedBox(height: 16),
-          Card(child: SwitchListTile(
-            secondary: const Icon(Icons.my_location),
-            title: const Text('Partager ma position'),
-            subtitle: Text(_locationError ??
-              (_sharingLocation
-                ? (_lastLocationSentAt == null
-                    ? 'Partage actif pendant l’utilisation de l’application.'
-                    : 'Partage actif · Envoyée à ${TimeOfDay.fromDateTime(_lastLocationSentAt!).format(context)}')
-                : 'Désactivé. Activez-le pendant vos livraisons.')),
-            value: _sharingLocation,
-            onChanged: _startingLocation ? null : (enabled) {
-              if (enabled) {
-                unawaited(_startLocationSharing());
-              } else {
-                unawaited(_stopLocationSharing());
-              }
-            },
-          )),
+          const SizedBox(height: 16),
           const SizedBox(height: 16), Text('Déposer un document', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 8), const Text('PDF, JPG ou PNG · 10 Mo maximum. Après un refus, vous pouvez transmettre une nouvelle version ; l’historique précédent est conservé.'),
           const SizedBox(height: 12),

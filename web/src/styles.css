@@ -2647,3 +2647,50 @@ body { background: #f8f9f6; }
   .storefront-shell .store-page-breadcrumb { min-height:38px; margin-bottom:14px; }
   .storefront-shell .checkout-page { margin-bottom:36px; }
 }
+
+
+/* Conteneur global uniforme : la largeur Catalogue / Boutiques devient la norme
+   pour toutes les vues du storefront, y compris panier, checkout et paiement. */
+.storefront-shell {
+  width:100%;
+  max-width:1440px;
+  margin-left:auto;
+  margin-right:auto;
+  padding:22px clamp(18px,5vw,70px) 70px;
+}
+.storefront-shell .cart-page,
+.storefront-shell .cart-page.cart-page-refined,
+.storefront-shell .checkout-page,
+.storefront-shell .manual-payment-page {
+  width:100%;
+  max-width:none;
+  margin-left:0;
+  margin-right:0;
+  padding-left:0;
+  padding-right:0;
+}
+.storefront-shell .checkout-layout,
+.storefront-shell .manual-payment-layout {
+  width:100%;
+  max-width:none;
+}
+@media(max-width:1100px) {
+  .storefront-shell {
+    padding-left:25px;
+    padding-right:25px;
+  }
+}
+@media(max-width:760px) {
+  .storefront-shell {
+    width:100%;
+    max-width:100%;
+    padding:0 0 45px;
+  }
+  .storefront-shell .cart-page,
+  .storefront-shell .cart-page.cart-page-refined,
+  .storefront-shell .checkout-page,
+  .storefront-shell .manual-payment-page {
+    padding-left:13px;
+    padding-right:13px;
+  }
+}

@@ -17,7 +17,7 @@ describe('order driver conversations authorization', () => {
   const client = { id: 'client-1', role: Role.CLIENT } as RequestUser;
   const currentDriver = { id: 'driver-current', role: Role.DRIVER } as RequestUser;
 
-  function setup(currentOrder = order) {
+  function setup(currentOrder: typeof order = order) {
     const prisma: any = {
       order: { findUnique: jest.fn().mockResolvedValue(currentOrder) },
       orderConversation: { upsert: jest.fn().mockResolvedValue(conversation) },

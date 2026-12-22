@@ -433,69 +433,22 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
   bool _busy = false;
   String? _error;
   Map<String, dynamic>? _order;
-  StreamSubscription<Position>? _deliveryLocationSubscription;
-  bool _sendingDeliveryLocation = false;
-
   @override
   void dispose() {
-    _deliveryLocationSubscription?.cancel();
     super.dispose();
   }
 
   Future<void> _startDeliveryLocationSharing() async {
-    if (_deliveryLocationSubscription != null) return;
     try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        if (mounted) setState(() => _error = 'Activez la localisation pour partager votre position.');
-        return;
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) permission = await Geolocator.requestPermission();
-      if (permission != LocationPermission.whileInUse && permission != LocationPermission.always) {
-        if (mounted) setState(() => _error = 'Autorisation GPS nécessaire pour le suivi de livraison.');
-        return;
-      }
-      _deliveryLocationSubscription = Geolocator.getPositionStream(
-        locationSettings: AndroidSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 25,
-          intervalDuration: const Duration(seconds: 10),
-          foregroundNotificationConfig: const ForegroundNotificationConfig(
-            notificationTitle: 'SuguBa · Livraison en cours',
-            notificationText: 'Votre position est partagée avec le client.',
-            enableWakeLock: true,
-            setOngoing: true,
-          ),
-        ),
-      ).listen((position) => unawaited(_sendDeliveryLocation(position)),
-        onError: (Object error) {
-          if (mounted) setState(() => _error = 'Transmission GPS interrompue : $error');
-        });
+      await ref.read(driverLocationTrackingProvider).start();
+      if (mounted) setState(() => _error = null);
     } catch (error) {
       if (mounted) setState(() => _error = 'Démarrage du GPS impossible : $error');
     }
   }
 
-  Future<void> _sendDeliveryLocation(Position position) async {
-    if (_sendingDeliveryLocation) return;
-    _sendingDeliveryLocation = true;
-    try {
-      await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
-        method: 'PATCH', path: '/drivers/me/location',
-        data: {'latitude': position.latitude, 'longitude': position.longitude},
-        parser: (data) => Map<String, dynamic>.from(data as Map),
-      );
-      if (mounted) setState(() => _error = null);
-    } catch (error) {
-      if (mounted) setState(() => _error = 'Envoi de la position impossible : $error');
-    } finally {
-      _sendingDeliveryLocation = false;
-    }
-  }
-
   Future<void> _stopDeliveryLocationSharing() async {
-    await _deliveryLocationSubscription?.cancel();
-    _deliveryLocationSubscription = null;
+    await ref.read(driverLocationTrackingProvider).stop();
   }
 
   Future<void> _load() async {

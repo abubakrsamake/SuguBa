@@ -12,6 +12,33 @@ import { ConversationsService } from './conversations.service';
 export class ConversationsController {
   constructor(private readonly conversations: ConversationsService) {}
 
+
+  @Get('orders')
+  orderConversations(
+    @CurrentUser() user: RequestUser,
+    @Query(new ZodValidationPipe(paginationSchema)) query: { page: number; limit: number },
+  ) {
+    return this.conversations.listOrderConversations(user, query.page, query.limit);
+  }
+
+  @Get('orders/:orderId/messages')
+  orderMessages(
+    @CurrentUser() user: RequestUser,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Query(new ZodValidationPipe(paginationSchema)) query: { page: number; limit: number },
+  ) {
+    return this.conversations.orderMessages(user, orderId, query.page, query.limit);
+  }
+
+  @Post('orders/:orderId/messages')
+  sendOrderMessage(
+    @CurrentUser() user: RequestUser,
+    @Param('orderId', ParseUUIDPipe) orderId: string,
+    @Body(new ZodValidationPipe(messageCreateSchema)) body: { body: string },
+  ) {
+    return this.conversations.sendOrderMessage(user, orderId, body.body);
+  }
+
   @Post()
   open(@CurrentUser() user: RequestUser, @Body(new ZodValidationPipe(conversationCreateSchema)) body: { shopId: string }) {
     return this.conversations.open(user, body.shopId);

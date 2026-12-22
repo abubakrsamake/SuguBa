@@ -1,5 +1,7 @@
 
+import 'dart:async';
 import 'package:flutter/foundation.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
 
@@ -84,3 +86,90 @@ final driverDocumentsProvider = FutureProvider.autoDispose<List<DriverDocument>>
     path: '/drivers/me/documents',
     parser: (data) => (data as List).map((item) =>
       DriverDocument.fromJson(Map<String, dynamic>.from(item as Map))).toList()));
+
+
+/// Single GPS stream shared by the whole driver app. It is not owned by a page,
+/// so navigating away from a delivery detail screen does not stop tracking.
+class DriverLocationTracking {
+  DriverLocationTracking(this._client);
+  final ApiClient _client;
+  StreamSubscription<Position>? _subscription;
+  bool _starting = false;
+  bool get isRunning => _subscription != null;
+
+  Future<void> start() async {
+    if (_starting || _subscription != null) return;
+    _starting = true;
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        throw StateError('Activez la localisation du téléphone pour suivre la livraison.');
+      }
+      var permission = await Geolocator.checkPermission();
+      if (permission == LocationPermission.denied) {
+        permission = await Geolocator.requestPermission();
+      }
+      if (permission != LocationPermission.whileInUse &&
+          permission != LocationPermission.always) {
+        throw StateError('Autorisation GPS nécessaire pour le suivi de livraison.');
+      }
+      final settings = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
+          ? AndroidSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 25,
+              intervalDuration: const Duration(seconds: 10),
+              foregroundNotificationConfig: const ForegroundNotificationConfig(
+                notificationTitle: 'SuguBa · Livraison en cours',
+                notificationText: 'Votre position est partagée avec le client.',
+                enableWakeLock: true,
+                setOngoing: true,
+              ),
+            )
+          : const LocationSettings(
+              accuracy: LocationAccuracy.high,
+              distanceFilter: 25,
+            );
+      _subscription = Geolocator.getPositionStream(
+        locationSettings: settings,
+      ).listen((position) {
+        unawaited(_send(position));
+      }, onError: (Object error) {
+        debugPrint('SuguBa GPS stream error: $error');
+        _subscription = null;
+      });
+      final current = await Geolocator.getCurrentPosition(
+        locationSettings: settings,
+      );
+      await _send(current);
+    } catch (_) {
+      await stop();
+      rethrow;
+    } finally {
+      _starting = false;
+    }
+  }
+
+  Future<void> _send(Position position) async {
+    try {
+      await _client.request<Map<String, dynamic>>(
+        method: 'PATCH',
+        path: '/drivers/me/location',
+        data: {'latitude': position.latitude, 'longitude': position.longitude},
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+    } catch (error) {
+      debugPrint('SuguBa GPS upload failed: $error');
+    }
+  }
+
+  Future<void> stop() async {
+    final subscription = _subscription;
+    _subscription = null;
+    await subscription?.cancel();
+  }
+}
+
+final driverLocationTrackingProvider = Provider<DriverLocationTracking>((ref) {
+  final tracking = DriverLocationTracking(ref.watch(driverApiClientProvider));
+  ref.onDispose(() => unawaited(tracking.stop()));
+  return tracking;
+});

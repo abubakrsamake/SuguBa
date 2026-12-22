@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useCustomerIdentity } from './hooks/useCustomerIdentity';
 import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';
 import FavoritesSection from './components/FavoritesSection';
@@ -21,7 +21,7 @@ import { useGoogleSignIn } from './hooks/useGoogleSignIn';
 import { useCheckout } from './hooks/useCheckout';
 import { useCartData } from './hooks/useCartData';
 import { useCustomerSession } from './hooks/useCustomerSession';
-import type { User, View } from './types/marketplace';
+import type { View } from './types/marketplace';
 import { useStorefrontActions } from './hooks/useStorefrontActions';
 import { useDeliveryData } from './hooks/useDeliveryData';
 import { useRestoreCustomerSession } from './hooks/useRestoreCustomerSession';
@@ -55,8 +55,7 @@ export default function App() {
     registering, setRegistering, name, setName,
     loginLoading, setLoginLoading,
   } = useCustomerAccountForm();
-  const [token, setToken] = useState('');
-  const [user, setUser] = useState<User | null>(null);
+  const { token, setToken, user, setUser } = useCustomerIdentity();
   const { orders, setOrders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders } =
     useOrdersData(view, token, user);
   const [notice, setNotice] = useState('');

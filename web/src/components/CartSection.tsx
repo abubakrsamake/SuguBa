@@ -17,7 +17,10 @@ export default function CartSection({ view, cart, total, shopCount, submitting, 
   }, []);
   return <main className="cart-page cart-page-refined">
     <div className="cart-page-heading"><div><p className="eyebrow">Accueil　›　Panier</p><h1>Mon panier ({count} articles)</h1><p>Vérifiez vos articles avant de finaliser votre commande.</p></div>
-      <button type="button" className="cart-clear-button" disabled={submitting || !cart.length} onClick={() => cart.forEach((line) => onRemove(line.variant.id))}>Vider le panier</button>
+      <button type="button" className="cart-clear-button" disabled={submitting || !cart.length} onClick={() => cart.forEach((line) => onRemove(line.variant.id))}>
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-.9 14H5.9L5 6m4 4v6m6-6v6" /></svg>
+        <span>Vider le panier</span>
+      </button>
     </div>
     {!cart.length ? <p className="cart-empty-state">Votre panier est vide.</p> : <div className="cart-checkout-layout">
       <div className="cart-list">{groups.map((group) => <section className="cart-shop-card" key={group.id}>

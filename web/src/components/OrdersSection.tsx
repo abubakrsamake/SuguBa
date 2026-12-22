@@ -108,7 +108,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                   <span className="order-card-top"><strong>Commande #SB-{shortId(order.id)}</strong><time>{dateLabel(order.createdAt)}</time></span>
                   <span className="order-card-shop">{order.shop?.name ?? 'Boutique SuguBa'}</span>
                   <span className="order-card-description">{order.items?.length ?? 0} article(s) · {order.paymentMethod === 'CASH_ON_DELIVERY' ? 'Paiement à la livraison' : 'Mobile Money'}</span>
-                  <span className="order-card-bottom"><span className={'order-status-chip ' + (status === 'CANCELLED' ? 'cancelled' : status === 'DELIVERED' ? 'delivered' : 'active')}>{order.status === 'CANCELLED' ? '× Annulée' : order.status === 'DELIVERED' ? '✓ Livrée' : order.status === 'DELIVERING' ? '⌁ En livraison' : order.status === 'CONFIRMED' ? '✓ Confirmée' : '◷ En attente'}</span><strong>{money(order.totalAmount)}</strong></span>
+                  <span className="order-card-bottom"><span className={'order-status-chip ' + (order.status === 'CANCELLED' ? 'cancelled' : order.status === 'DELIVERED' ? 'delivered' : 'active')}>{order.status === 'CANCELLED' ? '× Annulée' : order.status === 'DELIVERED' ? '✓ Livrée' : order.status === 'DELIVERING' ? '⌁ En livraison' : order.status === 'CONFIRMED' ? '✓ Confirmée' : '◷ En attente'}</span><strong>{money(order.totalAmount)}</strong></span>
                 </button>
               ))}
             </div>

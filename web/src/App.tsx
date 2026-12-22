@@ -29,6 +29,7 @@ import { useCustomerLogout } from './hooks/useCustomerLogout';
 import { useStoreNavigation } from './hooks/useStoreNavigation';
 import { usePaymentStepNavigation } from './hooks/usePaymentStepNavigation';
 import { useToastAutoDismiss } from './hooks/useToastAutoDismiss';
+import { useCustomerAccountForm } from './hooks/useCustomerAccountForm';
 import { useCustomerCommunicationData } from './hooks/useCustomerCommunicationData';
 
 export default function App() {
@@ -49,15 +50,15 @@ export default function App() {
     shopDetailLoading, shopDetailError, shopPage, setShopPage,
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   } = useShopData(view, selectedShopId);
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [registering, setRegistering] = useState(false);
-  const [name, setName] = useState('');
+  const {
+    identifier, setIdentifier, password, setPassword,
+    registering, setRegistering, name, setName,
+    loginLoading, setLoginLoading,
+  } = useCustomerAccountForm();
   const [token, setToken] = useState('');
   const [user, setUser] = useState<User | null>(null);
   const { orders, setOrders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders } =
     useOrdersData(view, token, user);
-  const [loginLoading, setLoginLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
   const {

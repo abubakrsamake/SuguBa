@@ -326,9 +326,54 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
   bool _busy = false;
   String? _error;
   Map<String, dynamic>? _order;
+  bool _chatOpen = false;
+  bool _chatSending = false;
+  String? _chatError;
+  final TextEditingController _chatController = TextEditingController();
+  List<Map<String, dynamic>> _chatMessages = [];
+  Timer? _chatRefresh;
   @override
   void dispose() {
+    _chatRefresh?.cancel();
+    _chatController.dispose();
     super.dispose();
+  }
+
+  Future<void> _loadChat() async {
+    try {
+      final result = await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
+        path: '/conversations/orders/${widget.orderId}/messages',
+        queryParameters: {'page': 1, 'limit': 100},
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      if (mounted) setState(() { _chatMessages = (result['items'] as List? ?? const []).map((item) => Map<String, dynamic>.from(item as Map)).toList(); _chatError = null; });
+    } catch (error) {
+      if (mounted) setState(() => _chatError = error.toString());
+    }
+  }
+
+  void _toggleChat() {
+    setState(() => _chatOpen = !_chatOpen);
+    _chatRefresh?.cancel();
+    if (_chatOpen) {
+      _loadChat();
+      _chatRefresh = Timer.periodic(const Duration(seconds: 8), (_) => _loadChat());
+    }
+  }
+
+  Future<void> _sendChatMessage() async {
+    final body = _chatController.text.trim();
+    if (body.isEmpty || _chatSending) return;
+    setState(() => _chatSending = true);
+    try {
+      final message = await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
+        method: 'POST', path: '/conversations/orders/${widget.orderId}/messages', data: {'body': body},
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      if (mounted) { setState(() { _chatMessages = [..._chatMessages, message]; _chatError = null; }); _chatController.clear(); }
+    } catch (error) {
+      if (mounted) setState(() => _chatError = error.toString());
+    } finally { if (mounted) setState(() => _chatSending = false); }
   }
 
   Future<void> _startDeliveryLocationSharing() async {
@@ -524,6 +569,47 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
                     label: const Text('Naviguer vers le client'),
                   ),
                 ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: _toggleChat,
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: Text(_chatOpen ? 'Fermer la discussion client' : 'Discuter avec le client'),
+              ),
+              if (_chatOpen) Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text('Discussion liée à cette commande', style: Theme.of(context).textTheme.titleMedium),
+                    const SizedBox(height: 8),
+                    if (_chatError != null) Text(_chatError!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxHeight: 260),
+                      child: ListView(shrinkWrap: true, children: _chatMessages.map((message) {
+                        final sender = Map<String, dynamic>.from(message['sender'] as Map? ?? const {});
+                        return ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          title: Text(sender['name'] as String? ?? 'Utilisateur'),
+                          subtitle: Text(message['body'] as String? ?? ''),
+                          trailing: Text(message['createdAt'] == null ? '' : DateTime.tryParse(message['createdAt'].toString())?.toLocal().toString().substring(0, 16) ?? ''),
+                        );
+                      }).toList()),
+                    ),
+                    TextField(
+                      controller: _chatController,
+                      maxLength: 2000,
+                      minLines: 1,
+                      maxLines: 3,
+                      decoration: const InputDecoration(hintText: 'Écrire au client…', border: OutlineInputBorder()),
+                    ),
+                    FilledButton.icon(
+                      onPressed: _chatSending ? null : _sendChatMessage,
+                      icon: const Icon(Icons.send),
+                      label: Text(_chatSending ? 'Envoi…' : 'Envoyer'),
+                    ),
+                  ]),
+                ),
+              ),
               Text('Articles', style: Theme.of(context).textTheme.titleLarge),
               ...items.map((raw) {
                 final item = Map<String, dynamic>.from(raw as Map);

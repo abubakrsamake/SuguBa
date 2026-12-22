@@ -2842,3 +2842,19 @@ body { background: #f8f9f6; }
 @media (max-width: 640px) {
   .tracking-map-frame { height: 220px; }
 }
+
+
+/* Order-linked customer / driver chat */
+.order-driver-chat{margin:16px 0;padding:14px;border:1px solid #dce3ef;border-radius:12px;background:#f8faff}
+.order-driver-chat>header{display:flex;justify-content:space-between;gap:12px;align-items:center;margin-bottom:10px}
+.order-driver-chat>header small,.order-driver-chat-messages small{color:#64748b;font-size:12px}
+.order-driver-chat-messages{display:flex;flex-direction:column;gap:8px;max-height:280px;overflow:auto;padding:4px 0 12px}
+.order-driver-chat-messages p{display:flex;flex-direction:column;gap:4px;max-width:85%;margin:0;padding:9px 12px;border-radius:10px;background:#fff;border:1px solid #e2e8f0}
+.order-driver-chat-messages p.from-customer{align-self:flex-end;background:#eaf1ff;border-color:#d5e2ff}
+.order-driver-chat-messages p.from-driver{align-self:flex-start}
+.order-driver-chat-messages p strong{font-size:12px}
+.order-driver-chat-messages p span{white-space:pre-wrap;overflow-wrap:anywhere}
+.order-driver-chat form{display:flex;gap:8px}
+.order-driver-chat form input{min-width:0;flex:1}
+.order-driver-chat form button{flex:0 0 auto}
+@media(max-width:600px){.order-driver-chat form{flex-direction:column}.order-driver-chat form button{width:100%}}

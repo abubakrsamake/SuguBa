@@ -627,6 +627,45 @@ export class OrdersService {
     return createdOrder;
   }
 
+  async getCustomerTracking(user: RequestUser, orderId: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true, customerId: true, status: true, driverId: true,
+        driver: {
+          select: {
+            id: true, name: true, phone: true,
+            driverLastLatitude: true, driverLastLongitude: true,
+            driverLocationUpdatedAt: true,
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Commande introuvable.');
+    if (order.customerId !== user.id || !hasPermission(user, PERMISSIONS.orders.view_order)) {
+      throw new ForbiddenException('Vous ne pouvez suivre que vos propres commandes.');
+    }
+    if (order.status !== OrderStatus.DELIVERING || !order.driverId || !order.driver) {
+      return { orderId, status: order.status, trackingAvailable: false, reason: 'NOT_IN_DELIVERY' };
+    }
+    const updatedAt = order.driver.driverLocationUpdatedAt;
+    const ageMs = updatedAt ? Date.now() - updatedAt.getTime() : Number.POSITIVE_INFINITY;
+    const fresh = ageMs >= 0 && ageMs <= 2 * 60 * 1000 &&
+      order.driver.driverLastLatitude !== null && order.driver.driverLastLongitude !== null;
+    return {
+      orderId,
+      status: order.status,
+      trackingAvailable: fresh,
+      driver: { id: order.driver.id, name: order.driver.name, phone: order.driver.phone },
+      position: fresh ? {
+        latitude: order.driver.driverLastLatitude,
+        longitude: order.driver.driverLastLongitude,
+        updatedAt,
+      } : null,
+      reason: fresh ? null : 'LOCATION_STALE',
+    };
+  }
+
   async findOne(user: RequestUser, orderId: string) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },

@@ -632,6 +632,7 @@ export class OrdersService {
       where: { id: orderId },
       select: {
         id: true, customerId: true, status: true, driverId: true,
+        deliveryAddress: true, deliveryNeighborhood: true, deliveryLatitude: true, deliveryLongitude: true,
         driver: {
           select: {
             id: true, name: true, phone: true,
@@ -655,6 +656,12 @@ export class OrdersService {
     return {
       orderId,
       status: order.status,
+      destination: {
+        address: order.deliveryAddress,
+        neighborhood: order.deliveryNeighborhood,
+        latitude: order.deliveryLatitude,
+        longitude: order.deliveryLongitude,
+      },
       trackingAvailable: fresh,
       driver: { id: order.driver.id, name: order.driver.name, phone: order.driver.phone },
       position: fresh ? {

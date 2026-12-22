@@ -270,7 +270,7 @@ describe('Delivery OTP security', () => {
         count: jest.fn().mockResolvedValue(0),
       },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
-      user: { update: jest.fn().mockResolvedValue({}) },
+      user: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
     const service = new DeliveryService({
       order: { findUnique: jest.fn().mockResolvedValue(order), updateMany: attemptUpdate },

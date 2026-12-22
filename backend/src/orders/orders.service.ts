@@ -633,7 +633,7 @@ export class OrdersService {
       include: {
         items: { include: { product: { select: { name: true } }, variant: { select: { size: true, color: true, sku: true } } } },
         customer: { select: { name: true } },
-        shop: { select: { name: true } },
+        shop: { select: { name: true, neighborhood: true, region: true, shopPhone: true } },
         orderGroup: { select: { id: true, deliveryZone: true, deliveryRegion: true, deliveryCity: true, deliveryCountry: true, deliveryQuoteStatus: true, transportCompany: true, transportQuoteNote: true, transportQuoteAmount: true } },
         driver: { select: { id: true, name: true, phone: true } },
         suggestedDriver: { select: { id: true, name: true, phone: true } },

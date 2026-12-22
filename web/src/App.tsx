@@ -6,6 +6,7 @@ import FavoritesSection from './components/FavoritesSection';
 import MessagesSection from './components/MessagesSection';
 import OrdersSection from './components/OrdersSection';
 import CartSection from './components/CartSection';
+import CheckoutSection from './components/CheckoutSection';
 import ManualPaymentSection from './components/ManualPaymentSection';
 import CatalogSection from './components/CatalogSection';
 import ShopsSection from './components/ShopsSection';
@@ -281,6 +282,18 @@ export default function App() {
         total={total}
         shopCount={shopCount}
         submitting={submitting}
+        onQuantityChange={(variantId, delta) => setCart((current) => current.map((item) =>
+          item.variant.id === variantId ? { ...item, quantity: item.quantity + delta } : item
+        ))}
+        onRemove={(variantId) => setCart((current) => current.filter((item) => item.variant.id !== variantId))}
+        onContinue={() => setView('checkout')}
+      />
+
+      <CheckoutSection
+        view={view}
+        cart={cart}
+        total={total}
+        submitting={submitting}
         token={token}
         deliveryZone={deliveryZone}
         deliveryRegion={deliveryRegion}
@@ -294,10 +307,6 @@ export default function App() {
         uncertain={uncertain}
         uncertainShop={uncertainShop}
         paymentOperators={paymentOperators}
-        onQuantityChange={(variantId, delta) => setCart((current) => current.map((item) =>
-          item.variant.id === variantId ? { ...item, quantity: item.quantity + delta } : item
-        ))}
-        onRemove={(variantId) => setCart((current) => current.filter((item) => item.variant.id !== variantId))}
         onDeliveryZoneChange={setDeliveryZone}
         onDeliveryRegionChange={setDeliveryRegion}
         onDeliveryCityChange={setDeliveryCity}
@@ -305,8 +314,8 @@ export default function App() {
         onDeliveryAddressChange={setDeliveryAddress}
         onDeliveryNeighborhoodChange={setDeliveryNeighborhood}
         onDeliveryNotesChange={setDeliveryNotes}
-        onClearLocation={clearLocation}
         onUseCurrentLocation={useCurrentLocation}
+        onClearLocation={clearLocation}
         onCheckout={(paymentMethod, provider, promoCode) => void checkout(paymentMethod, provider, promoCode)}
         onViewOrders={() => setView('orders')}
         onResume={() => setUncertain(false)}

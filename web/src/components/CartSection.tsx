@@ -3,7 +3,7 @@ import { lineTotal, money, variantLabel } from '../utils/marketplace';
 
 type Props = {
   view: View; cart: CartLine[]; total: number; shopCount: number; submitting: boolean;
-  onQuantityChange: (variantId: string, delta: number) => void; onRemove: (variantId: string) => void; onContinue: () => void;
+  onQuantityChange: (variantId: string, delta: number) => void; onRemove: (variantId: string) => void; onContinue: () => void; onHome: () => void;
 };
 
 export default function CartSection({ view, cart, total, shopCount, submitting, onQuantityChange, onRemove, onContinue }: Props) {
@@ -16,7 +16,8 @@ export default function CartSection({ view, cart, total, shopCount, submitting, 
     return acc;
   }, []);
   return <main className="cart-page cart-page-refined">
-    <div className="cart-page-heading"><div><p className="eyebrow">Accueil　›　Panier</p><h1>Mon panier ({count} articles)</h1><p>Vérifiez vos articles avant de finaliser votre commande.</p></div>
+    <nav className="store-page-breadcrumb" aria-label="Fil d’Ariane"><button type="button" onClick={onHome}>Accueil</button><span>›</span><strong>Panier</strong></nav>
+    <div className="cart-page-heading"><div><h1>Mon panier ({count} articles)</h1><p>Vérifiez vos articles avant de finaliser votre commande.</p></div>
       <button type="button" className="cart-clear-button" disabled={submitting || !cart.length} onClick={() => cart.forEach((line) => onRemove(line.variant.id))}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m3 0-.9 14H5.9L5 6m4 4v6m6-6v6" /></svg>
         <span>Vider le panier</span>

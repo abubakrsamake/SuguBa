@@ -2574,3 +2574,64 @@ body { background: #f8f9f6; }
   .storefront-shell .cart-clear-button svg { width:14px; height:14px; }
   .storefront-shell .checkout-page { padding:0 12px; margin-top:14px; }
 }
+
+
+/* One consistent breadcrumb directly below the primary navigation.
+   Its horizontal bounds match the inner content of the main menu. */
+.storefront-shell .store-page-breadcrumb {
+  display:flex;
+  align-items:center;
+  flex-wrap:wrap;
+  gap:10px;
+  width:calc(100% - 44px);
+  min-height:42px;
+  margin:0 22px 18px;
+  padding:0;
+  color:#77837b;
+  font-size:.78rem;
+  line-height:1.4;
+}
+.storefront-shell .store-page-breadcrumb button {
+  display:inline;
+  margin:0;
+  padding:0;
+  border:0;
+  border-radius:0;
+  background:transparent;
+  color:#17684e;
+  font:inherit;
+  font-weight:500;
+  box-shadow:none;
+  cursor:pointer;
+}
+.storefront-shell .store-page-breadcrumb button:hover {
+  color:#0e563f;
+  text-decoration:underline;
+  transform:none;
+}
+.storefront-shell .store-page-breadcrumb span { color:#a5aea7; }
+.storefront-shell .store-page-breadcrumb strong { color:#293a30; font-weight:650; }
+.storefront-shell .cart-page.cart-page-refined {
+  margin-top:0;
+}
+.storefront-shell .cart-page-heading { margin-top:0; }
+.storefront-shell .checkout-page {
+  width:100%;
+  max-width:none;
+  margin:0 0 56px;
+  padding:0;
+}
+.storefront-shell .checkout-layout {
+  width:calc(100% - 44px);
+  max-width:1180px;
+  margin:0 auto;
+}
+@media(max-width:760px) {
+  .storefront-shell .store-page-breadcrumb {
+    width:calc(100% - 28px);
+    margin:0 14px 14px;
+    min-height:38px;
+  }
+  .storefront-shell .checkout-layout { width:calc(100% - 28px); }
+  .storefront-shell .checkout-page { margin-bottom:36px; }
+}

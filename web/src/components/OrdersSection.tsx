@@ -43,24 +43,6 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   const [driverChatError, setDriverChatError] = useState('');
   const [driverChatSending, setDriverChatSending] = useState(false);
 
-  useEffect(() => {
-    if (!driverChatOpen || !token || !selectedOrder?.id || !detailOrder?.driver?.id) return;
-    let active = true;
-    const load = async () => {
-      try {
-        const result = await request<any>('/conversations/orders/' + selectedOrder.id + '/messages?page=1&limit=100', {
-          headers: { Authorization: 'Bearer ' + token },
-        });
-        if (active) { setDriverChatMessages(result.items ?? []); setDriverChatError(''); }
-      } catch (reason) {
-        if (active) setDriverChatError(reason instanceof Error ? reason.message : 'Discussion indisponible.');
-      }
-    };
-    void load();
-    const interval = setInterval(() => { void load(); }, 8000);
-    return () => { active = false; clearInterval(interval); };
-  }, [driverChatOpen, token, selectedOrder?.id, detailOrder?.driver?.id]);
-
   const sendDriverMessage = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     const body = driverChatBody.trim();
@@ -100,6 +82,24 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   }, [token, selectedOrder?.id, orders]);
 
   const detailOrder = orderDetail?.id === selectedOrder?.id ? orderDetail : selectedOrder;
+
+  useEffect(() => {
+    if (!driverChatOpen || !token || !selectedOrder?.id || !detailOrder?.driver?.id) return;
+    let active = true;
+    const load = async () => {
+      try {
+        const result = await request<any>('/conversations/orders/' + selectedOrder.id + '/messages?page=1&limit=100', {
+          headers: { Authorization: 'Bearer ' + token },
+        });
+        if (active) { setDriverChatMessages(result.items ?? []); setDriverChatError(''); }
+      } catch (reason) {
+        if (active) setDriverChatError(reason instanceof Error ? reason.message : 'Discussion indisponible.');
+      }
+    };
+    void load();
+    const interval = setInterval(() => { void load(); }, 8000);
+    return () => { active = false; clearInterval(interval); };
+  }, [driverChatOpen, token, selectedOrder?.id, detailOrder?.driver?.id]);
 
   const [tracking, setTracking] = useState<any>(null);
   const [trackingError, setTrackingError] = useState('');

@@ -2398,3 +2398,48 @@ body { background: #f8f9f6; }
 .checkout-summary-content>.cart-secure-note{display:block;text-align:center;font-size:9px;color:#737373;margin:10px 0 0}
 @media(max-width:850px){.cart-checkout-layout,.checkout-layout{grid-template-columns:1fr}.cart-summary-panel-compact,.checkout-summary-card{position:static}.checkout-summary-card{order:-1}}
 @media(max-width:560px){.checkout-page{padding:0 12px;margin-top:14px}.checkout-main-card{padding:16px 12px}.checkout-progress{gap:5px;font-size:9px}.checkout-address-fields,.checkout-payment-grid{grid-template-columns:1fr}.checkout-address-card{flex-wrap:wrap}.checkout-address-card button{margin-left:30px}.checkout-summary-card>h2{padding:14px}.checkout-summary-content{padding:12px}.cart-checkout-layout{gap:14px}}
+
+
+/* Cart layout correction: the page owns one content column;
+   the inner wrapper owns the two-column products/summary layout. */
+.cart-page.cart-page-refined {
+  display:block;
+  width:100%;
+  max-width:1180px;
+  margin:0 auto;
+}
+.cart-page-refined > .cart-checkout-layout {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(300px,340px);
+  align-items:start;
+  gap:22px;
+  width:100%;
+}
+.cart-page-refined .cart-list { min-width:0; }
+.cart-page-refined .cart-summary-panel {
+  grid-column:auto;
+  grid-row:auto;
+  position:sticky;
+  top:18px;
+  width:100%;
+  min-width:0;
+  align-self:start;
+}
+.cart-page-refined .cart-shop-card { min-width:0; }
+.cart-page-refined .cart-shop-card .cart-line {
+  grid-template-columns:58px minmax(0,1fr) auto minmax(92px,120px);
+  align-items:center;
+}
+@media (max-width:850px) {
+  .cart-page.cart-page-refined { display:block; }
+  .cart-page-refined > .cart-checkout-layout { grid-template-columns:minmax(0,1fr); }
+  .cart-page-refined .cart-summary-panel { position:static; }
+}
+@media (max-width:560px) {
+  .cart-page-refined > .cart-checkout-layout { gap:14px; }
+  .cart-page-refined .cart-shop-card .cart-line {
+    grid-template-columns:50px minmax(0,1fr) auto;
+    gap:9px;
+    padding:11px;
+  }
+}

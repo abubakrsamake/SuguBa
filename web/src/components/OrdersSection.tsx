@@ -60,6 +60,33 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
 
   const detailOrder = orderDetail?.id === selectedOrder?.id ? orderDetail : selectedOrder;
 
+  const [tracking, setTracking] = useState<any>(null);
+  const [trackingError, setTrackingError] = useState('');
+
+  useEffect(() => {
+    if (!token || !selectedOrder?.id || detailOrder?.status !== 'DELIVERING') {
+      setTracking(null);
+      setTrackingError('');
+      return;
+    }
+    let active = true;
+    const loadTracking = async () => {
+      try {
+        const result = await request<any>('/orders/' + selectedOrder.id + '/tracking', {
+          headers: { Authorization: 'Bearer ' + token },
+        });
+        if (active) { setTracking(result); setTrackingError(''); }
+      } catch (reason) {
+        if (active) setTrackingError(reason instanceof Error ? reason.message : 'Suivi GPS indisponible.');
+      }
+    };
+    void loadTracking();
+    const interval = setInterval(() => { void loadTracking(); }, 10000);
+    return () => { active = false; clearInterval(interval); };
+  }, [token, selectedOrder?.id, detailOrder?.status]);
+
+
+
   const acceptQuote = async (groupId: string) => {
     if (!token || accepting) return;
     setAccepting(groupId); setActionError('');
@@ -148,10 +175,13 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                 )}
 
                 {status === 'DELIVERING' ? (
-                  <div className="order-route-illustration">
-                    <div className="route-water"></div><div className="route-road"></div><div className="route-line"></div>
-                    <span className="route-place route-start">⌖ Boutique</span><span className="route-bike">🛵</span><span className="route-place route-end">⌖ Destination</span>
-                    <small>Illustration du trajet · position GPS non disponible</small>
+                  <div className="order-live-tracking">
+                    {tracking?.trackingAvailable && tracking.position ? <>
+                      <div className="tracking-live-heading"><span className="tracking-live-dot"></span><strong>Position du livreur actualisée</strong><small>Actualisation automatique toutes les 10 secondes</small></div>
+                      <div className="tracking-coordinate-row"><span>Latitude : {tracking.position.latitude.toFixed(5)}</span><span>Longitude : {tracking.position.longitude.toFixed(5)}</span></div>
+                      <a className="tracking-map-link" href={'https://www.google.com/maps?q=' + tracking.position.latitude + ',' + tracking.position.longitude} target="_blank" rel="noreferrer">Voir la position sur la carte ↗</a>
+                      <small>Dernière position reçue : {new Date(tracking.position.updatedAt).toLocaleString('fr-FR')}</small>
+                    </> : <div className="tracking-unavailable"><strong>{trackingError ? 'Suivi temporairement indisponible' : 'En attente de la position GPS du livreur'}</strong><small>{tracking?.reason === 'LOCATION_STALE' ? 'La dernière position reçue est trop ancienne. Le suivi reprendra dès réception d’une nouvelle position.' : 'Le livreur doit démarrer le partage GPS depuis son application.'}</small></div>}
                   </div>
                 ) : status === 'CANCELLED' ? (
                   <div className="order-state-note cancelled-note">Cette commande a été annulée.{selectedOrder.cancellationReason ? ' Motif : ' + selectedOrder.cancellationReason : ''}</div>

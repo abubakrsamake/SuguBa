@@ -1,8 +1,7 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { request } from '../services/api/client';
 import type { Order, View } from '../types/marketplace';
 import { money } from '../utils/marketplace';
-import { orderStatus } from '../constants/marketplace';
 import { Pagination } from './shared';
 
 type OrdersSectionProps = {
@@ -17,36 +16,49 @@ type OrdersSectionProps = {
   onPageChange: (page: number) => void;
 };
 
-export default function OrdersSection({
-  view,
-  token,
-  orders,
-  loading,
-  error,
-  page,
-  total,
-  onRefresh,
-  onPageChange,
-}: OrdersSectionProps) {
+type OrderFilter = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
+
+const filterFor = (order: Order): OrderFilter => {
+  if (order.status === 'CANCELLED') return 'CANCELLED';
+  if (order.status === 'DELIVERED') return 'COMPLETED';
+  return 'ACTIVE';
+};
+
+const shortId = (id: string) => id.length > 16 ? id.slice(-8).toUpperCase() : id.toUpperCase();
+const dateLabel = (value?: string) => value ? new Date(value).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Date non renseignée';
+
+export default function OrdersSection({ view, token, orders, loading, error, page, total, onRefresh, onPageChange }: OrdersSectionProps) {
   const [accepting, setAccepting] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
-  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [filter, setFilter] = useState<OrderFilter>('ACTIVE');
+  const [search, setSearch] = useState('');
+
+  const visibleOrders = useMemo(() => orders.filter((order) => {
+    const matchesFilter = filterFor(order) === filter;
+    const term = search.trim().toLowerCase();
+    const matchesSearch = !term || order.id.toLowerCase().includes(term) || (order.shop?.name ?? '').toLowerCase().includes(term);
+    return matchesFilter && matchesSearch;
+  }), [orders, filter, search]);
+
+  const selectedOrder = visibleOrders.find((order) => order.id === selectedOrderId) ?? visibleOrders[0] ?? null;
+
   const acceptQuote = async (groupId: string) => {
     if (!token || accepting) return;
     setAccepting(groupId); setActionError('');
-    try { await request('/orders/groups/' + groupId + '/delivery-quote/accept', { method: 'PATCH', headers: { Authorization: 'Bearer ' + token } }); onRefresh(); }
-    catch (reason) { setActionError(reason instanceof Error ? reason.message : 'Acceptation du devis impossible.'); }
+    try {
+      await request('/orders/groups/' + groupId + '/delivery-quote/accept', { method: 'PATCH', headers: { Authorization: 'Bearer ' + token } });
+      onRefresh();
+    } catch (reason) { setActionError(reason instanceof Error ? reason.message : 'Acceptation du devis impossible.'); }
     finally { setAccepting(null); }
   };
+
   const cancelOrder = async (orderId: string) => {
     if (!token || accepting || cancelling) return;
     const reason = window.prompt('Motif de l’annulation (5 caractères minimum) :');
     if (reason === null) return;
-    if (reason.trim().length < 5) {
-      setActionError('Le motif doit contenir au moins 5 caractères.');
-      return;
-    }
+    if (reason.trim().length < 5) { setActionError('Le motif doit contenir au moins 5 caractères.'); return; }
     setCancelling(orderId); setActionError('');
     try {
       await request(orderId.startsWith('group:') ? '/orders/groups/' + orderId.slice(6) + '/cancel' : '/orders/' + orderId + '/status', {
@@ -55,45 +67,113 @@ export default function OrdersSection({
         body: JSON.stringify(orderId.startsWith('group:') ? { reason: reason.trim() } : { status: 'CANCELLED', reason: reason.trim() }),
       });
       onRefresh();
-    } catch (reason) {
-      setActionError(reason instanceof Error ? reason.message : 'Annulation impossible.');
-    } finally {
-      setCancelling(null);
-    }
+    } catch (reason) { setActionError(reason instanceof Error ? reason.message : 'Annulation impossible.'); }
+    finally { setCancelling(null); }
   };
+
   if (view !== 'orders') return null;
-  const seenOrderGroups = new Set<string>();
+
+  const counts = {
+    ACTIVE: orders.filter((order) => filterFor(order) === 'ACTIVE').length,
+    COMPLETED: orders.filter((order) => filterFor(order) === 'COMPLETED').length,
+    CANCELLED: orders.filter((order) => filterFor(order) === 'CANCELLED').length,
+  };
+  const status = selectedOrder?.status ?? '';
+  const progress = status === 'DELIVERED' ? 3 : status === 'DELIVERING' ? 2 : status === 'CONFIRMED' ? 1 : 0;
+  const group = selectedOrder?.orderGroup;
+  const quotePending = group?.deliveryQuoteStatus === 'QUOTE_REQUIRED';
+  const quoted = group?.deliveryQuoteStatus === 'QUOTED';
+  const isPending = status === 'PENDING' && !selectedOrder?.paidAt;
 
   return (
-    <main className="section-block">
-      <div className="section-head"><div><p className="eyebrow">Suivi</p><h3>Mes commandes</h3></div></div>
-      {!token ? <p>Connectez-vous dans votre compte pour consulter vos commandes.</p> : (
-        <>
-          <button type="button" onClick={onRefresh} disabled={loading}>Actualiser</button>
-          {loading && <p>Chargement des commandes…</p>}
-          {actionError && <p className="error" role="alert">{actionError}</p>}
-          {error && <p className="error" role="alert">{error}</p>}
-          {!loading && !error && orders.length === 0 && <p>Aucune commande sur cette page.</p>}
-          {!loading && !error && orders.map((order) => {
-            const groupId = order.orderGroup?.id;
-            const isFirstGroupOrder = !groupId || !seenOrderGroups.has(groupId);
-            if (groupId) seenOrderGroups.add(groupId);
-            return (
-            <article className="order-line" key={order.id}>
-              <div><strong>{order.shop?.name ?? 'Boutique'}</strong><p className="muted">Commande {order.id}</p></div>
-              <span>{orderStatus[order.status] ?? order.status}</span><strong>{money(order.totalAmount)}</strong>
-              <button type="button" className="text-button order-details-toggle" aria-expanded={expandedOrderId === order.id} onClick={() => setExpandedOrderId((current) => current === order.id ? null : order.id)}>{expandedOrderId === order.id ? 'Masquer les détails' : 'Détails'}</button>
-              {expandedOrderId === order.id && <div className="customer-order-details"><dl><div><dt>Référence</dt><dd>{order.id}</dd></div>{order.createdAt && <div><dt>Date</dt><dd>{new Date(order.createdAt).toLocaleString('fr-FR')}</dd></div>}<div><dt>Articles</dt><dd>{order.items?.length ?? 0} ligne(s)</dd></div><div><dt>Paiement</dt><dd>{order.paymentMethod === 'CASH_ON_DELIVERY' ? 'Paiement à la livraison' : 'Mobile Money'} · {order.paidAt ? 'Payé' : 'En attente'}</dd></div><div><dt>Montant</dt><dd>{money(order.totalAmount)}</dd></div><div><dt>Boutique</dt><dd>{order.shop?.name ?? 'Boutique'}</dd></div></dl>{order.items?.length ? <ul>{order.items.map((item) => <li key={item.id}>Variante {item.variantId.slice(0, 8)} · Qté {item.quantity} · {money(item.totalPrice)}</li>)}</ul> : null}{order.cancellationReason && <p>Motif d’annulation : {order.cancellationReason}</p>}</div>}
-              {order.orderGroup?.deliveryQuoteStatus === 'QUOTED' && isFirstGroupOrder && <div className="order-delivery-quote"><p>Devis transport : <strong>{money(order.orderGroup.transportQuoteAmount ?? 0)}</strong></p><p>{order.orderGroup.transportCompany ?? 'Transporteur à confirmer'} · {[order.orderGroup.deliveryRegion, order.orderGroup.deliveryCity, order.orderGroup.deliveryCountry].filter(Boolean).join(' — ') || 'Destination'}</p>{order.orderGroup.transportQuoteNote && <p>{order.orderGroup.transportQuoteNote}</p>}<button type="button" disabled={accepting !== null} onClick={() => void acceptQuote(order.orderGroup!.id)}>{accepting === order.orderGroup.id ? 'Acceptation…' : 'Accepter le devis et continuer'}</button></div>}
-              {order.orderGroup?.deliveryQuoteStatus === 'QUOTE_REQUIRED' && isFirstGroupOrder && <p>Devis de transport en attente de SuguBa. Aucun frais ne sera ajouté avant votre acceptation.</p>}
-              {order.status === 'PENDING' && !order.paidAt && isFirstGroupOrder && <button type="button" className="text-button" disabled={cancelling !== null || accepting !== null} onClick={() => void cancelOrder(order.orderGroup?.id ? 'group:' + order.orderGroup.id : order.id)}>{cancelling === (order.orderGroup?.id ? 'group:' + order.orderGroup.id : order.id) ? 'Annulation…' : 'Annuler la commande'}</button>}
-              {order.status === 'CANCELLED' && <p className="muted">Commande annulée{order.cancellationReason ? ' : ' + order.cancellationReason : '.'}</p>}
-            </article>
-            );
-          })}
-          {!loading && !error && <Pagination page={page} total={total} pageSize={20} onChange={onPageChange} />}
-        </>
+    <main className="orders-page">
+      <div className="orders-breadcrumb"><span>Accueil</span><span>›</span><strong>Mes commandes</strong></div>
+      {!token ? <div className="orders-empty">Connectez-vous dans votre compte pour consulter vos commandes.</div> : (
+        <div className="orders-layout">
+          <aside className="orders-history">
+            <div className="orders-heading"><div><p className="eyebrow">Votre espace</p><h1>Historique des commandes</h1></div><button type="button" className="orders-refresh" onClick={onRefresh} disabled={loading} aria-label="Actualiser">↻</button></div>
+            <div className="orders-tabs" role="tablist" aria-label="Filtrer les commandes">
+              <button type="button" role="tab" aria-selected={filter === 'ACTIVE'} className={filter === 'ACTIVE' ? 'active' : ''} onClick={() => setFilter('ACTIVE')}>En cours ({counts.ACTIVE})</button>
+              <button type="button" role="tab" aria-selected={filter === 'COMPLETED'} className={filter === 'COMPLETED' ? 'active' : ''} onClick={() => setFilter('COMPLETED')}>Terminées ({counts.COMPLETED})</button>
+              <button type="button" role="tab" aria-selected={filter === 'CANCELLED'} className={filter === 'CANCELLED' ? 'active' : ''} onClick={() => setFilter('CANCELLED')}>Annulées ({counts.CANCELLED})</button>
+            </div>
+            <label className="orders-search"><span>⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher par #commande ou boutique…" /></label>
+            {loading && <p className="orders-feedback">Chargement des commandes…</p>}
+            {error && <p className="error orders-feedback" role="alert">{error}</p>}
+            {actionError && <p className="error orders-feedback" role="alert">{actionError}</p>}
+            {!loading && !error && visibleOrders.length === 0 && <div className="orders-empty">Aucune commande dans cette catégorie.</div>}
+            <div className="orders-list">
+              {visibleOrders.map((order) => (
+                <button type="button" key={order.id} className={'order-history-card' + (selectedOrder?.id === order.id ? ' selected' : '')} onClick={() => setSelectedOrderId(order.id)}>
+                  <span className="order-card-top"><strong>Commande #SB-{shortId(order.id)}</strong><time>{dateLabel(order.createdAt)}</time></span>
+                  <span className="order-card-shop">{order.shop?.name ?? 'Boutique SuguBa'}</span>
+                  <span className="order-card-description">{order.items?.length ?? 0} article(s) · {order.paymentMethod === 'CASH_ON_DELIVERY' ? 'Paiement à la livraison' : 'Mobile Money'}</span>
+                  <span className="order-card-bottom"><span className={'order-status-chip ' + (status === 'CANCELLED' ? 'cancelled' : status === 'DELIVERED' ? 'delivered' : 'active')}>{order.status === 'CANCELLED' ? '× Annulée' : order.status === 'DELIVERED' ? '✓ Livrée' : order.status === 'DELIVERING' ? '⌁ En livraison' : order.status === 'CONFIRMED' ? '✓ Confirmée' : '◷ En attente'}</span><strong>{money(order.totalAmount)}</strong></span>
+                </button>
+              ))}
+            </div>
+            {!loading && total > 20 && <Pagination page={page} total={total} pageSize={20} onChange={onPageChange} />}
+          </aside>
+
+          <section className="order-detail-panel" aria-live="polite">
+            {!selectedOrder ? <div className="orders-empty orders-detail-empty">Sélectionnez une commande pour afficher ses détails.</div> : (
+              <>
+                <header className="order-detail-header">
+                  <div><h2>Détails de la commande #SB-{shortId(selectedOrder.id)}</h2><div className="order-detail-meta"><span className={'order-status-chip ' + (status === 'CANCELLED' ? 'cancelled' : status === 'DELIVERED' ? 'delivered' : 'active')}>{orderStatusLabel(status)}</span><span>Date : {selectedOrder.createdAt ? new Date(selectedOrder.createdAt).toLocaleString('fr-FR') : '—'}</span></div></div>
+                  <button type="button" className="orders-refresh" onClick={onRefresh} disabled={loading} aria-label="Actualiser les détails">↻</button>
+                </header>
+
+                {status !== 'CANCELLED' && (
+                  <div className="order-progress" aria-label="Progression de la commande">
+                    {['Confirmée', 'En préparation', 'En livraison', 'Livrée'].map((label, index) => (
+                      <div className={'order-progress-step ' + (index <= progress ? 'done' : '') + (index === progress ? ' current' : '')} key={label}><span className="progress-dot">{index < progress ? '✓' : index === progress ? '•' : ''}</span><span><strong>{label}</strong><small>{index === progress ? 'Statut actuel' : index < progress ? 'Étape terminée' : 'À venir'}</small></span></div>
+                    ))}
+                  </div>
+                )}
+
+                {status === 'DELIVERING' ? (
+                  <div className="order-route-illustration">
+                    <div className="route-water"></div><div className="route-road"></div><div className="route-line"></div>
+                    <span className="route-place route-start">⌖ Boutique</span><span className="route-bike">🛵</span><span className="route-place route-end">⌖ Destination</span>
+                    <small>Illustration du trajet · position GPS non disponible</small>
+                  </div>
+                ) : status === 'CANCELLED' ? (
+                  <div className="order-state-note cancelled-note">Cette commande a été annulée.{selectedOrder.cancellationReason ? ' Motif : ' + selectedOrder.cancellationReason : ''}</div>
+                ) : quotePending || quoted ? (
+                  <div className="order-state-note"><strong>{quoted ? 'Devis de transport disponible' : 'Devis de transport en préparation'}</strong><p>{quoted ? 'Le transporteur et le montant sont renseignés ci-dessous. La suite sera débloquée après votre acceptation.' : 'SuguBa prépare le devis pour votre destination. Aucun frais ne sera ajouté avant votre acceptation.'}</p></div>
+                ) : (
+                  <div className="order-state-note"><strong>Suivi de votre commande</strong><p>Le statut sera actualisé dès que la boutique ou le livreur fera avancer la commande.</p></div>
+                )}
+
+                {group?.deliveryQuoteStatus === 'QUOTED' && (
+                  <div className="order-delivery-quote"><div><strong>Devis transport : {money(group.transportQuoteAmount ?? 0)}</strong><p>{group.transportCompany ?? 'Transporteur à confirmer'} · {[group.deliveryRegion, group.deliveryCity, group.deliveryCountry].filter(Boolean).join(' — ') || 'Destination'}</p>{group.transportQuoteNote && <p>{group.transportQuoteNote}</p>}</div><button type="button" disabled={accepting !== null} onClick={() => void acceptQuote(group.id)}>{accepting === group.id ? 'Acceptation…' : 'Accepter le devis'}</button></div>
+                )}
+
+                <div className="order-detail-shop"><div className="order-shop-icon">▦</div><div><strong>{selectedOrder.shop?.name ?? 'Boutique SuguBa'}</strong><small>Boutique partenaire</small></div><span className="shop-verified-label">Vendeur</span></div>
+                <div className="order-items-list">
+                  <h3>Articles commandés</h3>
+                  {(selectedOrder.items ?? []).map((item) => <div className="order-item-row" key={item.id}><span><strong>Article</strong><small>Variante · {item.variantId.slice(0, 8)}</small></span><span>× {item.quantity}</span><strong>{money(item.totalPrice)}</strong></div>)}
+                  {!selectedOrder.items?.length && <p className="muted">Le détail des articles n’est pas disponible.</p>}
+                </div>
+                <div className="order-payment-address">
+                  <div><h3>▣ Paiement</h3><strong>{selectedOrder.paymentMethod === 'CASH_ON_DELIVERY' ? 'Paiement à la livraison' : 'Mobile Money'}</strong><small>{selectedOrder.paidAt ? 'Paiement confirmé' : 'Paiement en attente de confirmation'}</small>{selectedOrder.paidAt && <small>Payé le {dateLabel(selectedOrder.paidAt)}</small>}</div>
+                  <div><h3>⌖ Livraison</h3><strong>{group?.deliveryCity || group?.deliveryRegion || (group?.deliveryZone === 'BAMAKO' ? 'Bamako' : 'Adresse de livraison')}</strong><small>{[group?.deliveryRegion, group?.deliveryCountry].filter(Boolean).join(' · ') || 'Adresse communiquée lors de la commande'}</small></div>
+                </div>
+                <div className="order-total-summary"><div><span>Sous-total / commande</span><strong>{money(selectedOrder.totalAmount)}</strong></div>{group?.deliveryQuoteStatus === 'QUOTED' && <div><span>Devis transport (à accepter)</span><strong>{money(group.transportQuoteAmount ?? 0)}</strong></div>}<div className="order-total-line"><strong>Total de la commande</strong><strong>{money(selectedOrder.totalAmount)}</strong></div></div>
+                <footer className="order-detail-footer"><span>Référence : {selectedOrder.id}</span>{isPending && <button type="button" className="order-cancel-button" disabled={cancelling !== null || accepting !== null} onClick={() => void cancelOrder(group?.id ? 'group:' + group.id : selectedOrder.id)}>{cancelling ? 'Annulation…' : 'Annuler la commande'}</button>}</footer>
+              </>
+            )}
+          </section>
+        </div>
       )}
     </main>
   );
+}
+
+function orderStatusLabel(status: string) {
+  if (status === 'DELIVERING') return 'En cours de livraison';
+  if (status === 'DELIVERED') return 'Livrée';
+  if (status === 'CONFIRMED') return 'Confirmée';
+  if (status === 'CANCELLED') return 'Annulée';
+  return 'En attente';
 }

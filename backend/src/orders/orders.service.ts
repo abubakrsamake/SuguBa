@@ -786,7 +786,7 @@ export class OrdersService {
   async assignDriver(user: RequestUser, orderId: string, driverId: string | null) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, shopId: true, status: true, driverId: true, paymentMethod: true, totalAmount: true },
+      select: { id: true, customerId: true, shopId: true, status: true, driverId: true, paymentMethod: true, totalAmount: true },
     });
     if (!order) throw new NotFoundException('Commande introuvable.');
     await assertShopPermission(this.prisma, user, order.shopId, PERMISSIONS.orders.assign_driver);
@@ -889,6 +889,27 @@ export class OrdersService {
             details: { status: order.status },
           },
         });
+      }
+      if (order.driverId !== driverId) {
+        const notificationRecipients = [
+          {
+            userId: order.customerId,
+            type: 'DELIVERY_ASSIGNMENT',
+            title: driverId ? 'Livreur affecté à votre commande' : 'Livreur désaffecté',
+            message: driverId
+              ? 'Un livreur a été affecté à votre commande. Le suivi GPS sera disponible dès le démarrage de la livraison.'
+              : 'Le livreur a été retiré de votre commande. Un nouveau livreur pourra être affecté.',
+            link: '/orders',
+          },
+          ...(driverId ? [{
+            userId: driverId,
+            type: 'DELIVERY_ASSIGNMENT',
+            title: 'Nouvelle livraison affectée',
+            message: 'Une commande vient de vous être affectée. Consultez vos livraisons dans l’application SuguBa Livreur.',
+            link: '/orders',
+          }] : []),
+        ];
+        await tx.notification.createMany({ data: notificationRecipients });
       }
       return tx.order.findUnique({ where: { id: orderId }, include: { driver: { select: { id: true, name: true, phone: true } }, suggestedDriver: { select: { id: true, name: true, phone: true } } } });
     });

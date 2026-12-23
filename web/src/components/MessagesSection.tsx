@@ -14,7 +14,6 @@ type MessagesSectionProps = {
   messageBody: string;
   error: string;
   onLogin: () => void;
-  onRefresh: () => void;
   onConversationSelect: (id: string) => void;
   onConversationPageChange: (page: number) => void;
   onMessagePageChange: (page: number) => void;
@@ -46,7 +45,7 @@ const shortReference = (id?: string) => id ? id.slice(-8).toUpperCase() : '';
 
 export default function MessagesSection({
   token, conversations, conversationPage, conversationId, messages, messagePage,
-  messageBody, error, onLogin, onRefresh, onConversationSelect,
+  messageBody, error, onLogin, onConversationSelect,
   onConversationPageChange, onMessagePageChange, onMessageBodyChange, onSendMessage,
 }: MessagesSectionProps) {
   const [search, setSearch] = useState('');
@@ -98,7 +97,6 @@ export default function MessagesSection({
             })}
           </div>
           {conversations && conversations.total > conversations.limit && <Pagination page={conversationPage} total={conversations.total} pageSize={conversations.limit} onChange={onConversationPageChange} />}
-          <button type="button" className="messages-refresh" onClick={onRefresh}>↻ Actualiser les discussions</button>
         </aside>
 
         <section className="messages-chat" aria-label="Conversation sélectionnée">

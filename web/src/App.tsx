@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useCustomerIdentity } from './hooks/useCustomerIdentity';
 import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';
@@ -81,6 +81,19 @@ export default function App() {
     conversationId, setConversationId, messages, setMessages, messagePage, setMessagePage,
     clearRelatedSessionData,
   } = useCustomerCommunicationData({ token, view });
+
+  useEffect(() => {
+    const openConversation = (event: Event) => {
+      const detail = (event as CustomEvent<{ conversationId?: string }>).detail;
+      if (!detail?.conversationId) return;
+      setConversationId(detail.conversationId);
+      setMessages(null);
+      setMessagePage(1);
+      setView('messages');
+    };
+    window.addEventListener('suguba:open-conversation', openConversation);
+    return () => window.removeEventListener('suguba:open-conversation', openConversation);
+  }, [setConversationId, setMessages, setMessagePage, setView]);
   const googleClientId = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID;
 
   const {

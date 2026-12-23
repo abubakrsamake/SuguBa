@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:geolocator/geolocator.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -476,45 +477,83 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
     }
   }
 
-  Future<void> _confirmWithOtp() async {
-    final controller = TextEditingController();
+  Future<void> _submitUnattendedProof() async {
+    final selection = await FilePicker.platform.pickFiles(type: FileType.image);
+    if (selection == null || selection.files.isEmpty) return;
+    final photo = selection.files.single;
+    final photoPath = photo.path;
+    if (photoPath == null) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Impossible de lire cette photo sur le téléphone.')),
+      );
+      return;
+    }
+    if (photo.size > 8 * 1024 * 1024) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('La photo dépasse la limite de 8 Mo.')),
+      );
+      return;
+    }
+    final attestationController = TextEditingController();
     final formKey = GlobalKey<FormState>();
-    final otp = await showDialog<String>(
+    final attestation = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Confirmer la remise au client'),
-        content: Form(key: formKey, child: TextFormField(
-          controller: controller,
-          autofocus: true,
-          keyboardType: TextInputType.number,
-          maxLength: 6,
-          decoration: const InputDecoration(labelText: 'Code à 6 chiffres', border: OutlineInputBorder()),
-          validator: (value) => RegExp(r'^[0-9]{6}$').hasMatch(value?.trim() ?? '')
-            ? null : 'Saisissez le code à 6 chiffres communiqué par le client.',
-        )),
+        title: const Text('Attestation de dépôt'),
+        content: Form(
+          key: formKey,
+          child: TextFormField(
+            controller: attestationController,
+            autofocus: true,
+            minLines: 3,
+            maxLines: 5,
+            maxLength: 2000,
+            decoration: const InputDecoration(
+              labelText: 'Décrivez où et comment la commande a été déposée',
+              border: OutlineInputBorder(),
+            ),
+            validator: (value) => (value?.trim().length ?? 0) >= 20
+              ? null : 'L’attestation doit contenir au moins 20 caractères.',
+          ),
+        ),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
-          FilledButton(onPressed: () {
-            if (formKey.currentState!.validate()) Navigator.pop(ctx, controller.text.trim());
-          }, child: const Text('Confirmer')),
+          FilledButton(
+            onPressed: () {
+              if (formKey.currentState!.validate()) {
+                Navigator.pop(ctx, attestationController.text.trim());
+              }
+            },
+            child: const Text('Attester et envoyer'),
+          ),
         ],
       ),
     );
-    controller.dispose();
-    if (otp == null) return;
+    attestationController.dispose();
+    if (attestation == null) return;
+
     setState(() => _busy = true);
     try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+      );
       await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
-        method: 'POST', path: '/delivery/orders/${widget.orderId}/confirm',
-        data: {'otp': otp},
+        method: 'POST',
+        path: '/delivery/orders/${widget.orderId}/unattended-proof',
+        data: FormData.fromMap({
+          'photo': await MultipartFile.fromFile(photoPath, filename: photo.name),
+          'latitude': position.latitude,
+          'longitude': position.longitude,
+          'capturedAt': DateTime.now().toUtc().toIso8601String(),
+          'attestation': attestation,
+        }),
         parser: (data) => Map<String, dynamic>.from(data as Map),
       );
-      await _stopDeliveryLocationSharing();
       await _load();
       await widget.onChanged();
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Livraison confirmée.')),
+          const SnackBar(content: Text('Preuve transmise. Le client doit maintenant confirmer la réception.')),
         );
       }
     } catch (error) {
@@ -637,9 +676,9 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
                 ),
               if (status == 'DELIVERING')
                 FilledButton.icon(
-                  onPressed: _busy ? null : _confirmWithOtp,
+                  onPressed: _busy ? null : _submitUnattendedProof,
                   icon: const Icon(Icons.verified_outlined),
-                  label: Text(_busy ? 'Confirmation…' : 'Confirmer avec le code client'),
+                  label: Text(_busy ? 'Envoi de la preuve…' : 'Déposer une preuve photo'),
                 ),
               if (status == 'DELIVERED')
                 const ListTile(leading: Icon(Icons.check_circle, color: Colors.green), title: Text('Livraison terminée')),

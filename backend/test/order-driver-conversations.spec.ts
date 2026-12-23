@@ -23,8 +23,10 @@ describe('order driver conversations authorization', () => {
       orderConversation: { upsert: jest.fn().mockResolvedValue({ ...conversation, driverId: currentOrder.driverId, order: { ...conversation.order, status: currentOrder.status } }) },
       orderMessage: {
         findMany: jest.fn().mockResolvedValue([]),
+        findFirst: jest.fn().mockResolvedValue(null),
         count: jest.fn().mockResolvedValue(0),
       },
+      notification: { count: jest.fn().mockResolvedValue(0), updateMany: jest.fn().mockResolvedValue({ count: 0 }), create: jest.fn().mockResolvedValue({}) },
       $transaction: jest.fn(async (callback: (tx: any) => Promise<unknown>) => callback({
         orderMessage: { create: jest.fn().mockResolvedValue({ id: 'message-1', createdAt: new Date(), body: 'Bonjour' }) },
         orderConversation: { update: jest.fn().mockResolvedValue(conversation) },

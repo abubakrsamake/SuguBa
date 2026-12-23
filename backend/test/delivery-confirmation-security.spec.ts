@@ -81,6 +81,40 @@ describe('Hybrid delivery confirmation security', () => {
     expect(tx.deliveryProof.create).not.toHaveBeenCalled();
   });
 
+  it('confirms a COD handover without marking the order paid or touching the escrow', async () => {
+    const delivered = { ...order, status: OrderStatus.DELIVERED, paidAt: null };
+    const tx = {
+      order: {
+        findUnique: jest.fn().mockResolvedValue(order),
+        update: jest.fn().mockResolvedValue(delivered),
+        count: jest.fn().mockResolvedValue(0),
+      },
+      deliveryConfirmation: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({ id: 'confirmation-1', status: 'APPROVED', method: 'CUSTOMER_PRESENT' }),
+      },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+      notification: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
+      user: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    const result = await service.confirmDeliveryByCustomer(
+      { id: 'customer-1', role: Role.CLIENT } as any,
+      'order-1',
+    );
+
+    expect(result.order).toEqual(delivered);
+    expect(result.order.paidAt).toBeNull();
+    expect(tx.order.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'order-1' },
+      data: expect.objectContaining({ status: OrderStatus.DELIVERED }),
+    }));
+    expect(tx.notification.createMany).toHaveBeenCalled();
+  });
+
   it('does not allow a customer to confirm another customer’s order', async () => {
     const tx = { order: { findUnique: jest.fn().mockResolvedValue(order) } };
     const service = new DeliveryService({

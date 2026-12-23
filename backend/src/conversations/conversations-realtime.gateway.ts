@@ -17,7 +17,6 @@ import { ConversationsRealtimeService } from './conversations-realtime.service';
 export class ConversationsRealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
   @WebSocketServer() server!: Server;
   private readonly logger = new Logger(ConversationsRealtimeGateway.name);
-  private readonly onlineCounts = new Map<string, number>();
 
   constructor(
     private readonly jwt: JwtService,
@@ -43,9 +42,6 @@ export class ConversationsRealtimeGateway implements OnGatewayInit, OnGatewayCon
       );
       client.data.user = user;
       await client.join(`user:${user.id}`);
-      const count = (this.onlineCounts.get(user.id) ?? 0) + 1;
-      this.onlineCounts.set(user.id, count);
-      if (count === 1) this.realtime.setPresence(user.id, true);
       client.emit('connection:ready', { userId: user.id });
     } catch {
       client.disconnect(true);
@@ -53,14 +49,6 @@ export class ConversationsRealtimeGateway implements OnGatewayInit, OnGatewayCon
   }
 
   handleDisconnect(@ConnectedSocket() client: Socket) {
-    const userId = client.data.user?.id as string | undefined;
-    if (!userId) return;
-    const count = Math.max(0, (this.onlineCounts.get(userId) ?? 1) - 1);
-    if (count === 0) {
-      this.onlineCounts.delete(userId);
-      this.realtime.setPresence(userId, false);
-    } else {
-      this.onlineCounts.set(userId, count);
-    }
+    // Presence will be emitted only to authorized conversation participants.
   }
 }

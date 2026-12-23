@@ -283,25 +283,5 @@ export class DeliveryController {
     return this.deliveryService.closeDeliveryConfirmation(user, id, body.note);
   }
 
-  @Post(':id/otp')
-  @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { ttl: 60_000, limit: 3 } })
-  requestOtp(
-    @CurrentUser() user: RequestUser,
-    @Param('id', ParseUUIDPipe) id: string,
-  ) {
-    return this.deliveryService.requestDeliveryOtp(user, id);
-  }
 
-  @Post(':id/confirm')
-  @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { ttl: 60_000, limit: 5 } })
-  confirm(
-    @CurrentUser() user: RequestUser,
-    @Param('id', ParseUUIDPipe) id: string,
-    @Body(new ZodValidationPipe(z.object({ otp: z.string().regex(/^\d{6}$/) })))
-    body: { otp: string },
-  ) {
-    return this.deliveryService.confirmDeliveryWithOtp(user, id, body.otp);
-  }
 }

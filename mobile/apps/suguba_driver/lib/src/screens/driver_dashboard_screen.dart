@@ -9,6 +9,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers.dart';
 import 'cash_collections_screen.dart';
+import 'driver_messages_screen.dart';
 
 const _types = <String, String>{
   'IDENTITY_CARD': 'Pièce d’identité', 'DRIVING_LICENSE': 'Permis de conduire',
@@ -118,6 +119,13 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> {
     final documents = ref.watch(driverDocumentsProvider);
     return Scaffold(appBar: AppBar(title: const Text('Mes justificatifs'),
       actions: [
+        IconButton(
+          tooltip: 'Messages clients',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const DriverMessagesScreen()),
+          ),
+          icon: const Icon(Icons.chat_bubble_outline),
+        ),
         IconButton(
           tooltip: 'Mes livraisons',
           onPressed: () => Navigator.of(context).push(

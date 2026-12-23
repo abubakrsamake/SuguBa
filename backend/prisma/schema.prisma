@@ -548,7 +548,7 @@ model DeliveryConfirmation {
   id                  String                     @id @default(uuid())
   orderId             String                     @unique
   status              DeliveryConfirmationStatus @default(PENDING)
-  method              String?
+  method              DeliveryConfirmationMode?
   submittedAt         DateTime?
   customerConfirmedAt DateTime?
   reviewedById        String?
@@ -926,6 +926,11 @@ enum DeliveryConfirmationStatus {
   APPROVED
   REJECTED
   CLOSED
+}
+
+enum DeliveryConfirmationMode {
+  CUSTOMER_PRESENT
+  UNATTENDED_DEPOSIT
 }
 
 enum DeliveryProofType {

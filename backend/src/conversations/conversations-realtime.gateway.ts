@@ -1,5 +1,5 @@
 import {
-  OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit,
+  ConnectedSocket, MessageBody, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit, SubscribeMessage,
   WebSocketGateway, WebSocketServer,
 } from '@nestjs/websockets';
 import { JwtService } from '@nestjs/jwt';
@@ -8,6 +8,7 @@ import { Request } from 'express';
 import { Namespace, Socket } from 'socket.io';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { ConversationsRealtimeService } from './conversations-realtime.service';
+import { ConversationsService } from './conversations.service';
 
 @WebSocketGateway({
   namespace: '/messages',
@@ -22,6 +23,7 @@ export class ConversationsRealtimeGateway implements OnGatewayInit, OnGatewayCon
     private readonly jwt: JwtService,
     private readonly jwtStrategy: JwtStrategy,
     private readonly realtime: ConversationsRealtimeService,
+    private readonly conversations: ConversationsService,
   ) {}
 
   afterInit(server: Namespace) {
@@ -45,6 +47,33 @@ export class ConversationsRealtimeGateway implements OnGatewayInit, OnGatewayCon
       client.emit('connection:ready', { userId: user.id });
     } catch {
       client.disconnect(true);
+    }
+  }
+
+
+  @SubscribeMessage('typing:start')
+  async typingStart(@ConnectedSocket() client: Socket, @MessageBody() payload: { kind?: string; referenceId?: string }) {
+    await this.publishTyping(client, payload, true);
+  }
+
+  @SubscribeMessage('typing:stop')
+  async typingStop(@ConnectedSocket() client: Socket, @MessageBody() payload: { kind?: string; referenceId?: string }) {
+    await this.publishTyping(client, payload, false);
+  }
+
+  private async publishTyping(client: Socket, payload: { kind?: string; referenceId?: string }, typing: boolean) {
+    const user = client.data.user;
+    if (!user || (payload.kind !== 'SHOP' && payload.kind !== 'ORDER') || typeof payload.referenceId !== 'string' || !payload.referenceId) return;
+    try {
+      const recipients = await this.conversations.getRealtimeRecipients(user, payload.kind, payload.referenceId);
+      this.realtime.publishToUsers(recipients, 'typing:update', {
+        kind: payload.kind,
+        referenceId: payload.referenceId,
+        userId: user.id,
+        typing,
+      });
+    } catch {
+      // Invalid or unauthorized conversation references are intentionally ignored.
     }
   }
 

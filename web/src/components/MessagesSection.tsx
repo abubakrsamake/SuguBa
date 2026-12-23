@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 import type { ApiPage, Conversation, Message } from '../types/marketplace';
 import { Pagination } from './shared';
 import './MessagesSection.css';
+import { sendRealtimeTyping, subscribeRealtimeTyping } from '../hooks/useRealtimeMessages';
 
 type MessagesSectionProps = {
   token: string;
@@ -53,6 +54,9 @@ export default function MessagesSection({
   const [filter, setFilter] = useState('ALL');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [typingUserId, setTypingUserId] = useState<string | null>(null);
+  const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const typingActive = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const items = (conversations?.items ?? []) as ConversationMeta[];
   const selected = items.find((item) => item.id === conversationId) ?? null;
@@ -71,6 +75,38 @@ export default function MessagesSection({
   useEffect(() => {
     if (!conversationId && items.length) onConversationSelect(items[0].id);
   }, [conversationId, items, onConversationSelect]);
+
+  const realtimeKind = selected?.id.startsWith('order:') ? 'ORDER' : 'SHOP';
+  const realtimeReferenceId = selected?.id.startsWith('order:') ? selected.id.slice(6) : (selected?.id ?? '');
+
+  useEffect(() => subscribeRealtimeTyping((payload) => {
+    if (payload.kind !== realtimeKind || payload.referenceId !== realtimeReferenceId) return;
+    setTypingUserId(payload.typing ? payload.userId : null);
+  }), [realtimeKind, realtimeReferenceId]);
+
+  useEffect(() => {
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    if (!selected || !messageBody.trim()) {
+      if (typingActive.current && realtimeReferenceId) sendRealtimeTyping(realtimeKind, realtimeReferenceId, false);
+      typingActive.current = false;
+      return;
+    }
+    if (!typingActive.current) {
+      sendRealtimeTyping(realtimeKind, realtimeReferenceId, true);
+      typingActive.current = true;
+    }
+    typingTimer.current = setTimeout(() => {
+      sendRealtimeTyping(realtimeKind, realtimeReferenceId, false);
+      typingActive.current = false;
+    }, 1200);
+    return () => { if (typingTimer.current) clearTimeout(typingTimer.current); };
+  }, [messageBody, selected?.id, realtimeKind, realtimeReferenceId]);
+
+  useEffect(() => () => {
+    if (typingTimer.current) clearTimeout(typingTimer.current);
+    if (typingActive.current && realtimeReferenceId) sendRealtimeTyping(realtimeKind, realtimeReferenceId, false);
+    typingActive.current = false;
+  }, [realtimeKind, realtimeReferenceId]);
 
   if (!token) {
     return <main className="messages-page"><div className="messages-login"><span className="messages-eyebrow">Espace client</span><h1>Messages &amp; Support</h1><p>Connectez-vous pour retrouver vos discussions avec les boutiques, les livreurs et le support SuguBa.</p><button type="button" onClick={onLogin}>Se connecter</button></div></main>;
@@ -107,7 +143,7 @@ export default function MessagesSection({
           {!selected ? <div className="messages-chat-empty"><span>◌</span><h2>Vos discussions</h2><p>Sélectionnez une conversation pour afficher les messages.</p></div> : <>
             <header className="messages-chat-header">
               <span className="messages-avatar large">{(selected.kind === 'DRIVER' ? selected.driver?.photoUrl : selected.shop?.logoUrl) ? <img src={(selected.kind === 'DRIVER' ? selected.driver?.photoUrl : selected.shop?.logoUrl) ?? undefined} alt="" /> : ((selected.kind === 'DRIVER' ? selected.driver?.name : selected.shop?.name)?.slice(0, 1).toLocaleUpperCase('fr') ?? 'S')}</span>
-              <div className="messages-chat-identity"><strong>{selected.kind === 'DRIVER' ? (selected.driver?.name ?? 'Livreur') : (selected.shop?.name ?? 'Support SuguBa')}{selected.shop?.isVerified && <span className="messages-verified">✓</span>}</strong><span className="messages-online"><i /> Discussion SuguBa</span><small>{selected.order?.reference ? `À propos de la commande #${selected.order.reference}` : 'Échange avec votre interlocuteur'}</small></div>
+              <div className="messages-chat-identity"><strong>{selected.kind === 'DRIVER' ? (selected.driver?.name ?? 'Livreur') : (selected.shop?.name ?? 'Support SuguBa')}{selected.shop?.isVerified && <span className="messages-verified">✓</span>}</strong><span className="messages-online"><i /> Discussion SuguBa</span><small>{typingUserId ? 'Votre interlocuteur écrit…' : (selected.order?.reference ? `À propos de la commande #${selected.order.reference}` : 'Échange avec votre interlocuteur')}</small></div>
               {selected.order?.id && <button type="button" className="messages-order-button" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: selected.order?.id } }))}>Voir la commande ▣</button>}
               {selected.kind === 'DRIVER' && selected.driver?.phone && <a className="messages-call-button" href={'tel:' + selected.driver.phone}>Appeler ☎</a>}
             </header>

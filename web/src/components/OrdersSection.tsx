@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { openPrivateFile, request } from '../services/api/client';
 import type { Order, View } from '../types/marketplace';
 import { money } from '../utils/marketplace';
@@ -33,6 +33,9 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [notificationOrder, setNotificationOrder] = useState<any>(null);
+  const [focusDeliveryProof, setFocusDeliveryProof] = useState(false);
+  const deliveryProofRef = useRef<HTMLElement>(null);
   const [orderDetail, setOrderDetail] = useState<any>(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [filter, setFilter] = useState<OrderFilter>('ACTIVE');
@@ -70,7 +73,23 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
     return matchesFilter && matchesSearch;
   }), [orders, filter, search]);
 
-  const selectedOrder = visibleOrders.find((order) => order.id === selectedOrderId) ?? visibleOrders[0] ?? null;
+  const selectedOrder = visibleOrders.find((order) => order.id === selectedOrderId)
+    ?? (notificationOrder?.id === selectedOrderId ? notificationOrder : null)
+    ?? visibleOrders[0] ?? null;
+
+  useEffect(() => {
+    const handleNotificationOrder = (event: Event) => {
+      const detail = (event as CustomEvent<{ orderId?: string; focus?: string }>).detail;
+      if (!detail?.orderId) return;
+      setFilter('ACTIVE');
+      setSearch('');
+      setNotificationOrder({ id: detail.orderId, shop: { name: 'Commande' } });
+      setSelectedOrderId(detail.orderId);
+      setFocusDeliveryProof(detail.focus === 'delivery-proof');
+    };
+    window.addEventListener('suguba:open-order', handleNotificationOrder);
+    return () => window.removeEventListener('suguba:open-order', handleNotificationOrder);
+  }, []);
 
   useEffect(() => {
     if (!token || !selectedOrder?.id) { setOrderDetail(null); return; }
@@ -115,6 +134,15 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
       .catch(() => { if (active) setDeliveryConfirmation(null); });
     return () => { active = false; };
   }, [token, selectedOrder?.id, detailOrder?.status, orders]);
+
+  useEffect(() => {
+    if (!focusDeliveryProof || !deliveryConfirmation || !selectedOrder?.id) return;
+    const frame = window.requestAnimationFrame(() => {
+      deliveryProofRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      setFocusDeliveryProof(false);
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, [focusDeliveryProof, deliveryConfirmation, selectedOrder?.id]);
 
   const confirmReceipt = async () => {
     if (!token || !selectedOrder?.id || deliveryActionBusy) return;
@@ -270,7 +298,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                 )}
 
                 {status === 'DELIVERING' && (
-                  <section className="order-state-note" aria-label="Confirmation de réception">
+                  <section ref={deliveryProofRef} className="order-state-note" aria-label="Confirmation de réception">
                     <strong>Confirmation de réception</strong>
                     {deliveryConfirmation?.status === 'AWAITING_CUSTOMER' ? (
                       <p>Le livreur a déposé une preuve photo avec sa position GPS et son attestation. Vérifiez la remise avant de confirmer.</p>

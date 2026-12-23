@@ -196,6 +196,56 @@ class _DocumentTile extends StatelessWidget {
 }
 
 
+class _DeliveryAttestationDialog extends StatefulWidget {
+  const _DeliveryAttestationDialog();
+
+  @override
+  State<_DeliveryAttestationDialog> createState() => _DeliveryAttestationDialogState();
+}
+
+class _DeliveryAttestationDialogState extends State<_DeliveryAttestationDialog> {
+  final _controller = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Attestation de dépôt'),
+    content: Form(
+      key: _formKey,
+      child: TextFormField(
+        controller: _controller,
+        autofocus: true,
+        minLines: 3,
+        maxLines: 5,
+        maxLength: 2000,
+        decoration: const InputDecoration(
+          labelText: 'Décrivez où et comment la commande a été déposée',
+          border: OutlineInputBorder(),
+        ),
+        validator: (value) => (value?.trim().length ?? 0) >= 20
+          ? null : 'L’attestation doit contenir au moins 20 caractères.',
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+      FilledButton(
+        onPressed: () {
+          if (_formKey.currentState!.validate()) {
+            Navigator.pop(context, _controller.text.trim());
+          }
+        },
+        child: const Text('Attester et envoyer'),
+      ),
+    ],
+  );
+}
+
 class _DriverOrder {
   const _DriverOrder({required this.id, required this.status, required this.shopName,
     required this.customerName, required this.paymentMethod, required this.totalAmount,
@@ -499,42 +549,10 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
       return;
     }
     if (!mounted) return;
-    final attestationController = TextEditingController();
-    final formKey = GlobalKey<FormState>();
     final attestation = await showDialog<String>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: const Text('Attestation de dépôt'),
-        content: Form(
-          key: formKey,
-          child: TextFormField(
-            controller: attestationController,
-            autofocus: true,
-            minLines: 3,
-            maxLines: 5,
-            maxLength: 2000,
-            decoration: const InputDecoration(
-              labelText: 'Décrivez où et comment la commande a été déposée',
-              border: OutlineInputBorder(),
-            ),
-            validator: (value) => (value?.trim().length ?? 0) >= 20
-              ? null : 'L’attestation doit contenir au moins 20 caractères.',
-          ),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Annuler')),
-          FilledButton(
-            onPressed: () {
-              if (formKey.currentState!.validate()) {
-                Navigator.pop(ctx, attestationController.text.trim());
-              }
-            },
-            child: const Text('Attester et envoyer'),
-          ),
-        ],
-      ),
+      builder: (_) => const _DeliveryAttestationDialog(),
     );
-    attestationController.dispose();
     if (!mounted || attestation == null) return;
 
     setState(() => _busy = true);

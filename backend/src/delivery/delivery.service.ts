@@ -77,7 +77,7 @@ export class DeliveryService {
           type: 'DELIVERY_PROOF_SUBMITTED',
           title: 'Preuve de remise déposée',
           message: `Le livreur a déclaré avoir déposé votre commande ${order.id.slice(0, 8)}. Vérifiez la preuve et confirmez la réception ou signalez un problème.`,
-          link: '/orders',
+          link: `/orders?orderId=${orderId}&focus=delivery-proof`,
         },
       });
       await tx.orderAudit.create({

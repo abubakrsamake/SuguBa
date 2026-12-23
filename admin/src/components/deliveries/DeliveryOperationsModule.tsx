@@ -447,6 +447,7 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
                           : confirmation.status === 'CLOSED' ? 'Clôturée' : confirmation.status;
                         return <div className="delivery-gps-cell">
                           <strong>{label}</strong>
+                          {confirmation.reviewNote && <small>Motif / note : {confirmation.reviewNote}</small>}
                           {confirmation.proofs?.map((proof: any) => (
                             <small key={proof.id}>
                               Photo · {date(proof.capturedAt)}

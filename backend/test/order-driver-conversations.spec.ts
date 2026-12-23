@@ -20,7 +20,11 @@ describe('order driver conversations authorization', () => {
   function setup(currentOrder: any = order) {
     const prisma: any = {
       order: { findUnique: jest.fn().mockResolvedValue(currentOrder) },
-      orderConversation: { upsert: jest.fn().mockResolvedValue(conversation) },
+      orderConversation: { upsert: jest.fn().mockResolvedValue({ ...conversation, driverId: currentOrder.driverId, order: { ...conversation.order, status: currentOrder.status } }) },
+      orderMessage: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
       $transaction: jest.fn(async (callback: (tx: any) => Promise<unknown>) => callback({
         orderMessage: { create: jest.fn().mockResolvedValue({ id: 'message-1', createdAt: new Date(), body: 'Bonjour' }) },
         orderConversation: { update: jest.fn().mockResolvedValue(conversation) },

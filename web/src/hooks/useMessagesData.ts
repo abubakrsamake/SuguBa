@@ -58,6 +58,8 @@ export function useMessagesData(
         shop: item.order.shop ?? undefined,
         order: { id: item.order.id, status: item.order.status },
         updatedAt: item.updatedAt,
+        lastMessage: item.lastMessage,
+        unreadCount: item.unreadCount,
       }));
       const combined = [...shopItems, ...driverItems].sort((a, b) =>
         new Date(b.updatedAt ?? b.lastMessageAt ?? 0).getTime()

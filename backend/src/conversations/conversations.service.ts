@@ -83,13 +83,13 @@ export class ConversationsService {
 
   async send(user: RequestUser, id: string, body: string) {
     await this.authorize(user, id, PERMISSIONS.messages.reply_message);
-    return this.prisma.$transaction(async (tx) => {
-      const message = await tx.shopMessage.create({
+    const message = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.shopMessage.create({
         data: { conversationId: id, senderId: user.id, body },
         select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true } } },
       });
-      await tx.shopConversation.update({ where: { id }, data: { lastMessageAt: message.createdAt } });
-      return message;
+      await tx.shopConversation.update({ where: { id }, data: { lastMessageAt: created.createdAt } });
+      return created;
     });
     const conversation = await this.prisma.shopConversation.findUnique({ where: { id }, select: { customerId: true, shopId: true } });
     if (conversation) {
@@ -141,11 +141,11 @@ export class ConversationsService {
     if (['DELIVERED', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(conversation.order.status)) {
       throw new ForbiddenException('Cette discussion est en lecture seule car la livraison est terminée.');
     }
-    return this.prisma.$transaction(async tx => {
-      const message = await tx.orderMessage.create({ data: { conversationId: conversation.id, senderId: user.id, body },
+    const message = await this.prisma.$transaction(async tx => {
+      const created = await tx.orderMessage.create({ data: { conversationId: conversation.id, senderId: user.id, body },
         select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } } } });
-      await tx.orderConversation.update({ where: { id: conversation.id }, data: { updatedAt: message.createdAt } });
-      return message;
+      await tx.orderConversation.update({ where: { id: conversation.id }, data: { updatedAt: created.createdAt } });
+      return created;
     });
     const recipientId = user.id === conversation.customerId ? conversation.driverId : conversation.customerId;
     await this.prisma.notification.create({ data: { userId: recipientId, type: 'MESSAGE', title: 'Nouveau message de livraison', message: 'Vous avez reçu un nouveau message concernant une livraison.', link: `/messages?conversationId=order:${orderId}` } });

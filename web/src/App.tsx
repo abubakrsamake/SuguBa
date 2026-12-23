@@ -33,6 +33,7 @@ import { usePaymentStepNavigation } from './hooks/usePaymentStepNavigation';
 import { useToastAutoDismiss } from './hooks/useToastAutoDismiss';
 import { useCustomerAccountForm } from './hooks/useCustomerAccountForm';
 import { useCustomerCommunicationData } from './hooks/useCustomerCommunicationData';
+import { useRealtimeMessages } from './hooks/useRealtimeMessages';
 
 export default function App() {
   const { view, setView, selectedProduct, selectedShopId, detailQuantity, setDetailQuantity, openShop: navigateToShop, openProduct } = useStoreNavigation();
@@ -81,6 +82,7 @@ export default function App() {
     conversationId, setConversationId, messages, setMessages, messagePage, setMessagePage,
     clearRelatedSessionData,
   } = useCustomerCommunicationData({ token, view });
+  useRealtimeMessages(token, () => setRefresh((value) => value + 1));
 
   useEffect(() => {
     const openConversation = (event: Event) => {

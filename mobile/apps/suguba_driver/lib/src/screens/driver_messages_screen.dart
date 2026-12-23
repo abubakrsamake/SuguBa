@@ -1,0 +1,135 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:suguba_shared/suguba_shared.dart';
+import '../providers.dart';
+
+class DriverMessagesScreen extends ConsumerStatefulWidget {
+  const DriverMessagesScreen({super.key});
+  @override
+  ConsumerState<DriverMessagesScreen> createState() => _DriverMessagesScreenState();
+}
+
+class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
+  final _text = TextEditingController();
+  List<Map<String, dynamic>> _conversations = [];
+  List<Map<String, dynamic>> _messages = [];
+  String? _selectedOrderId;
+  String? _error;
+  bool _loading = false, _sending = false;
+  StreamSubscription<Map<String, dynamic>>? _messageSubscription;
+  StreamSubscription<Map<String, dynamic>>? _readSubscription;
+
+  @override
+  void initState() {
+    super.initState();
+    final realtime = ref.read(driverRealtimeMessagesClientProvider);
+    _messageSubscription = realtime.messages.listen((_) { if (mounted) _load(); });
+    _readSubscription = realtime.readReceipts.listen((_) { if (mounted) _load(); });
+    Future.microtask(_load);
+  }
+
+  @override
+  void dispose() {
+    _messageSubscription?.cancel();
+    _readSubscription?.cancel();
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    if (_loading) return;
+    setState(() { _loading = true; _error = null; });
+    try {
+      final api = ref.read(driverApiClientProvider);
+      final result = await api.request<Map<String, dynamic>>(
+        path: '/conversations/orders',
+        queryParameters: {'page': 1, 'limit': 50},
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      final items = (result['items'] as List? ?? const [])
+          .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+      Map<String, dynamic>? messages;
+      if (_selectedOrderId != null) {
+        messages = await api.request<Map<String, dynamic>>(
+          path: '/conversations/orders/$_selectedOrderId/messages',
+          queryParameters: {'page': 1, 'limit': 100},
+          parser: (data) => Map<String, dynamic>.from(data as Map),
+        );
+      }
+      if (!mounted) return;
+      setState(() {
+        _conversations = items;
+        if (messages != null) {
+          _messages = (messages['items'] as List? ?? const [])
+              .map((e) => Map<String, dynamic>.from(e as Map)).toList();
+        }
+      });
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _send() async {
+    final orderId = _selectedOrderId;
+    if (orderId == null || _text.text.trim().isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      await ref.read(driverApiClientProvider).request<void>(
+        method: 'POST',
+        path: '/conversations/orders/$orderId/messages',
+        data: {'body': _text.text.trim()},
+        parser: (_) {},
+      );
+      _text.clear();
+      await _load();
+    } on ApiException catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: const Text('Messages clients')),
+    body: ListView(padding: const EdgeInsets.all(16), children: [
+      if (_loading) const LinearProgressIndicator(),
+      if (_error != null) Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      if (_conversations.isEmpty && !_loading) const Text('Aucune discussion de livraison.'),
+      for (final c in _conversations)
+        ListTile(
+          leading: const CircleAvatar(child: Icon(Icons.person_outline)),
+          title: Text((c['customer'] as Map?)?['name']?.toString() ?? 'Client'),
+          subtitle: Text(c['lastMessage']?.toString().isNotEmpty == true
+              ? c['lastMessage'].toString() : 'Commande ${c['orderId']}'),
+          trailing: (c['unreadCount'] as num?)?.toInt() case final count? when count > 0
+              => CircleAvatar(radius: 12, child: Text('$count', style: const TextStyle(fontSize: 11))),
+          selected: _selectedOrderId == c['orderId'],
+          onTap: () {
+            setState(() { _selectedOrderId = c['orderId'] as String; _messages = []; });
+            _load();
+          },
+        ),
+      if (_selectedOrderId != null) ...[
+        const Divider(),
+        for (final m in _messages)
+          ListTile(
+            dense: true,
+            title: Text((m['sender'] as Map?)?['name']?.toString() ?? 'Utilisateur'),
+            subtitle: Text(m['body']?.toString() ?? ''),
+            trailing: m['senderId'] == ref.read(driverAuthProvider).valueOrNull?.id
+                ? const Icon(Icons.done_all, size: 16) : null,
+          ),
+        TextField(controller: _text, maxLength: 2000,
+          decoration: const InputDecoration(labelText: 'Votre message')),
+        Align(alignment: Alignment.centerRight, child: FilledButton.icon(
+          onPressed: _sending ? null : _send,
+          icon: const Icon(Icons.send), label: const Text('Envoyer'),
+        )),
+      ],
+    ]),
+  );
+}

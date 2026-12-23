@@ -111,9 +111,11 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
         ListTile(
           leading: const CircleAvatar(child: Icon(Icons.person_outline)),
           title: Text((c['customer'] as Map?)?['name']?.toString() ?? 'Client'),
-          subtitle: Text(_onlineUserId != null ? 'Client en ligne' : 'Discussion'),
-          subtitle: Text(c['lastMessage']?.toString().isNotEmpty == true
-              ? c['lastMessage'].toString() : 'Commande ${c['orderId']}'),
+          subtitle: Text(_onlineUserId != null
+              ? 'Client en ligne'
+              : (c['lastMessage']?.toString().isNotEmpty == true
+                  ? c['lastMessage'].toString()
+                  : 'Commande ${c['orderId']}')),
           trailing: ((c['unreadCount'] as num?)?.toInt() ?? 0) > 0
               ? CircleAvatar(
                   radius: 12,

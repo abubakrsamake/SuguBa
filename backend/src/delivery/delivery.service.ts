@@ -219,7 +219,7 @@ export class DeliveryService {
       const order = await tx.order.findUnique({ where: { id: orderId } });
       if (!order) throw new NotFoundException('Commande introuvable.');
       if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
-      if (![OrderStatus.DELIVERING, OrderStatus.DELIVERED].includes(order.status)) {
+      if (order.status !== OrderStatus.DELIVERING) {
         throw new ConflictException('Cette commande ne peut plus faire l’objet d’un litige de livraison.');
       }
       const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
@@ -250,8 +250,7 @@ export class DeliveryService {
         throw new ConflictException('Cette confirmation a déjà été traitée.');
       }
       if (decision === 'APPROVE') {
-        if (confirmation.status === 'DISPUTED') throw new ConflictException('Un litige client doit être résolu avant validation.');
-        if (confirmation.order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+          if (confirmation.order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
         const now = new Date();
         const updated = await tx.deliveryConfirmation.update({
           where: { orderId },

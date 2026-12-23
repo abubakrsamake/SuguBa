@@ -76,7 +76,8 @@ export type Order = {
 };
 export type View = 'home' | 'catalog' | 'shops' | 'cart' | 'checkout' | 'orders' | 'product' | 'shop' | 'account' | 'favorites' | 'messages' | 'merchant-register' | 'merchant-space' | 'payment-orange-money' | 'payment-moov-money' | 'payment-wave';
 export type Conversation = { id: string; kind?: 'SHOP' | 'DRIVER'; orderId?: string; shop?: { id?: string; name: string; logoUrl?: string | null; neighborhood?: string; region?: string; isVerified?: boolean; ratingAverage?: number | null; ratingCount?: number }; driver?: { id?: string; name: string; phone?: string | null; photoUrl?: string | null }; customer: { id?: string; name: string }; order?: { id: string; status: string; reference?: string; totalAmount?: number | string; items?: Array<{ name?: string; quantity?: number; totalPrice?: number | string }> }; lastMessage?: string; lastMessageAt?: string; updatedAt?: string; unreadCount?: number };
-export type Message = { id: string; senderId: string; body: string; createdAt: string; sender: { name: string } };
+export type MessageAttachment = { id: string; originalName: string; mimeType: string; size: number; createdAt: string };
+export type Message = { id: string; senderId: string; body: string; createdAt: string; sender: { name: string }; attachments?: MessageAttachment[] };
 export type ApiPage<T> = { items: T[]; total: number; page: number; limit: number };
 
 declare global {

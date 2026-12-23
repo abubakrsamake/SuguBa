@@ -16,7 +16,4 @@ export class ConversationsRealtimeService {
     }
   }
 
-  setPresence(userId: string, online: boolean) {
-    this.server?.emit('presence:changed', { userId, online, at: new Date().toISOString() });
-  }
 }

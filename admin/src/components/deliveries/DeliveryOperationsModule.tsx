@@ -92,6 +92,9 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
   const [quoteBusyId, setQuoteBusyId] = useState<string | null>(null);
   const [quoteError, setQuoteError] = useState('');
   const [quoteDrafts, setQuoteDrafts] = useState<Record<string, { company: string; amount: string; note: string }>>({});
+  const [confirmations, setConfirmations] = useState<Record<string, any>>({});
+  const [reviewBusyId, setReviewBusyId] = useState<string | null>(null);
+  const [reviewError, setReviewError] = useState('');
 
   const loadQuotes = useCallback(async () => {
     if (!canManageDeliveryQuotes) return;
@@ -207,6 +210,50 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
       .catch(() => { if (!cancelled) setAssignableDrivers([]); });
     return () => { cancelled = true; };
   }, [canAssignDrivers]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!orders.length) { setConfirmations({}); return; }
+    Promise.all(orders.map(async (order) => {
+      try {
+        const value = await apiRequest<any>('/delivery/orders/' + order.id + '/confirmation');
+        return [order.id, value] as const;
+      } catch {
+        return [order.id, null] as const;
+      }
+    })).then((entries) => {
+      if (!cancelled) setConfirmations(Object.fromEntries(entries.filter((entry) => entry[1] !== null)));
+    });
+    return () => { cancelled = true; };
+  }, [orders]);
+
+  const reviewConfirmation = async (order: DeliveryOrder, decision: 'APPROVE' | 'REJECT') => {
+    const note = window.prompt(decision === 'APPROVE'
+      ? 'Motif de validation (5 caractères minimum) :'
+      : 'Motif du rejet (5 caractères minimum) :');
+    if (note === null) return;
+    if (note.trim().length < 5) { setReviewError('Le motif doit contenir au moins 5 caractères.'); return; }
+    setReviewBusyId(order.id); setReviewError('');
+    try {
+      await apiRequest('/delivery/orders/' + order.id + '/admin-review', jsonOptions('POST', { decision, note: note.trim() }));
+      await load();
+    } catch (reason) {
+      setReviewError(reason instanceof Error ? reason.message : 'Décision impossible.');
+    } finally { setReviewBusyId(null); }
+  };
+
+  const closeConfirmation = async (order: DeliveryOrder) => {
+    const note = window.prompt('Note de clôture du dossier (5 caractères minimum) :');
+    if (note === null) return;
+    if (note.trim().length < 5) { setReviewError('La note doit contenir au moins 5 caractères.'); return; }
+    setReviewBusyId(order.id); setReviewError('');
+    try {
+      await apiRequest('/delivery/orders/' + order.id + '/confirmation-close', jsonOptions('POST', { note: note.trim() }));
+      await load();
+    } catch (reason) {
+      setReviewError(reason instanceof Error ? reason.message : 'Clôture impossible.');
+    } finally { setReviewBusyId(null); }
+  };
 
   const selectedTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
   const unassignedCount = orders.filter((order) => !order.driver).length;
@@ -358,11 +405,12 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
         {activeTab === 'CONFIRMED' && unassignedCount > 0 && (
           <p className="delivery-attention-note">{unassignedCount} commande(s) affichée(s) sans livreur, tous délais confondus.</p>
         )}
-        {loading ? <div className="empty-state"><p>Chargement des livraisons…</p></div> :
+        {reviewError && <p className="delivery-attention-note" role="alert">{reviewError}</p>}
+      {loading ? <div className="empty-state"><p>Chargement des livraisons…</p></div> :
           orders.length === 0 ? <div className="empty-state"><h3>Aucune livraison</h3><p>Aucune commande ne correspond à cette étape pour le moment.</p></div> :
           <div className="delivery-table-wrap">
             <table className="delivery-operations-table">
-              <thead><tr><th>Commande</th><th>Boutique</th><th>Client</th><th>Livreur</th>{canAssignDrivers && activeTab !== 'DELIVERED' && <th>Affectation</th>}{activeTab !== 'DELIVERED' && <th>Vigilance</th>}<th>Position GPS</th><th>Paiement</th><th>Montant</th><th>{activeTab === 'DELIVERED' ? 'Livrée le' : 'Créée le'}</th></tr></thead>
+              <thead><tr><th>Commande</th><th>Boutique</th><th>Client</th><th>Livreur</th>{canAssignDrivers && activeTab !== 'DELIVERED' && <th>Affectation</th>}{activeTab !== 'DELIVERED' && <th>Vigilance</th>}<th>Confirmation / preuve</th><th>Position GPS</th><th>Paiement</th><th>Montant</th><th>{activeTab === 'DELIVERED' ? 'Livrée le' : 'Créée le'}</th></tr></thead>
               <tbody>
                 {orders.map((order) => (
                   <tr key={order.id}>
@@ -388,6 +436,36 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
                           : <span className="delivery-gps-muted">Normal</span>;
                       })()}
                     </td>}
+                    <td>
+                      {(() => {
+                        const confirmation = confirmations[order.id];
+                        if (!confirmation) return <span className="delivery-gps-muted">Aucune preuve</span>;
+                        const label = confirmation.status === 'AWAITING_CUSTOMER' ? 'En attente du client'
+                          : confirmation.status === 'DISPUTED' ? 'Litige à examiner'
+                          : confirmation.status === 'APPROVED' ? 'Validée'
+                          : confirmation.status === 'REJECTED' ? 'Rejetée'
+                          : confirmation.status === 'CLOSED' ? 'Clôturée' : confirmation.status;
+                        return <div className="delivery-gps-cell">
+                          <strong>{label}</strong>
+                          {confirmation.proofs?.map((proof: any) => (
+                            <small key={proof.id}>
+                              Photo · {date(proof.capturedAt)}
+                              {proof.latitude != null && proof.longitude != null
+                                ? ` · ${Number(proof.latitude).toFixed(4)}, ${Number(proof.longitude).toFixed(4)}` : ''}
+                            </small>
+                          ))}
+                          {['AWAITING_CUSTOMER', 'DISPUTED'].includes(confirmation.status) && (
+                            <div className="delivery-assignment-control">
+                              <button type="button" disabled={reviewBusyId === order.id} onClick={() => void reviewConfirmation(order, 'APPROVE')}>Valider</button>
+                              <button type="button" disabled={reviewBusyId === order.id} onClick={() => void reviewConfirmation(order, 'REJECT')}>Rejeter</button>
+                            </div>
+                          )}
+                          {['APPROVED', 'REJECTED'].includes(confirmation.status) && (
+                            <button type="button" disabled={reviewBusyId === order.id} onClick={() => void closeConfirmation(order)}>Clôturer le dossier</button>
+                          )}
+                        </div>;
+                      })()}
+                    </td>
                     <td>
                       {activeTab === 'DELIVERED' ? <span className="delivery-gps-muted">Suivi clôturé</span> :
                         !canViewDriverLocations ? <span className="delivery-gps-muted">Accès restreint</span> :

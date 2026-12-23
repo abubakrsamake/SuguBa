@@ -39,6 +39,9 @@ model User {
   reviewedManualPayments   ManualPaymentSubmission[] @relation("ManualPaymentReviewer")
   processedOrders     Order[]            @relation("ProcessedOrders")
   assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
+  reviewedDeliveryConfirmations DeliveryConfirmation[] @relation("DeliveryConfirmationReviewer")
+  closedDeliveryConfirmations DeliveryConfirmation[] @relation("DeliveryConfirmationCloser")
+  uploadedDeliveryProofs DeliveryProof[] @relation("DeliveryProofUploader")
   customerOrderConversations OrderConversation[] @relation("OrderConversationCustomer")
   driverOrderConversations OrderConversation[] @relation("OrderConversationDriver")
   sentOrderMessages OrderMessage[] @relation("OrderMessageSender")
@@ -523,6 +526,7 @@ model Order {
   audits                     OrderAudit[]
   claims                     Claim[]
   conversation               OrderConversation?
+  deliveryConfirmation       DeliveryConfirmation?
   customer                   User                        @relation("CustomerOrders", fields: [customerId], references: [id])
   orderGroup                 OrderGroup?                 @relation(fields: [orderGroupId], references: [id], onDelete: Restrict)
   processedBy                User?                       @relation("ProcessedOrders", fields: [processedById], references: [id])
@@ -538,6 +542,52 @@ model Order {
   @@index([createdAt])
   @@index([shopId, createdAt])
   @@map("orders")
+}
+
+model DeliveryConfirmation {
+  id                  String                     @id @default(uuid())
+  orderId             String                     @unique
+  status              DeliveryConfirmationStatus @default(PENDING)
+  method              String?
+  submittedAt         DateTime?
+  customerConfirmedAt DateTime?
+  reviewedById        String?
+  reviewedAt          DateTime?
+  reviewNote          String?
+  closedById          String?
+  closedAt            DateTime?
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  reviewer User? @relation("DeliveryConfirmationReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  closer   User? @relation("DeliveryConfirmationCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  proofs   DeliveryProof[]
+
+  @@index([status, submittedAt])
+  @@index([reviewedById, reviewedAt])
+  @@map("delivery_confirmations")
+}
+
+model DeliveryProof {
+  id             String           @id @default(uuid())
+  confirmationId String
+  uploadedById   String
+  type           DeliveryProofType
+  storageKey     String           @unique
+  mimeType       String
+  fileSize       Int
+  latitude       Float?
+  longitude      Float?
+  capturedAt     DateTime?
+  createdAt      DateTime         @default(now())
+
+  confirmation DeliveryConfirmation @relation(fields: [confirmationId], references: [id], onDelete: Restrict)
+  uploadedBy   User                 @relation("DeliveryProofUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([confirmationId, createdAt])
+  @@index([uploadedById, createdAt])
+  @@map("delivery_proofs")
 }
 
 model OrderConversation {
@@ -867,6 +917,20 @@ enum DeliveryConfirmationMethod {
   CUSTOMER_OTP
   AUTOMATIC_TIMEOUT
   ADMIN
+}
+
+enum DeliveryConfirmationStatus {
+  PENDING
+  AWAITING_CUSTOMER
+  DISPUTED
+  APPROVED
+  REJECTED
+  CLOSED
+}
+
+enum DeliveryProofType {
+  DEPOSIT_PHOTO
+  COURIER_ATTESTATION
 }
 
 enum WebhookEventStatus {

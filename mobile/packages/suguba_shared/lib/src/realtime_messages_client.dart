@@ -16,10 +16,13 @@ class RealtimeMessagesClient {
       StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<Map<String, dynamic>> _presence =
       StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _typing =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<Map<String, dynamic>> get messages => _messages.stream;
   Stream<Map<String, dynamic>> get readReceipts => _readReceipts.stream;
   Stream<Map<String, dynamic>> get presence => _presence.stream;
+  Stream<Map<String, dynamic>> get typing => _typing.stream;
 
   bool get connected => _socket?.connected ?? false;
 
@@ -43,6 +46,9 @@ class RealtimeMessagesClient {
         _messages.add(Map<String, dynamic>.from(payload));
       }
     });
+    socket.on('typing:update', (dynamic payload) {
+      if (payload is Map) _typing.add(Map<String, dynamic>.from(payload));
+    });
     socket.on('presence:update', (dynamic payload) {
       if (payload is Map) _presence.add(Map<String, dynamic>.from(payload));
     });
@@ -53,6 +59,14 @@ class RealtimeMessagesClient {
     });
     _socket = socket;
     socket.connect();
+  }
+
+  void setTyping({required String kind, required String referenceId, required bool typing}) {
+    final event = typing ? 'typing:start' : 'typing:stop';
+    final payload = kind == 'ORDER'
+        ? {'orderId': referenceId}
+        : {'conversationId': referenceId};
+    _socket?.emit(event, {...payload, 'kind': kind});
   }
 
   void disconnect() {
@@ -66,5 +80,6 @@ class RealtimeMessagesClient {
     await _messages.close();
     await _readReceipts.close();
     await _presence.close();
+    await _typing.close();
   }
 }

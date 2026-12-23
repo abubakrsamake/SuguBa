@@ -76,6 +76,8 @@ export default function CustomerNotificationsBell({ token, onNavigate }: {
     const target = new URL(item.link ?? '/orders', window.location.origin);
     if (target.pathname.replace(/^\//, '') === 'messages') {
       onNavigate('messages');
+      const conversationId = target.searchParams.get('conversationId');
+      if (conversationId) window.dispatchEvent(new CustomEvent('suguba:open-conversation', { detail: { conversationId } }));
       return;
     }
     onNavigate('orders');

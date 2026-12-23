@@ -29,7 +29,7 @@ type ConversationMeta = Conversation & {
   lastMessage?: string;
   unreadCount?: number;
   order?: { id?: string; reference?: string; status?: string; totalAmount?: number | string; items?: Array<{ name?: string; quantity?: number; totalPrice?: number | string }> };
-  shop?: Conversation['shop'] & { logoUrl?: string | null; neighborhood?: string; region?: string; ratingAverage?: number | null; ratingCount?: number; isVerified?: boolean; responseRate?: number };
+  shop?: Conversation['shop'] & { userId?: string; logoUrl?: string | null; neighborhood?: string; region?: string; ratingAverage?: number | null; ratingCount?: number; isVerified?: boolean; responseRate?: number };
   driver?: { name?: string; phone?: string; avatarUrl?: string | null };
 };
 
@@ -153,7 +153,7 @@ export default function MessagesSection({
           {!selected ? <div className="messages-chat-empty"><span>◌</span><h2>Vos discussions</h2><p>Sélectionnez une conversation pour afficher les messages.</p></div> : <>
             <header className="messages-chat-header">
               <span className="messages-avatar large">{(selected.kind === 'DRIVER' ? selected.driver?.photoUrl : selected.shop?.logoUrl) ? <img src={(selected.kind === 'DRIVER' ? selected.driver?.photoUrl : selected.shop?.logoUrl) ?? undefined} alt="" /> : ((selected.kind === 'DRIVER' ? selected.driver?.name : selected.shop?.name)?.slice(0, 1).toLocaleUpperCase('fr') ?? 'S')}</span>
-              <div className="messages-chat-identity"><strong>{selected.kind === 'DRIVER' ? (selected.driver?.name ?? 'Livreur') : (selected.shop?.name ?? 'Support SuguBa')}{selected.shop?.isVerified && <span className="messages-verified">✓</span>}</strong><span className="messages-online"><i /> {onlineUserIds.size ? 'Interlocuteur en ligne' : 'Discussion SuguBa'}</span><small>{typingUserId ? 'Votre interlocuteur écrit…' : (selected.order?.reference ? `À propos de la commande #${selected.order.reference}` : 'Échange avec votre interlocuteur')}</small></div>
+              <div className="messages-chat-identity"><strong>{selected.kind === 'DRIVER' ? (selected.driver?.name ?? 'Livreur') : (selected.shop?.name ?? 'Support SuguBa')}{selected.shop?.isVerified && <span className="messages-verified">✓</span>}</strong><span className="messages-online"><i /> {(onlineUserIds.has(selected.shop?.userId ?? '') || onlineUserIds.has(selected.customer?.id ?? '') || onlineUserIds.has(selected.driver?.id ?? '')) ? 'Interlocuteur en ligne' : 'Discussion SuguBa'}</span><small>{typingUserId ? 'Votre interlocuteur écrit…' : (selected.order?.reference ? `À propos de la commande #${selected.order.reference}` : 'Échange avec votre interlocuteur')}</small></div>
               {selected.order?.id && <button type="button" className="messages-order-button" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: selected.order?.id } }))}>Voir la commande ▣</button>}
               {selected.kind === 'DRIVER' && selected.driver?.phone && <a className="messages-call-button" href={'tel:' + selected.driver.phone}>Appeler ☎</a>}
             </header>

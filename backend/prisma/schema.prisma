@@ -494,12 +494,6 @@ model Order {
   paidAt                     DateTime?
   deliveredAt                DateTime?
   refundedAt                 DateTime?
-  deliveryOtpHash            String?
-  deliveryOtpExpiresAt       DateTime?
-  deliveryOtpRequestedAt     DateTime?
-  deliveryOtpAttempts        Int                         @default(0)
-  deliveryOtpVerifiedAt      DateTime?
-  deliveryConfirmationMethod DeliveryConfirmationMethod?
   deliveryAddress            String?
   deliveryNeighborhood       String?
   deliveryLatitude           Float?
@@ -911,12 +905,6 @@ enum LedgerAccount {
 enum LedgerDirection {
   DEBIT
   CREDIT
-}
-
-enum DeliveryConfirmationMethod {
-  CUSTOMER_OTP
-  AUTOMATIC_TIMEOUT
-  ADMIN
 }
 
 enum DeliveryConfirmationStatus {

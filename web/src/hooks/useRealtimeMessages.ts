@@ -16,7 +16,7 @@ export function sendRealtimeTyping(kind: 'SHOP' | 'ORDER', referenceId: string, 
 
 export function subscribeRealtimeTyping(listener: (payload: TypingPayload) => void) {
   typingListeners.add(listener);
-  return () => typingListeners.delete(listener);
+  return () => { typingListeners.delete(listener); };
 }
 
 export function useRealtimeMessages(token: string, onMessage: () => void) {

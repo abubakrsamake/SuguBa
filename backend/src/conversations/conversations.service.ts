@@ -68,6 +68,9 @@ export class ConversationsService {
   async messages(user: RequestUser, id: string, page: number, limit: number) {
     const conversation = await this.authorize(user, id, PERMISSIONS.messages.view_message);
     await this.prisma.notification.updateMany({ where: { userId: user.id, type: 'MESSAGE', link: `/messages?conversationId=${id}`, readAt: null }, data: { readAt: new Date() } });
+    const readAt = new Date();
+    const readRecipients = await this.getRealtimeReadRecipients(user, 'SHOP', id);
+    this.realtime.publishToUsers(readRecipients, 'conversation:read', { kind: 'SHOP', conversationId: id, readerId: user.id, readAt });
     const where = { conversationId: id };
     const [items, total] = await Promise.all([
       this.prisma.shopMessage.findMany({
@@ -143,6 +146,9 @@ export class ConversationsService {
   async orderMessages(user: RequestUser, orderId: string, page: number, limit: number) {
     const conversation = await this.getAuthorizedOrderConversation(user, orderId);
     await this.prisma.notification.updateMany({ where: { userId: user.id, type: 'MESSAGE', link: `/messages?conversationId=order:${orderId}`, readAt: null }, data: { readAt: new Date() } });
+    const readAt = new Date();
+    const readRecipientId = user.id === conversation.customerId ? conversation.driverId : conversation.customerId;
+    this.realtime.publishToUsers([readRecipientId], 'conversation:read', { kind: 'ORDER', orderId, readerId: user.id, readAt });
     const where = { conversationId: conversation.id };
     const [items, total] = await Promise.all([
       this.prisma.orderMessage.findMany({ where, select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } }, attachments: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true } } },
@@ -169,6 +175,29 @@ export class ConversationsService {
     return message;
   }
 
+
+  private async getRealtimeReadRecipients(user: RequestUser, kind: 'SHOP' | 'ORDER', referenceId: string): Promise<string[]> {
+    if (kind === 'ORDER') {
+      const conversation = await this.getAuthorizedOrderConversation(user, referenceId);
+      return [user.id === conversation.customerId ? conversation.driverId : conversation.customerId];
+    }
+    const conversation = await this.authorize(user, referenceId, PERMISSIONS.messages.view_message);
+    if (user.id !== conversation.customerId) return [conversation.customerId];
+    const shop = await this.prisma.shop.findUnique({
+      where: { id: conversation.shopId },
+      select: {
+        userId: true,
+        user: { select: { role: true, status: true } },
+        members: { where: { isActive: true, user: { status: 'ACTIVE' } }, select: { userId: true, role: true, customPermissions: true } },
+      },
+    });
+    const recipients: string[] = [];
+    if (shop?.user?.role === 'MERCHANT' && shop.user.status === 'ACTIVE') recipients.push(shop.userId);
+    for (const member of shop?.members ?? []) {
+      if (getEffectiveShopPermissions(member.role, member.customPermissions).includes(PERMISSIONS.messages.view_message)) recipients.push(member.userId);
+    }
+    return [...new Set(recipients)].filter((id) => id !== user.id);
+  }
 
   async getRealtimeRecipients(user: RequestUser, kind: 'SHOP' | 'ORDER', referenceId: string): Promise<string[]> {
     if (kind === 'ORDER') {

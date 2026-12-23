@@ -58,6 +58,29 @@ describe('order driver conversations authorization', () => {
     expect(prisma.orderConversation.upsert).not.toHaveBeenCalled();
   });
 
+  it('allows the order owner to send a message while delivery is active', async () => {
+    const { prisma, service } = setup();
+    const createdAt = new Date('2026-12-23T10:00:00.000Z');
+    const create = jest.fn().mockResolvedValue({
+      id: 'message-1', senderId: client.id, body: 'Je suis disponible.', createdAt,
+      sender: { name: 'Client', role: Role.CLIENT },
+    });
+    const update = jest.fn().mockResolvedValue(conversation);
+    prisma.$transaction = jest.fn(async (callback: (tx: any) => Promise<unknown>) => callback({
+      orderMessage: { create }, orderConversation: { update },
+    }));
+
+    await expect(service.sendOrderMessage(client, order.id, 'Je suis disponible.')).resolves.toMatchObject({
+      id: 'message-1', senderId: client.id, body: 'Je suis disponible.',
+    });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      data: { conversationId: conversation.id, senderId: client.id, body: 'Je suis disponible.' },
+    }));
+    expect(update).toHaveBeenCalledWith({
+      where: { id: conversation.id }, data: { updatedAt: createdAt },
+    });
+  });
+
   it('rejects sending after delivery is completed', async () => {
     const deliveredOrder = { ...order, status: OrderStatus.DELIVERED };
     const { prisma, service } = setup(deliveredOrder);

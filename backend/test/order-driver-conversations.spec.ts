@@ -69,7 +69,7 @@ describe('order driver conversations authorization', () => {
     const reassigned = { ...order, driverId: 'driver-new' };
     const { prisma, service } = setup(reassigned);
     const newDriver = { id: 'driver-new', role: Role.DRIVER } as RequestUser;
-    await expect(service.orderMessages(newDriver, order.id, 1, 20)).resolves.toMatchObject({ conversation });
+    await expect(service.orderMessages(newDriver, order.id, 1, 20)).resolves.toMatchObject({ conversation: { ...conversation, driverId: 'driver-new' } });
     expect(prisma.orderConversation.upsert).toHaveBeenCalledWith(expect.objectContaining({
       update: { customerId: 'client-1', driverId: 'driver-new' },
     }));

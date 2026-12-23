@@ -5,7 +5,7 @@ import {
 import { JwtService } from '@nestjs/jwt';
 import { Logger } from '@nestjs/common';
 import { Request } from 'express';
-import { Server, Socket } from 'socket.io';
+import { Namespace, Socket } from 'socket.io';
 import { JwtStrategy } from '../auth/jwt.strategy';
 import { ConversationsRealtimeService } from './conversations-realtime.service';
 
@@ -15,7 +15,7 @@ import { ConversationsRealtimeService } from './conversations-realtime.service';
   transports: ['websocket', 'polling'],
 })
 export class ConversationsRealtimeGateway implements OnGatewayInit, OnGatewayConnection, OnGatewayDisconnect {
-  @WebSocketServer() server!: Server;
+  @WebSocketServer() server!: Namespace;
   private readonly logger = new Logger(ConversationsRealtimeGateway.name);
 
   constructor(
@@ -24,7 +24,7 @@ export class ConversationsRealtimeGateway implements OnGatewayInit, OnGatewayCon
     private readonly realtime: ConversationsRealtimeService,
   ) {}
 
-  afterInit(server: Server) {
+  afterInit(server: Namespace) {
     this.realtime.attach(server);
   }
 

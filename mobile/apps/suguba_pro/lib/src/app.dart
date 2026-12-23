@@ -22,6 +22,7 @@ class _SugubaProAppState extends ConsumerState<SugubaProApp> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(authControllerProvider);
+    ref.watch(realtimeMessagesClientProvider);
     ref.listen(authControllerProvider, (_, next) {
       final me = next.valueOrNull;
       if (me != null && ref.read(activeShopIdProvider) == null) {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { request } from '../services/api/client';
 import type { View } from '../types/marketplace';
 
@@ -20,6 +20,7 @@ export default function CustomerNotificationsBell({ token, onNavigate }: {
   const [items, setItems] = useState<NotificationItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     if (!token) { setItems([]); setUnreadCount(0); return; }
@@ -43,6 +44,22 @@ export default function CustomerNotificationsBell({ token, onNavigate }: {
     return () => { window.clearInterval(timer); window.removeEventListener('focus', onFocus); };
   }, [load, token]);
 
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick, true);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick, true);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [open]);
+
   const openNotification = async (item: NotificationItem) => {
     if (!item.readAt) {
       try {
@@ -56,12 +73,22 @@ export default function CustomerNotificationsBell({ token, onNavigate }: {
       } catch { /* La navigation reste possible même si le marquage échoue. */ }
     }
     setOpen(false);
-    const target = (item.link ?? '/orders').replace(/^\//, '');
-    onNavigate(target === 'messages' ? 'messages' : 'orders');
+    const target = new URL(item.link ?? '/orders', window.location.origin);
+    if (target.pathname.replace(/^\//, '') === 'messages') {
+      onNavigate('messages');
+      return;
+    }
+    onNavigate('orders');
+    const orderId = target.searchParams.get('orderId');
+    if (orderId) {
+      window.dispatchEvent(new CustomEvent('suguba:open-order', {
+        detail: { orderId, focus: target.searchParams.get('focus') },
+      }));
+    }
   };
 
   return (
-    <div className="customer-notifications">
+    <div className="customer-notifications" ref={rootRef}>
       <button type="button" className="customer-notifications-bell" aria-label={unreadCount ? `Notifications, ${unreadCount} non lues` : 'Notifications'}
         aria-expanded={open} onClick={() => { setOpen((value) => !value); void load(); }}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>

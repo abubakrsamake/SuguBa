@@ -341,7 +341,15 @@ export default function App() {
         total={ordersTotal}
         onRefresh={() => void loadOrders()}
         onPageChange={setOrdersPage}
-        onOpenMessages={() => setView('messages')}
+        onOpenMessages={(orderId) => {
+          if (orderId) {
+            setConversationId(`order:${orderId}`);
+            setMessages(null);
+            setMessagePage(1);
+            setConversationPage(1);
+          }
+          setView('messages');
+        }}
       />
       {view === 'account' && <AccountSection
         token={token}

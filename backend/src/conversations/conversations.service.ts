@@ -122,6 +122,42 @@ export class ConversationsService {
     });
   }
 
+
+  async attachShopMessage(user: RequestUser, conversationId: string, messageId: string, file: { originalName: string; storageKey: string; mimeType: string; size: number }) {
+    await this.authorize(user, conversationId, PERMISSIONS.messages.reply_message);
+    const message = await this.prisma.shopMessage.findFirst({ where: { id: messageId, conversationId }, select: { id: true, senderId: true } });
+    if (!message || message.senderId !== user.id) throw new NotFoundException('Message introuvable.');
+    return this.prisma.messageAttachment.create({
+      data: { shopMessageId: messageId, ...file },
+      select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true },
+    });
+  }
+
+  async attachOrderMessage(user: RequestUser, orderId: string, messageId: string, file: { originalName: string; storageKey: string; mimeType: string; size: number }) {
+    const conversation = await this.getAuthorizedOrderConversation(user, orderId);
+    if (['DELIVERED', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(conversation.order.status)) {
+      throw new ForbiddenException('Cette discussion est en lecture seule.');
+    }
+    const message = await this.prisma.orderMessage.findFirst({ where: { id: messageId, conversationId: conversation.id }, select: { id: true, senderId: true } });
+    if (!message || message.senderId !== user.id) throw new NotFoundException('Message introuvable.');
+    return this.prisma.messageAttachment.create({
+      data: { orderMessageId: messageId, ...file },
+      select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true },
+    });
+  }
+
+  async getAttachmentFile(user: RequestUser, attachmentId: string) {
+    const attachment = await this.prisma.messageAttachment.findUnique({
+      where: { id: attachmentId },
+      include: { shopMessage: { select: { conversationId: true } }, orderMessage: { select: { conversation: { select: { orderId: true } } } } },
+    });
+    if (!attachment) throw new NotFoundException('Pièce jointe introuvable.');
+    if (attachment.shopMessage) await this.authorize(user, attachment.shopMessage.conversationId, PERMISSIONS.messages.view_message);
+    else if (attachment.orderMessage?.conversation?.orderId) await this.getAuthorizedOrderConversation(user, attachment.orderMessage.conversation.orderId);
+    else throw new NotFoundException('Pièce jointe introuvable.');
+    return { storageKey: attachment.storageKey, originalName: attachment.originalName, mimeType: attachment.mimeType };
+  }
+
   private async getAuthorizedOrderConversation(user: RequestUser, orderId: string) {
     if (user.role !== Role.CLIENT && user.role !== Role.DRIVER) throw new ForbiddenException('Accès réservé au client et au livreur.');
     const order = await this.prisma.order.findUnique({ where: { id: orderId },

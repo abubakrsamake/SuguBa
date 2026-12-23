@@ -2,7 +2,8 @@ import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/commo
 import { Role } from '@prisma/client';
 import { publicShopWhere } from '../common/shop-availability';
 import { RequestUser } from '../common/types/request-user.type';
-import { PERMISSIONS, assertShopPermission, getUserPermissions, hasPermission } from '../lib/permissions';
+import { PERMISSIONS, assertShopPermission, getEffectiveShopPermissions, getUserPermissions, hasPermission } from '../lib/permissions';
+import { ConversationsRealtimeService } from './conversations-realtime.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { notifyShopMembers } from '../notifications/notifications.service';
 
@@ -17,7 +18,7 @@ const conversationSelect = {
 
 @Injectable()
 export class ConversationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prisma: PrismaService, private readonly realtime: ConversationsRealtimeService) {}
 
   async open(user: RequestUser, shopId: string) {
     if (user.role !== Role.CLIENT && user.role !== Role.MERCHANT) {
@@ -94,11 +95,26 @@ export class ConversationsService {
     const conversation = await this.prisma.shopConversation.findUnique({ where: { id }, select: { customerId: true, shopId: true } });
     if (conversation) {
       const link = `/messages?conversationId=${id}`;
+      let recipients: string[] = [];
       if (user.id === conversation.customerId) {
         await notifyShopMembers(this.prisma, conversation.shopId, PERMISSIONS.messages.view_message, { type: 'MESSAGE', title: 'Nouveau message', message: 'Vous avez reçu un nouveau message dans votre boutique.', link });
+        const shop = await this.prisma.shop.findUnique({
+          where: { id: conversation.shopId },
+          select: {
+            userId: true,
+            user: { select: { role: true, status: true } },
+            members: { where: { isActive: true, user: { status: 'ACTIVE' } }, select: { userId: true, role: true, customPermissions: true } },
+          },
+        });
+        if (shop?.user?.role === 'MERCHANT' && shop.user.status === 'ACTIVE') recipients.push(shop.userId);
+        for (const member of shop?.members ?? []) {
+          if (getEffectiveShopPermissions(member.role, member.customPermissions).includes(PERMISSIONS.messages.view_message)) recipients.push(member.userId);
+        }
       } else {
         await this.prisma.notification.create({ data: { userId: conversation.customerId, type: 'MESSAGE', title: 'Nouveau message', message: 'Votre boutique vous a envoyé un message.', link } });
+        recipients = [conversation.customerId];
       }
+      this.realtime.publishToUsers(recipients, 'message:new', { kind: 'SHOP', conversationId: id, message });
     }
     return message;
   }
@@ -149,6 +165,7 @@ export class ConversationsService {
     });
     const recipientId = user.id === conversation.customerId ? conversation.driverId : conversation.customerId;
     await this.prisma.notification.create({ data: { userId: recipientId, type: 'MESSAGE', title: 'Nouveau message de livraison', message: 'Vous avez reçu un nouveau message concernant une livraison.', link: `/messages?conversationId=order:${orderId}` } });
+    this.realtime.publishToUsers([recipientId], 'message:new', { kind: 'ORDER', orderId, message });
     return message;
   }
 

@@ -52,9 +52,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     });
     _typingSubscription = ref.read(clientRealtimeMessagesProvider).typing.listen((event) {
       if (!mounted || event['kind'] != 'SHOP') return;
-      final reference = event['conversationId']?.toString();
+      final reference = event['referenceId']?.toString();
       if (reference != _selected) return;
-      setState(() => _typingUserId = event['status'] == 'START' ? event['userId']?.toString() : null);
+      setState(() => _typingUserId = event['typing'] == true ? event['userId']?.toString() : null);
     });
     Future.microtask(_start);
   }

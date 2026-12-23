@@ -57,7 +57,7 @@ export default function MessagesSection({
     const name = item.shop?.name ?? item.driver?.name ?? item.customer?.name ?? '';
     const matchesSearch = name.toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr'))
       || (item.lastMessage ?? '').toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr'));
-    const type = (item.type ?? '').toUpperCase();
+    const type = (item.kind ?? item.type ?? '').toUpperCase();
     const matchesFilter = filter === 'ALL'
       || (filter === 'SHOPS' && (!type || type.includes('SHOP') || type.includes('MERCHANT')))
       || (filter === 'DRIVERS' && (type.includes('DRIVER') || Boolean(item.driver)))
@@ -88,11 +88,11 @@ export default function MessagesSection({
             {!conversations && <div className="messages-list-placeholder">Chargement des discussions…</div>}
             {conversations && filtered.length === 0 && <div className="messages-list-placeholder">Aucune conversation trouvée.</div>}
             {filtered.map((item) => {
-              const name = item.shop?.name ?? item.driver?.name ?? item.customer?.name ?? 'Discussion SuguBa';
+              const name = item.kind === 'DRIVER' ? (item.driver?.name ?? 'Livreur') : (item.shop?.name ?? item.customer?.name ?? 'Discussion SuguBa');
               const unread = Number(item.unreadCount ?? 0);
               return <button type="button" key={item.id} className={'messages-conversation' + (item.id === conversationId ? ' selected' : '')} onClick={() => onConversationSelect(item.id)}>
                 <span className="messages-avatar">{name.slice(0, 1).toLocaleUpperCase('fr')}</span>
-                <span className="messages-conversation-copy"><span className="messages-conversation-top"><strong>{name}{item.shop?.isVerified && <span className="messages-verified" aria-label="Vérifiée">✓</span>}</strong><time>{formatTime(item.updatedAt)}</time></span><span className="messages-last-message">{item.lastMessage ?? 'Ouvrir la conversation'}</span></span>
+                <span className="messages-conversation-copy"><span className="messages-conversation-top"><strong>{name}{item.shop?.isVerified && <span className="messages-verified" aria-label="Vérifiée">✓</span>}</strong><time>{formatTime(item.updatedAt)}</time></span><span className="messages-last-message">{item.lastMessage ?? (item.kind === 'DRIVER' ? 'Discussion liée à la livraison' : 'Ouvrir la conversation')}</span></span>
                 {unread > 0 && <span className="messages-unread">{unread}</span>}
               </button>;
             })}
@@ -104,10 +104,10 @@ export default function MessagesSection({
         <section className="messages-chat" aria-label="Conversation sélectionnée">
           {!selected ? <div className="messages-chat-empty"><span>◌</span><h2>Vos discussions</h2><p>Sélectionnez une conversation pour afficher les messages.</p></div> : <>
             <header className="messages-chat-header">
-              <span className="messages-avatar large">{(selected.shop?.name ?? selected.driver?.name ?? 'S').slice(0, 1).toLocaleUpperCase('fr')}</span>
-              <div className="messages-chat-identity"><strong>{selected.shop?.name ?? selected.driver?.name ?? 'Support SuguBa'}{selected.shop?.isVerified && <span className="messages-verified">✓</span>}</strong><span className="messages-online"><i /> Discussion SuguBa</span><small>{selected.order?.reference ? `À propos de la commande #${selected.order.reference}` : 'Échange avec votre interlocuteur'}</small></div>
+              <span className="messages-avatar large">{(selected.kind === 'DRIVER' ? selected.driver?.name : selected.shop?.name)?.slice(0, 1).toLocaleUpperCase('fr') ?? 'S'}</span>
+              <div className="messages-chat-identity"><strong>{selected.kind === 'DRIVER' ? (selected.driver?.name ?? 'Livreur') : (selected.shop?.name ?? 'Support SuguBa')}{selected.shop?.isVerified && <span className="messages-verified">✓</span>}</strong><span className="messages-online"><i /> Discussion SuguBa</span><small>{selected.order?.reference ? `À propos de la commande #${selected.order.reference}` : 'Échange avec votre interlocuteur'}</small></div>
               {selected.order?.id && <button type="button" className="messages-order-button" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: selected.order?.id } }))}>Voir la commande ▣</button>}
-              {selected.driver?.phone && <a className="messages-call-button" href={'tel:' + selected.driver.phone}>Appeler ☎</a>}
+              {selected.kind === 'DRIVER' && selected.driver?.phone && <a className="messages-call-button" href={'tel:' + selected.driver.phone}>Appeler ☎</a>}
             </header>
             <div className="messages-history">
               {!messages && <p className="messages-history-placeholder">Chargement des messages…</p>}
@@ -133,7 +133,7 @@ export default function MessagesSection({
         <aside className="messages-context" aria-label="Informations sur la boutique et la commande">
           <section className="messages-context-card">
             <h2>Infos Boutique &amp; Commande</h2>
-            {selected ? <div className="messages-shop-info"><span className="messages-avatar large">{(selected.shop?.name ?? selected.driver?.name ?? 'S').slice(0, 1).toLocaleUpperCase('fr')}</span><div><strong>{selected.shop?.name ?? selected.driver?.name ?? 'Support Client SuguBa'}</strong><p>{[selected.shop?.neighborhood, selected.shop?.region].filter(Boolean).join(', ') || 'SuguBa · Mali'}</p><p className="messages-shop-rating">{selected.shop?.isVerified ? '✓ Vendeur vérifié' : 'Interlocuteur SuguBa'}{selected.shop?.ratingAverage != null ? ` · ★ ${Number(selected.shop.ratingAverage).toFixed(1)} (${selected.shop.ratingCount ?? 0} avis)` : ''}</p></div></div> : <p className="messages-context-empty">Les informations apparaîtront ici après sélection d’une discussion.</p>}
+            {selected ? <div className="messages-shop-info"><span className="messages-avatar large">{(selected.kind === 'DRIVER' ? selected.driver?.name : selected.shop?.name)?.slice(0, 1).toLocaleUpperCase('fr') ?? 'S'}</span><div><strong>{selected.kind === 'DRIVER' ? (selected.driver?.name ?? 'Livreur') : (selected.shop?.name ?? 'Support Client SuguBa')}</strong><p>{selected.kind === 'DRIVER' ? 'Livreur SuguBa' : ([selected.shop?.neighborhood, selected.shop?.region].filter(Boolean).join(', ') || 'SuguBa · Mali')}</p><p className="messages-shop-rating">{selected.kind === 'DRIVER' ? 'Livreur affecté à la commande' : (selected.shop?.isVerified ? '✓ Vendeur vérifié' : 'Interlocuteur SuguBa')}{selected.shop?.ratingAverage != null ? ` · ★ ${Number(selected.shop.ratingAverage).toFixed(1)} (${selected.shop.ratingCount ?? 0} avis)` : ''}</p></div></div> : <p className="messages-context-empty">Les informations apparaîtront ici après sélection d’une discussion.</p>}
             {selected?.shop && <div className="messages-context-link">Boutique : {selected.shop.name}</div>}
           </section>
           <section className="messages-context-card">

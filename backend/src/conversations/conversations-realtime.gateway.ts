@@ -1,5 +1,5 @@
 import {
-  ConnectedSocket, OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit,
+  OnGatewayConnection, OnGatewayDisconnect, OnGatewayInit,
   WebSocketGateway, WebSocketServer,
 } from '@nestjs/websockets';
 import { JwtService } from '@nestjs/jwt';
@@ -48,7 +48,7 @@ export class ConversationsRealtimeGateway implements OnGatewayInit, OnGatewayCon
     }
   }
 
-  handleDisconnect(@ConnectedSocket() client: Socket) {
+  handleDisconnect(client: Socket) {
     // Presence will be emitted only to authorized conversation participants.
   }
 }

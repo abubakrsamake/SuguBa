@@ -10,7 +10,7 @@ type OrderConversationResponse = {
   updatedAt: string;
   order: { id: string; status: string; shop: { name: string } | null };
   customer: { name: string };
-  driver: { name: string };
+  driver: { id: string; name: string; phone?: string | null; photoUrl?: string | null };
 };
 
 export function useMessagesData(

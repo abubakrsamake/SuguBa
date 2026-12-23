@@ -2858,3 +2858,15 @@ body { background: #f8f9f6; }
 .order-driver-chat form input{min-width:0;flex:1}
 .order-driver-chat form button{flex:0 0 auto}
 @media(max-width:600px){.order-driver-chat form{flex-direction:column}.order-driver-chat form button{width:100%}}
+
+
+/* Scroll indépendant de l'historique dans la page Mes commandes */
+@media (min-width: 761px) {
+  .orders-history {
+    max-height: calc(100vh - 170px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+    padding-right: 6px;
+  }
+}

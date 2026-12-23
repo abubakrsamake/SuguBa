@@ -40,31 +40,8 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   const [detailLoading, setDetailLoading] = useState(false);
   const [filter, setFilter] = useState<OrderFilter>('ACTIVE');
   const [search, setSearch] = useState('');
-  const [driverChatOpen, setDriverChatOpen] = useState(false);
-  const [driverChatMessages, setDriverChatMessages] = useState<any[]>([]);
-  const [driverChatBody, setDriverChatBody] = useState('');
-  const [driverChatError, setDriverChatError] = useState('');
-  const [driverChatSending, setDriverChatSending] = useState(false);
   const [deliveryConfirmation, setDeliveryConfirmation] = useState<any>(null);
   const [deliveryActionBusy, setDeliveryActionBusy] = useState(false);
-
-  const sendDriverMessage = async (event: React.FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const body = driverChatBody.trim();
-    if (!body || !selectedOrder?.id || driverChatSending) return;
-    setDriverChatSending(true); setDriverChatError('');
-    try {
-      const message = await request<any>('/conversations/orders/' + selectedOrder.id + '/messages', {
-        method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ body }),
-      });
-      setDriverChatMessages(current => [...current, message]);
-      setDriverChatBody('');
-    } catch (reason) {
-      setDriverChatError(reason instanceof Error ? reason.message : 'Envoi impossible.');
-    } finally { setDriverChatSending(false); }
-  };
-
 
   const visibleOrders = useMemo(() => orders.filter((order) => {
     const matchesFilter = filterFor(order) === filter;
@@ -103,24 +80,6 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   }, [token, selectedOrder?.id, orders]);
 
   const detailOrder = orderDetail?.id === selectedOrder?.id ? orderDetail : selectedOrder;
-
-  useEffect(() => {
-    if (!driverChatOpen || !token || !selectedOrder?.id || !detailOrder?.driver?.id) return;
-    let active = true;
-    const load = async () => {
-      try {
-        const result = await request<any>('/conversations/orders/' + selectedOrder.id + '/messages?page=1&limit=100', {
-          headers: { Authorization: 'Bearer ' + token },
-        });
-        if (active) { setDriverChatMessages(result.items ?? []); setDriverChatError(''); }
-      } catch (reason) {
-        if (active) setDriverChatError(reason instanceof Error ? reason.message : 'Discussion indisponible.');
-      }
-    };
-    void load();
-    const interval = setInterval(() => { void load(); }, 8000);
-    return () => { active = false; clearInterval(interval); };
-  }, [driverChatOpen, token, selectedOrder?.id, detailOrder?.driver?.id]);
 
   useEffect(() => {
     if (!token || !selectedOrder?.id || detailOrder?.status !== 'DELIVERING') {
@@ -365,18 +324,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                   <div className="order-delivery-quote"><div><strong>Devis transport : {money(group.transportQuoteAmount ?? 0)}</strong><p>{group.transportCompany ?? 'Transporteur à confirmer'} · {[group.deliveryRegion, group.deliveryCity, group.deliveryCountry].filter(Boolean).join(' — ') || 'Destination'}</p>{group.transportQuoteNote && <p>{group.transportQuoteNote}</p>}</div><button type="button" disabled={accepting !== null} onClick={() => void acceptQuote(group.id)}>{accepting === group.id ? 'Acceptation…' : 'Accepter le devis'}</button></div>
                 )}
 
-                {detailOrder?.driver && <div className="order-driver-contact"><span className="driver-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg></span><span><strong>{detailOrder.driver.name}</strong><small>Livreur SuguBa · Affecté à votre commande</small></span><div className="order-contact-actions">{detailOrder.driver.phone && <a href={'tel:' + detailOrder.driver.phone}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l2 5-2 2a15 15 0 0 0 5 5l2-2 5 2v3c0 1-1 2-2 2A16 16 0 0 1 3 6c0-1 1-2 2-2Z"/></svg> Appeler le livreur</a>}<button type="button" onClick={() => { setDriverChatOpen(value => !value); setDriverChatMessages([]); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-3A7.5 7.5 0 1 1 20 11.5Z"/></svg> {driverChatOpen ? 'Fermer' : 'Message livreur'}</button></div></div>}
-                {driverChatOpen && detailOrder?.driver && (
-                  <section className="order-driver-chat" aria-label="Discussion avec le livreur">
-                    <header><strong>Discussion avec {detailOrder.driver.name}</strong><small>Commande #{shortId(selectedOrder.id)}</small></header>
-                    {driverChatError && <p className="error" role="alert">{driverChatError}</p>}
-                    <div className="order-driver-chat-messages">
-                      {driverChatMessages.map(message => <p key={message.id} className={message.senderId === detailOrder.driver.id ? 'from-driver' : 'from-customer'}><strong>{message.sender?.name ?? 'Utilisateur'}</strong><span>{message.body}</span><small>{new Date(message.createdAt).toLocaleString('fr-FR')}</small></p>)}
-                      {!driverChatMessages.length && <p className="muted">Aucun message. Commencez la discussion.</p>}
-                    </div>
-                    <form onSubmit={sendDriverMessage}><input value={driverChatBody} onChange={event => setDriverChatBody(event.target.value)} maxLength={2000} placeholder="Écrire au livreur…" required /><button type="submit" disabled={driverChatSending || !driverChatBody.trim()}>{driverChatSending ? 'Envoi…' : 'Envoyer'}</button></form>
-                  </section>
-                )}
+                {detailOrder?.driver && <div className="order-driver-contact"><span className="driver-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg></span><span><strong>{detailOrder.driver.name}</strong><small>Livreur SuguBa · Affecté à votre commande</small></span><div className="order-contact-actions">{detailOrder.driver.phone && <a href={'tel:' + detailOrder.driver.phone}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l2 5-2 2a15 15 0 0 0 5 5l2-2 5 2v3c0 1-1 2-2 2A16 16 0 0 1 3 6c0-1 1-2 2-2Z"/></svg> Appeler le livreur</a>}<button type="button" onClick={() => onOpenMessages(selectedOrder.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-3A7.5 7.5 0 1 1 20 11.5Z"/></svg> Message livreur</button></div></div>}
                 <div className="order-detail-shop"><div className="order-shop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10h18l-2-6H5l-2 6Z"/><path d="M4 10v10h16V10M9 20v-6h6v6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></svg></div><div><strong>{selectedOrder.shop?.name ?? 'Boutique SuguBa'}</strong><small>{[detailOrder?.shop?.neighborhood, detailOrder?.shop?.region].filter(Boolean).join(' · ') || (detailLoading ? 'Chargement de l’adresse…' : 'Adresse non renseignée')}</small></div><div className="order-shop-actions"><button type="button" onClick={onOpenMessages}>Message boutique <span aria-hidden="true">◌</span></button></div></div>
                 <div className="order-items-list">
                   <h3>Articles commandés</h3>

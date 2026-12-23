@@ -172,6 +172,127 @@ export class DeliveryService {
   }
 
 
+  /**
+   * Customer-side receipt confirmation. No code is generated or requested.
+   * The financial settlement is performed only inside this explicit action.
+   */
+  async confirmDeliveryByCustomer(user: RequestUser, orderId: string) {
+    if (user.role !== Role.CLIENT) throw new ForbiddenException('Seul le client peut confirmer la réception.');
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
+      if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('Cette commande n’est pas en cours de livraison.');
+      if (!order.driverId) throw new ConflictException('Aucun livreur n’est affecté à cette commande.');
+      const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
+      if (existing?.status === 'DISPUTED') throw new ConflictException('Un litige bloque la confirmation. Contactez le support.');
+      if (existing?.status === 'APPROVED' || existing?.status === 'CLOSED') {
+        throw new ConflictException('La livraison est déjà confirmée.');
+      }
+      const now = new Date();
+      const confirmation = await tx.deliveryConfirmation.upsert({
+        where: { orderId },
+        create: {
+          orderId, status: 'APPROVED', method: 'CUSTOMER_PRESENT',
+          customerConfirmedAt: now, reviewedAt: now,
+        },
+        update: {
+          status: 'APPROVED', method: existing?.method ?? 'CUSTOMER_PRESENT',
+          customerConfirmedAt: now, reviewedAt: now, reviewNote: null,
+        },
+      });
+      const completed = await this.settleDelivery(tx, orderId, DeliveryConfirmationMethod.ADMIN);
+      await tx.orderAudit.create({
+        data: {
+          orderId, actorId: user.id, action: 'DELIVERY_CUSTOMER_CONFIRMED',
+          fromStatus: OrderStatus.DELIVERING, toStatus: OrderStatus.DELIVERED,
+          details: { confirmationId: confirmation.id, confirmationMode: confirmation.method, financialSettlement: order.paymentMethod !== 'CASH_ON_DELIVERY' },
+        },
+      });
+      return { order: completed, confirmation };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async disputeDelivery(user: RequestUser, orderId: string, reason: string) {
+    if (user.role !== Role.CLIENT) throw new ForbiddenException('Seul le client peut signaler un problème de livraison.');
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
+      if (![OrderStatus.DELIVERING, OrderStatus.DELIVERED].includes(order.status)) {
+        throw new ConflictException('Cette commande ne peut plus faire l’objet d’un litige de livraison.');
+      }
+      const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
+      if (existing?.status === 'APPROVED' || existing?.status === 'CLOSED') {
+        throw new ConflictException('La livraison est déjà validée et clôturée. Contactez le support.');
+      }
+      const confirmation = await tx.deliveryConfirmation.upsert({
+        where: { orderId },
+        create: { orderId, status: 'DISPUTED', method: 'UNATTENDED_DEPOSIT', reviewNote: reason },
+        update: { status: 'DISPUTED', reviewNote: reason },
+      });
+      await tx.orderAudit.create({
+        data: {
+          orderId, actorId: user.id, action: 'DELIVERY_DISPUTED',
+          fromStatus: order.status, details: { confirmationId: confirmation.id, reason },
+        },
+      });
+      return confirmation;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async reviewDeliveryConfirmation(user: RequestUser, orderId: string, decision: 'APPROVE' | 'REJECT', note: string) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    return this.prisma.$transaction(async (tx) => {
+      const confirmation = await tx.deliveryConfirmation.findUnique({ where: { orderId }, include: { order: true } });
+      if (!confirmation) throw new NotFoundException('Aucune preuve ou demande de confirmation trouvée.');
+      if (confirmation.status === 'CLOSED' || confirmation.status === 'APPROVED' || confirmation.status === 'REJECTED') {
+        throw new ConflictException('Cette confirmation a déjà été traitée.');
+      }
+      if (decision === 'APPROVE') {
+        if (confirmation.status === 'DISPUTED') throw new ConflictException('Un litige client doit être résolu avant validation.');
+        if (confirmation.order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+        const now = new Date();
+        const updated = await tx.deliveryConfirmation.update({
+          where: { orderId },
+          data: { status: 'APPROVED', reviewedById: user.id, reviewedAt: now, reviewNote: note },
+        });
+        const order = await this.settleDelivery(tx, orderId, DeliveryConfirmationMethod.ADMIN);
+        await tx.orderAudit.create({
+          data: { orderId, actorId: user.id, action: 'DELIVERY_APPROVED', fromStatus: OrderStatus.DELIVERING, toStatus: OrderStatus.DELIVERED, details: { confirmationId: updated.id, note } },
+        });
+        return { order, confirmation: updated };
+      }
+      const updated = await tx.deliveryConfirmation.update({
+        where: { orderId },
+        data: { status: 'REJECTED', reviewedById: user.id, reviewedAt: new Date(), reviewNote: note },
+      });
+      await tx.orderAudit.create({
+        data: { orderId, actorId: user.id, action: 'DELIVERY_REJECTED', fromStatus: confirmation.order.status, details: { confirmationId: updated.id, note } },
+      });
+      return updated;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async closeDeliveryConfirmation(user: RequestUser, orderId: string, note: string) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    return this.prisma.$transaction(async (tx) => {
+      const confirmation = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
+      if (!confirmation) throw new NotFoundException('Confirmation introuvable.');
+      if (!['APPROVED', 'REJECTED'].includes(confirmation.status)) {
+        throw new ConflictException('Seule une confirmation approuvée ou rejetée peut être clôturée.');
+      }
+      const updated = await tx.deliveryConfirmation.update({
+        where: { orderId },
+        data: { status: 'CLOSED', closedById: user.id, closedAt: new Date(), reviewNote: note },
+      });
+      await tx.orderAudit.create({
+        data: { orderId, actorId: user.id, action: 'DELIVERY_CLOSED', details: { confirmationId: updated.id, note } },
+      });
+      return updated;
+    });
+  }
+
   async listCashCollections(
     user: RequestUser,
     filters: {

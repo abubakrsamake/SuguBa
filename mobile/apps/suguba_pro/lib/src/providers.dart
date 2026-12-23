@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
@@ -191,4 +192,19 @@ final teamProvider = FutureProvider.autoDispose<List<TeamMember>>((ref) {
             )
             .toList(),
       );
+});
+
+final realtimeMessagesClientProvider = Provider<RealtimeMessagesClient>((ref) {
+  final realtime = RealtimeMessagesClient(apiBaseUrl: apiBaseUrl);
+  ref.listen(authControllerProvider, (_, next) {
+    if (next.valueOrNull == null) {
+      realtime.disconnect();
+    } else {
+      unawaited(ref.read(apiClientProvider).readToken().then((token) {
+        if (token != null && token.isNotEmpty) realtime.connect(token);
+      }));
+    }
+  });
+  ref.onDispose(() => unawaited(realtime.dispose()));
+  return realtime;
 });

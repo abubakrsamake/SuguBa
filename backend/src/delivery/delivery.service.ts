@@ -37,7 +37,7 @@ export class DeliveryService {
       if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
       if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
       const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
-      if (existing?.status === 'APPROVED' || existing?.status === 'CLOSED') {
+      if (existing?.status === 'APPROVED') {
         throw new ConflictException('Cette livraison est déjà validée.');
       }
       const confirmation = await tx.deliveryConfirmation.upsert({
@@ -139,7 +139,7 @@ export class DeliveryService {
       if (!order.driverId) throw new ConflictException('Aucun livreur n’est affecté à cette commande.');
       const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
       if (existing?.status === 'DISPUTED') throw new ConflictException('Un litige bloque la confirmation. Contactez le support.');
-      if (existing?.status === 'APPROVED' || existing?.status === 'CLOSED') {
+      if (existing?.status === 'APPROVED') {
         throw new ConflictException('La livraison est déjà confirmée.');
       }
       const now = new Date();
@@ -176,8 +176,8 @@ export class DeliveryService {
         throw new ConflictException('Cette commande ne peut plus faire l’objet d’un litige de livraison.');
       }
       const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
-      if (existing?.status === 'APPROVED' || existing?.status === 'CLOSED') {
-        throw new ConflictException('La livraison est déjà validée et clôturée. Contactez le support.');
+      if (existing?.status === 'APPROVED') {
+        throw new ConflictException('La livraison est déjà validée. Contactez le support.');
       }
       const confirmation = await tx.deliveryConfirmation.upsert({
         where: { orderId },
@@ -210,6 +210,15 @@ export class DeliveryService {
           data: { status: 'APPROVED', reviewedById: user.id, reviewedAt: now, reviewNote: note },
         });
         const order = await this.settleDelivery(tx, orderId, confirmation.method ?? DeliveryConfirmationMode.UNATTENDED_DEPOSIT);
+        await tx.notification.create({
+          data: {
+            userId: confirmation.order.customerId,
+            type: 'DELIVERY_CONFIRMATION_REVIEWED',
+            title: 'Livraison validée',
+            message: `L’administration a validé la remise de votre commande ${orderId.slice(0, 8)}.`,
+            link: '/orders',
+          },
+        });
         await tx.orderAudit.create({
           data: { orderId, actorId: user.id, action: 'DELIVERY_APPROVED', fromStatus: OrderStatus.DELIVERING, toStatus: OrderStatus.DELIVERED, details: { confirmationId: updated.id, note } },
         });
@@ -218,6 +227,15 @@ export class DeliveryService {
       const updated = await tx.deliveryConfirmation.update({
         where: { orderId },
         data: { status: 'REJECTED', reviewedById: user.id, reviewedAt: new Date(), reviewNote: note },
+      });
+      await tx.notification.create({
+        data: {
+          userId: confirmation.order.customerId,
+          type: 'DELIVERY_CONFIRMATION_REJECTED',
+          title: 'Preuve de livraison à vérifier',
+          message: `La preuve de remise de votre commande ${orderId.slice(0, 8)} a été rejetée. Contactez le support si nécessaire.`,
+          link: '/orders',
+        },
       });
       await tx.orderAudit.create({
         data: { orderId, actorId: user.id, action: 'DELIVERY_REJECTED', fromStatus: confirmation.order.status, details: { confirmationId: updated.id, note } },

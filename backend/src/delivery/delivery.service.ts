@@ -47,6 +47,14 @@ export class DeliveryService {
           status: existing?.status === 'DISPUTED' ? 'DISPUTED' : 'AWAITING_CUSTOMER',
           method: 'UNATTENDED_DEPOSIT',
           submittedAt: new Date(),
+          ...(existing?.status === 'DISPUTED' ? {} : {
+            customerConfirmedAt: null,
+            reviewedById: null,
+            reviewedAt: null,
+            reviewNote: null,
+            closedById: null,
+            closedAt: null,
+          }),
         },
       });
       const proof = await tx.deliveryProof.create({
@@ -152,7 +160,8 @@ export class DeliveryService {
         },
         update: {
           status: 'APPROVED', method: existing?.method ?? 'CUSTOMER_PRESENT',
-          customerConfirmedAt: now, reviewedAt: now, reviewNote: null,
+          customerConfirmedAt: now, reviewedById: null, reviewedAt: now,
+          reviewNote: null, closedById: null, closedAt: null,
         },
       });
       const completed = await this.settleDelivery(tx, orderId, existing?.method ?? DeliveryConfirmationMode.CUSTOMER_PRESENT);
@@ -183,7 +192,10 @@ export class DeliveryService {
       const confirmation = await tx.deliveryConfirmation.upsert({
         where: { orderId },
         create: { orderId, status: 'DISPUTED', reviewNote: reason },
-        update: { status: 'DISPUTED', reviewNote: reason },
+        update: {
+          status: 'DISPUTED', reviewNote: reason,
+          reviewedById: null, reviewedAt: null, closedById: null, closedAt: null,
+        },
       });
       await tx.orderAudit.create({
         data: {

@@ -117,8 +117,8 @@ class DriverLocationTracking {
       final settings = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
           ? AndroidSettings(
               accuracy: LocationAccuracy.high,
-              distanceFilter: 25,
-              intervalDuration: const Duration(seconds: 10),
+              distanceFilter: 5,
+              intervalDuration: const Duration(seconds: 5),
               foregroundNotificationConfig: const ForegroundNotificationConfig(
                 notificationTitle: 'SuguBa · Livraison en cours',
                 notificationText: 'Votre position est partagée avec le client.',

@@ -214,6 +214,15 @@ export class DeliveryService {
           capturedAt: metadata.capturedAt,
         },
       });
+      await tx.notification.create({
+        data: {
+          userId: order.customerId,
+          type: 'DELIVERY_PROOF_SUBMITTED',
+          title: 'Preuve de remise déposée',
+          message: `Le livreur a déclaré avoir déposé votre commande ${order.id.slice(0, 8)}. Vérifiez la preuve et confirmez la réception ou signalez un problème.`,
+          link: '/orders',
+        },
+      });
       await tx.orderAudit.create({
         data: {
           orderId, actorId: user.id, action: 'DELIVERY_PROOF_SUBMITTED',
@@ -228,6 +237,28 @@ export class DeliveryService {
       });
       return { confirmation, proof: { id: proof.id, type: proof.type, capturedAt: proof.capturedAt, createdAt: proof.createdAt } };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async getDeliveryConfirmation(user: RequestUser, orderId: string) {
+    const confirmation = await this.prisma.deliveryConfirmation.findUnique({
+      where: { orderId },
+      include: {
+        proofs: {
+          select: {
+            id: true, type: true, mimeType: true, fileSize: true,
+            latitude: true, longitude: true, capturedAt: true, createdAt: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+        order: { select: { id: true, customerId: true, driverId: true } },
+      },
+    });
+    if (!confirmation) throw new NotFoundException('Aucune confirmation de livraison trouvée.');
+    if (user.role !== Role.ADMIN && user.id !== confirmation.order.customerId && user.id !== confirmation.order.driverId) {
+      throw new ForbiddenException('Vous ne pouvez pas consulter cette confirmation.');
+    }
+    const { order, ...result } = confirmation;
+    return result;
   }
 
   async getDeliveryProofFile(user: RequestUser, orderId: string, proofId: string) {

@@ -181,7 +181,7 @@ export class DeliveryService {
       }
       const confirmation = await tx.deliveryConfirmation.upsert({
         where: { orderId },
-        create: { orderId, status: 'DISPUTED', method: 'UNATTENDED_DEPOSIT', reviewNote: reason },
+        create: { orderId, status: 'DISPUTED', reviewNote: reason },
         update: { status: 'DISPUTED', reviewNote: reason },
       });
       await tx.orderAudit.create({

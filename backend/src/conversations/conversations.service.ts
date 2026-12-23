@@ -12,7 +12,7 @@ const conversationSelect = {
   shopId: true,
   customerId: true,
   lastMessageAt: true,
-  shop: { select: { id: true, name: true, logoUrl: true, neighborhood: true, region: true, isVerified: true } },
+  shop: { select: { id: true, userId: true, name: true, logoUrl: true, neighborhood: true, region: true, isVerified: true } },
   customer: { select: { id: true, name: true } },
 } as const;
 

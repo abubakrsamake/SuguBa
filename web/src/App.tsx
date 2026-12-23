@@ -386,7 +386,6 @@ export default function App() {
         messageBody={messageBody}
         error={sectionError}
         onLogin={() => setView('account')}
-        onRefresh={() => setRefresh((value) => value + 1)}
         onConversationSelect={(id) => { setConversationId(id); setMessages(null); setMessagePage(1); }}
         onConversationPageChange={setConversationPage}
         onMessagePageChange={setMessagePage}

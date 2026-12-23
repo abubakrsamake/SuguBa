@@ -827,12 +827,6 @@ export class OrdersService {
           suggestedDriverId: null,
           driverSuggestionReason: null,
           driverSuggestedAt: null,
-          // A reassignment invalidates any code previously shared with the former driver.
-          deliveryOtpHash: null,
-          deliveryOtpExpiresAt: null,
-          deliveryOtpRequestedAt: null,
-          deliveryOtpAttempts: 0,
-          deliveryOtpVerifiedAt: null,
         },
       });
       if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');

@@ -116,6 +116,98 @@ describe('Hybrid delivery confirmation security', () => {
     expect(tx.notification.createMany).toHaveBeenCalled();
   });
 
+  it('keeps a customer dispute open and never settles the order', async () => {
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+      deliveryConfirmation: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue({ id: 'confirmation-1', status: 'DISPUTED' }),
+      },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+    const settle = jest.spyOn(service as any, 'settleDelivery');
+
+    await service.disputeDelivery(
+      { id: 'customer-1', role: Role.CLIENT } as any,
+      'order-1',
+      'Je n’ai pas reçu le colis à mon adresse.',
+    );
+
+    expect(tx.deliveryConfirmation.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: expect.objectContaining({ status: 'DISPUTED', reviewNote: 'Je n’ai pas reçu le colis à mon adresse.' }),
+    }));
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('does not settle or release funds when an administrator rejects a proof', async () => {
+    const confirmation = {
+      id: 'confirmation-1',
+      status: 'AWAITING_CUSTOMER',
+      order: { ...order },
+    };
+    const tx = {
+      deliveryConfirmation: {
+        findUnique: jest.fn().mockResolvedValue(confirmation),
+        update: jest.fn().mockResolvedValue({ ...confirmation, status: 'REJECTED' }),
+      },
+      notification: { create: jest.fn().mockResolvedValue({}) },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+    const settle = jest.spyOn(service as any, 'settleDelivery');
+
+    await service.reviewDeliveryConfirmation(
+      { id: 'admin-1', role: Role.ADMIN } as any,
+      'order-1',
+      'REJECT',
+      'La photo ne permet pas de vérifier la remise.',
+    );
+
+    expect(tx.deliveryConfirmation.update).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'REJECTED', reviewedById: 'admin-1' }),
+    }));
+    expect(settle).not.toHaveBeenCalled();
+  });
+
+  it('reopens a closed rejected case cleanly when the assigned driver submits a new proof', async () => {
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+      deliveryConfirmation: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'confirmation-1', status: 'CLOSED' }),
+        upsert: jest.fn().mockResolvedValue({ id: 'confirmation-1', status: 'AWAITING_CUSTOMER' }),
+      },
+      deliveryProof: { create: jest.fn().mockResolvedValue({ id: 'proof-new', createdAt: new Date(), capturedAt: new Date() }) },
+      notification: { create: jest.fn().mockResolvedValue({}) },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    await service.submitUnattendedDeliveryProof(
+      { id: 'driver-1', role: Role.DRIVER } as any,
+      'order-1',
+      { filename: 'new-proof-key', mimetype: 'image/jpeg', size: 1234 },
+      { latitude: 12, longitude: -8, capturedAt: new Date(), attestation: 'Nouvelle preuve de dépôt vérifiable à la réception.' },
+    );
+
+    expect(tx.deliveryConfirmation.upsert).toHaveBeenCalledWith(expect.objectContaining({
+      update: expect.objectContaining({
+        status: 'AWAITING_CUSTOMER',
+        reviewedById: null,
+        reviewedAt: null,
+        closedById: null,
+        closedAt: null,
+        reviewNote: null,
+      }),
+    }));
+  });
+
   it('does not allow a customer to confirm another customer’s order', async () => {
     const tx = { order: { findUnique: jest.fn().mockResolvedValue(order) } };
     const service = new DeliveryService({

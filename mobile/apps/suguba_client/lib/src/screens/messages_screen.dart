@@ -22,11 +22,15 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   int _page = 1, _total = 0, _messagePage = 1, _messageTotal = 0;
   bool _loading = false, _sending = false;
   StreamSubscription<Map<String, dynamic>>? _realtimeSubscription;
+  StreamSubscription<Map<String, dynamic>>? _readReceiptSubscription;
 
   @override
   void initState() {
     super.initState();
     _realtimeSubscription = ref.read(clientRealtimeMessagesProvider).messages.listen((_) {
+      if (mounted) _load();
+    });
+    _readReceiptSubscription = ref.read(clientRealtimeMessagesProvider).readReceipts.listen((_) {
       if (mounted) _load();
     });
     Future.microtask(_start);
@@ -35,6 +39,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   @override
   void dispose() {
     _realtimeSubscription?.cancel();
+    _readReceiptSubscription?.cancel();
     _text.dispose();
     super.dispose();
   }

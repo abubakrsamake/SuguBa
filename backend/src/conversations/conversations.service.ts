@@ -4,6 +4,7 @@ import { publicShopWhere } from '../common/shop-availability';
 import { RequestUser } from '../common/types/request-user.type';
 import { PERMISSIONS, assertShopPermission, getUserPermissions, hasPermission } from '../lib/permissions';
 import { PrismaService } from '../prisma/prisma.service';
+import { notifyShopMembers } from '../notifications/notifications.service';
 
 const conversationSelect = {
   id: true,
@@ -53,11 +54,19 @@ export class ConversationsService {
       }),
       this.prisma.shopConversation.count({ where }),
     ]);
-    return { items, total, page, limit };
+    const enriched = await Promise.all(items.map(async (item) => {
+      const [last, unreadCount] = await Promise.all([
+        this.prisma.shopMessage.findFirst({ where: { conversationId: item.id }, orderBy: { createdAt: 'desc' }, select: { body: true, createdAt: true } }),
+        this.prisma.notification.count({ where: { userId: user.id, type: 'MESSAGE', link: `/messages?conversationId=${item.id}`, readAt: null } }),
+      ]);
+      return { ...item, lastMessage: last?.body ?? '', updatedAt: last?.createdAt ?? item.lastMessageAt, unreadCount };
+    }));
+    return { items: enriched, total, page, limit };
   }
 
   async messages(user: RequestUser, id: string, page: number, limit: number) {
     const conversation = await this.authorize(user, id, PERMISSIONS.messages.view_message);
+    await this.prisma.notification.updateMany({ where: { userId: user.id, type: 'MESSAGE', link: `/messages?conversationId=${id}`, readAt: null }, data: { readAt: new Date() } });
     const where = { conversationId: id };
     const [items, total] = await Promise.all([
       this.prisma.shopMessage.findMany({
@@ -82,6 +91,16 @@ export class ConversationsService {
       await tx.shopConversation.update({ where: { id }, data: { lastMessageAt: message.createdAt } });
       return message;
     });
+    const conversation = await this.prisma.shopConversation.findUnique({ where: { id }, select: { customerId: true, shopId: true } });
+    if (conversation) {
+      const link = `/messages?conversationId=${id}`;
+      if (user.id === conversation.customerId) {
+        await notifyShopMembers(this.prisma, conversation.shopId, PERMISSIONS.messages.view_message, { type: 'MESSAGE', title: 'Nouveau message', message: 'Vous avez reçu un nouveau message dans votre boutique.', link });
+      } else {
+        await this.prisma.notification.create({ data: { userId: conversation.customerId, type: 'MESSAGE', title: 'Nouveau message', message: 'Votre boutique vous a envoyé un message.', link } });
+      }
+    }
+    return message;
   }
 
 
@@ -95,11 +114,19 @@ export class ConversationsService {
           customer: { select: { name: true } }, driver: { select: { id: true, name: true, phone: true, photoUrl: true } } } }),
       this.prisma.orderConversation.count({ where }),
     ]);
-    return { items, total, page, limit };
+    const enriched = await Promise.all(items.map(async (item) => {
+      const [last, unreadCount] = await Promise.all([
+        this.prisma.orderMessage.findFirst({ where: { conversationId: item.id }, orderBy: { createdAt: 'desc' }, select: { body: true, createdAt: true } }),
+        this.prisma.notification.count({ where: { userId: user.id, type: 'MESSAGE', link: `/messages?conversationId=order:${item.orderId}`, readAt: null } }),
+      ]);
+      return { ...item, lastMessage: last?.body ?? '', updatedAt: last?.createdAt ?? item.updatedAt, unreadCount };
+    }));
+    return { items: enriched, total, page, limit };
   }
 
   async orderMessages(user: RequestUser, orderId: string, page: number, limit: number) {
     const conversation = await this.getAuthorizedOrderConversation(user, orderId);
+    await this.prisma.notification.updateMany({ where: { userId: user.id, type: 'MESSAGE', link: `/messages?conversationId=order:${orderId}`, readAt: null }, data: { readAt: new Date() } });
     const where = { conversationId: conversation.id };
     const [items, total] = await Promise.all([
       this.prisma.orderMessage.findMany({ where, select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } }, attachments: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true } } },
@@ -120,6 +147,9 @@ export class ConversationsService {
       await tx.orderConversation.update({ where: { id: conversation.id }, data: { updatedAt: message.createdAt } });
       return message;
     });
+    const recipientId = user.id === conversation.customerId ? conversation.driverId : conversation.customerId;
+    await this.prisma.notification.create({ data: { userId: recipientId, type: 'MESSAGE', title: 'Nouveau message de livraison', message: 'Vous avez reçu un nouveau message concernant une livraison.', link: `/messages?conversationId=order:${orderId}` } });
+    return message;
   }
 
 

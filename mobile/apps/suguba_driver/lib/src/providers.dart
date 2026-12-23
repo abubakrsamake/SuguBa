@@ -1,7 +1,10 @@
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
 
@@ -88,11 +91,84 @@ final driverDocumentsProvider = FutureProvider.autoDispose<List<DriverDocument>>
       DriverDocument.fromJson(Map<String, dynamic>.from(item as Map))).toList()));
 
 
+/// Small bounded disk queue. It preserves failed uploads across process restarts,
+/// but queued coordinates are never replayed as live positions: a fresh GPS fix
+/// must be obtained first, then older queued samples are acknowledged/removed.
+class _PersistentGpsQueue {
+  static const int maxEntries = 20;
+  static const Duration maxAge = Duration(minutes: 3);
+  Future<File>? _fileFuture;
+  Future<void> _writeTail = Future<void>.value();
+
+  Future<File> _file() => _fileFuture ??= _resolveFile();
+
+  Future<File> _resolveFile() async {
+    final directory = await getApplicationSupportDirectory();
+    return File('${directory.path}/suguba_driver_gps_queue.json');
+  }
+
+  Future<List<Map<String, dynamic>>> read() async {
+    try {
+      final file = await _file();
+      if (!await file.exists()) return [];
+      final decoded = jsonDecode(await file.readAsString());
+      if (decoded is! List) return [];
+      final cutoff = DateTime.now().subtract(maxAge).millisecondsSinceEpoch;
+      return decoded.whereType<Map>().map((item) => Map<String, dynamic>.from(item))
+          .where((item) => (item['capturedAt'] as num?)?.toInt() != null &&
+              (item['capturedAt'] as num).toInt() >= cutoff &&
+              item['latitude'] is num && item['longitude'] is num)
+          .toList(growable: true);
+    } catch (error) {
+      debugPrint('SuguBa GPS queue read failed: $error');
+      return [];
+    }
+  }
+
+  Future<void> enqueue(Position position) async {
+    final entries = await read();
+    final capturedAt = position.timestamp.millisecondsSinceEpoch;
+    entries.removeWhere((item) => (item['capturedAt'] as num).toInt() == capturedAt);
+    entries.add({
+      'latitude': position.latitude,
+      'longitude': position.longitude,
+      'capturedAt': capturedAt,
+    });
+    if (entries.length > maxEntries) {
+      entries.removeRange(0, entries.length - maxEntries);
+    }
+    await _persist(entries);
+  }
+
+  Future<void> acknowledgeThrough(DateTime timestamp) async {
+    final entries = await read();
+    final acknowledgedAt = timestamp.millisecondsSinceEpoch;
+    entries.removeWhere((item) => (item['capturedAt'] as num).toInt() <= acknowledgedAt);
+    await _persist(entries);
+  }
+
+  Future<void> _persist(List<Map<String, dynamic>> entries) {
+    _writeTail = _writeTail.then((_) async {
+      final file = await _file();
+      await file.parent.create(recursive: true);
+      if (entries.isEmpty) {
+        if (await file.exists()) await file.delete();
+      } else {
+        await file.writeAsString(jsonEncode(entries), flush: true);
+      }
+    }).catchError((Object error) {
+      debugPrint('SuguBa GPS queue write failed: $error');
+    });
+    return _writeTail;
+  }
+}
+
 /// Single GPS stream shared by the whole driver app. It is not owned by a page,
 /// so navigating away from a delivery detail screen does not stop tracking.
 class DriverLocationTracking {
   DriverLocationTracking(this._client);
   final ApiClient _client;
+  final _PersistentGpsQueue _queue = _PersistentGpsQueue();
   StreamSubscription<Position>? _subscription;
   Timer? _heartbeatTimer;
   bool _heartbeatInProgress = false;
@@ -181,12 +257,17 @@ class DriverLocationTracking {
         final next = _pendingPosition!;
         _pendingPosition = null;
         try {
+          // Persist before network I/O so process death cannot erase a failed sample.
+          await _queue.enqueue(next);
           await _client.request<Map<String, dynamic>>(
             method: 'PATCH',
             path: '/drivers/me/location',
             data: {'latitude': next.latitude, 'longitude': next.longitude},
             parser: (data) => Map<String, dynamic>.from(data as Map),
           );
+          // The server accepts only live coordinates. A successful fresh fix
+          // acknowledges older buffered samples without replaying them as current.
+          await _queue.acknowledgeThrough(next.timestamp);
         } catch (error) {
           debugPrint('SuguBa GPS upload failed: $error');
         }

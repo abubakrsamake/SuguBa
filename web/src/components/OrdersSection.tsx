@@ -290,7 +290,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                         ))}
                       </div>
                     )}
-                    {deliveryConfirmation?.status !== 'DISPUTED' && deliveryConfirmation?.status !== 'APPROVED' && deliveryConfirmation?.status !== 'CLOSED' && (
+                    {deliveryConfirmation?.status !== 'DISPUTED' && deliveryConfirmation?.status !== 'APPROVED' && (
                       <div className="order-confirmation-actions">
                         <button type="button" disabled={deliveryActionBusy} onClick={() => void confirmReceipt()}>
                           {deliveryActionBusy ? 'Traitement…' : 'Confirmer la réception'}

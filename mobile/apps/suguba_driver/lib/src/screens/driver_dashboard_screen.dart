@@ -478,7 +478,7 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
   }
 
   Future<void> _submitUnattendedProof() async {
-    final selection = await FilePicker.platform.pickFiles(type: FileType.image);
+    final selection = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['jpg', 'jpeg', 'png']);
     if (selection == null || selection.files.isEmpty) return;
     final photo = selection.files.single;
     final photoPath = photo.path;

@@ -12,8 +12,11 @@ class RealtimeMessagesClient {
   io.Socket? _socket;
   final StreamController<Map<String, dynamic>> _messages =
       StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _readReceipts =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<Map<String, dynamic>> get messages => _messages.stream;
+  Stream<Map<String, dynamic>> get readReceipts => _readReceipts.stream;
 
   bool get connected => _socket?.connected ?? false;
 
@@ -37,6 +40,11 @@ class RealtimeMessagesClient {
         _messages.add(Map<String, dynamic>.from(payload));
       }
     });
+    socket.on('conversation:read', (dynamic payload) {
+      if (payload is Map) {
+        _readReceipts.add(Map<String, dynamic>.from(payload));
+      }
+    });
     _socket = socket;
     socket.connect();
   }
@@ -50,5 +58,6 @@ class RealtimeMessagesClient {
   Future<void> dispose() async {
     disconnect();
     await _messages.close();
+    await _readReceipts.close();
   }
 }

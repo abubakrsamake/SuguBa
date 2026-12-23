@@ -208,6 +208,42 @@ describe('Hybrid delivery confirmation security', () => {
     }));
   });
 
+  it('settles only after an explicit administrator approval of the disputed proof', async () => {
+    const confirmation = {
+      id: 'confirmation-1',
+      status: 'DISPUTED',
+      method: 'UNATTENDED_DEPOSIT',
+      order: { ...order },
+    };
+    const delivered = { ...order, status: OrderStatus.DELIVERED };
+    const tx = {
+      deliveryConfirmation: {
+        findUnique: jest.fn().mockResolvedValue(confirmation),
+        update: jest.fn().mockResolvedValue({ ...confirmation, status: 'APPROVED' }),
+      },
+      notification: { create: jest.fn().mockResolvedValue({}) },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+    const settle = jest.spyOn(service as any, 'settleDelivery').mockResolvedValue(delivered);
+
+    const result = await service.reviewDeliveryConfirmation(
+      { id: 'admin-1', role: Role.ADMIN } as any,
+      'order-1',
+      'APPROVE',
+      'La photo, la position et l’attestation ont été vérifiées.',
+    );
+
+    expect(settle).toHaveBeenCalledTimes(1);
+    expect(settle).toHaveBeenCalledWith(tx, 'order-1', 'UNATTENDED_DEPOSIT');
+    expect(result.order).toEqual(delivered);
+    expect(tx.orderAudit.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'DELIVERY_APPROVED', toStatus: OrderStatus.DELIVERED }),
+    }));
+  });
+
   it('does not allow a customer to confirm another customer’s order', async () => {
     const tx = { order: { findUnique: jest.fn().mockResolvedValue(order) } };
     const service = new DeliveryService({

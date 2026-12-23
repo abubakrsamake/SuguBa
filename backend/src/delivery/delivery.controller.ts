@@ -7,10 +7,21 @@ import {
   ParseUUIDPipe,
   Post,
   UseGuards,
+  UploadedFile,
+  UseInterceptors,
+  BadRequestException,
+  StreamableFile,
 } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
+import { FileInterceptor } from '@nestjs/platform-express';
+import { diskStorage } from 'multer';
+import { randomUUID } from 'crypto';
+import { mkdirSync, existsSync, createReadStream, readFileSync, unlinkSync } from 'fs';
+import { join } from 'path';
 import { z } from 'zod';
 import { CashCollectionStatus } from '@prisma/client';
+
+interface UploadedDeliveryProofFile { path: string; filename: string; mimetype: string; size: number; }
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
@@ -157,6 +168,67 @@ export class DeliveryController {
     }))) body: { amount: number; reference?: string },
   ) {
     return this.deliveryService.remitCashCollection(user, id, body.amount, body.reference);
+  }
+
+  @Post(':id/unattended-proof')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  @UseInterceptors(FileInterceptor('photo', {
+    storage: diskStorage({
+      destination: (_req, _file, callback) => {
+        const directory = join(process.cwd(), 'private-uploads', 'delivery-proofs');
+        if (!existsSync(directory)) mkdirSync(directory, { recursive: true });
+        callback(null, directory);
+      },
+      filename: (_req, _file, callback) => callback(null, randomUUID()),
+    }),
+    limits: { fileSize: 8 * 1024 * 1024 },
+    fileFilter: (_req, file, callback) => {
+      const allowed = ['image/jpeg', 'image/png'];
+      callback(allowed.includes(file.mimetype) ? null : new BadRequestException('Formats acceptés : JPG et PNG.'), allowed.includes(file.mimetype));
+    },
+  }))
+  async submitUnattendedProof(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @UploadedFile() file: UploadedDeliveryProofFile,
+    @Body(new ZodValidationPipe(z.object({
+      latitude: z.coerce.number().finite().min(-90).max(90),
+      longitude: z.coerce.number().finite().min(-180).max(180),
+      capturedAt: z.coerce.date(),
+      attestation: z.string().trim().min(20).max(2000),
+    }))) body: { latitude: number; longitude: number; capturedAt: Date; attestation: string },
+  ) {
+    if (!file) throw new BadRequestException('La photo de remise est obligatoire.');
+    const bytes = readFileSync(file.path);
+    const validJpeg = file.mimetype === 'image/jpeg' && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
+    const validPng = file.mimetype === 'image/png' && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    if (!validJpeg && !validPng) {
+      unlinkSync(file.path);
+      throw new BadRequestException('Le contenu du fichier ne correspond pas à une image JPG ou PNG valide.');
+    }
+    try {
+      return await this.deliveryService.submitUnattendedDeliveryProof(
+        user, id, { filename: file.filename, mimetype: file.mimetype, size: file.size }, body,
+      );
+    } catch (error) {
+      if (existsSync(file.path)) unlinkSync(file.path);
+      throw error;
+    }
+  }
+
+  @Get(':id/proofs/:proofId/file')
+  async downloadDeliveryProof(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('proofId', ParseUUIDPipe) proofId: string,
+  ) {
+    const proof = await this.deliveryService.getDeliveryProofFile(user, id, proofId);
+    const filePath = join(process.cwd(), 'private-uploads', 'delivery-proofs', proof.storageKey);
+    return new StreamableFile(createReadStream(filePath), {
+      type: proof.mimeType,
+      disposition: 'inline',
+    });
   }
 
   @Post(':id/customer-confirmation')

@@ -2,6 +2,17 @@ import { useEffect, useState } from 'react';
 import { request } from '../services/api/client';
 import type { ApiPage, Conversation, Message, View } from '../types/marketplace';
 
+type OrderConversationResponse = {
+  id: string;
+  orderId: string;
+  customerId: string;
+  driverId: string;
+  updatedAt: string;
+  order: { id: string; status: string; shop: { name: string } | null };
+  customer: { name: string };
+  driver: { id: string; name: string; phone?: string | null; photoUrl?: string | null };
+};
+
 export function useMessagesData(
   token: string,
   view: View,
@@ -13,25 +24,72 @@ export function useMessagesData(
   const [conversationId, setConversationId] = useState('');
   const [messages, setMessages] = useState<ApiPage<Message> | null>(null);
   const [messagePage, setMessagePage] = useState(1);
+  const [pollTick, setPollTick] = useState(0);
+
+  useEffect(() => {
+    if (!token || view !== 'messages') return;
+    const timer = window.setInterval(() => setPollTick((value) => value + 1), 10000);
+    return () => window.clearInterval(timer);
+  }, [token, view]);
 
   useEffect(() => {
     if (!token || view !== 'messages') return;
     const controller = new AbortController();
     setSectionError('');
-    request<ApiPage<Conversation>>(`/conversations?page=${conversationPage}&limit=20`, {
-      headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
-    }).then(setConversations).catch((err: unknown) => {
+    const headers = { Authorization: `Bearer ${token}` };
+    const limit = 20;
+
+    Promise.all([
+      request<ApiPage<Conversation>>(`/conversations?page=${conversationPage}&limit=${limit}`, {
+        headers, signal: controller.signal,
+      }),
+      request<ApiPage<OrderConversationResponse>>(`/conversations/orders?page=${conversationPage}&limit=${limit}`, {
+        headers, signal: controller.signal,
+      }).catch(() => ({ items: [], total: 0, page: conversationPage, limit })),
+    ]).then(([shopPage, orderPage]) => {
+      if (controller.signal.aborted) return;
+      const shopItems = shopPage.items.map((item) => ({ ...item, kind: 'SHOP' as const }));
+      const driverItems: Conversation[] = orderPage.items.map((item) => ({
+        id: `order:${item.orderId}`,
+        kind: 'DRIVER',
+        orderId: item.orderId,
+        customer: { id: item.customerId, name: item.customer.name },
+        driver: { id: item.driverId, name: item.driver.name },
+        shop: item.order.shop ?? undefined,
+        order: { id: item.order.id, status: item.order.status },
+        updatedAt: item.updatedAt,
+      }));
+      const combined = [...shopItems, ...driverItems].sort((a, b) =>
+        new Date(b.updatedAt ?? b.lastMessageAt ?? 0).getTime()
+        - new Date(a.updatedAt ?? a.lastMessageAt ?? 0).getTime()
+      );
+      setConversations({
+        items: combined,
+        total: shopPage.total + orderPage.total,
+        page: conversationPage,
+        limit: limit * 2,
+      });
+    }).catch((err: unknown) => {
       if (!controller.signal.aborted) setSectionError(err instanceof Error ? err.message : 'Discussions indisponibles.');
     });
+
     if (conversationId) {
-      request<ApiPage<Message>>(`/conversations/${conversationId}/messages?page=${messagePage}&limit=20`, {
-        headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
-      }).then(setMessages).catch((err: unknown) => {
+      const isOrderConversation = conversationId.startsWith('order:');
+      const target = isOrderConversation
+        ? `/conversations/orders/${conversationId.slice(6)}/messages`
+        : `/conversations/${conversationId}/messages`;
+      request<ApiPage<Message>>(`${target}?page=${messagePage}&limit=20`, {
+        headers, signal: controller.signal,
+      }).then((result) => {
+        if (!controller.signal.aborted) setMessages(result);
+      }).catch((err: unknown) => {
         if (!controller.signal.aborted) setSectionError(err instanceof Error ? err.message : 'Messages indisponibles.');
       });
+    } else {
+      setMessages(null);
     }
     return () => controller.abort();
-  }, [token, view, conversationPage, conversationId, messagePage, refresh, setSectionError]);
+  }, [token, view, conversationPage, conversationId, messagePage, refresh, pollTick, setSectionError]);
 
   return {
     conversations, setConversations, conversationPage, setConversationPage,

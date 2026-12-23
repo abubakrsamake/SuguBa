@@ -10,7 +10,7 @@ const conversationSelect = {
   shopId: true,
   customerId: true,
   lastMessageAt: true,
-  shop: { select: { id: true, name: true } },
+  shop: { select: { id: true, name: true, logoUrl: true, neighborhood: true, region: true, isVerified: true } },
   customer: { select: { id: true, name: true } },
 } as const;
 
@@ -62,7 +62,7 @@ export class ConversationsService {
     const [items, total] = await Promise.all([
       this.prisma.shopMessage.findMany({
         where,
-        select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true } } },
+        select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true } }, attachments: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true } } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
@@ -92,7 +92,7 @@ export class ConversationsService {
       this.prisma.orderConversation.findMany({ where, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * limit, take: limit,
         select: { id: true, orderId: true, customerId: true, driverId: true, updatedAt: true,
           order: { select: { id: true, status: true, shop: { select: { name: true } } } },
-          customer: { select: { name: true } }, driver: { select: { name: true } } } }),
+          customer: { select: { name: true } }, driver: { select: { id: true, name: true, phone: true, photoUrl: true } } } }),
       this.prisma.orderConversation.count({ where }),
     ]);
     return { items, total, page, limit };
@@ -102,7 +102,7 @@ export class ConversationsService {
     const conversation = await this.getAuthorizedOrderConversation(user, orderId);
     const where = { conversationId: conversation.id };
     const [items, total] = await Promise.all([
-      this.prisma.orderMessage.findMany({ where, select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } } },
+      this.prisma.orderMessage.findMany({ where, select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } }, attachments: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true } } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit }),
       this.prisma.orderMessage.count({ where }),
     ]);
@@ -120,6 +120,42 @@ export class ConversationsService {
       await tx.orderConversation.update({ where: { id: conversation.id }, data: { updatedAt: message.createdAt } });
       return message;
     });
+  }
+
+
+  async attachShopMessage(user: RequestUser, conversationId: string, messageId: string, file: { originalName: string; storageKey: string; mimeType: string; size: number }) {
+    await this.authorize(user, conversationId, PERMISSIONS.messages.reply_message);
+    const message = await this.prisma.shopMessage.findFirst({ where: { id: messageId, conversationId }, select: { id: true, senderId: true } });
+    if (!message || message.senderId !== user.id) throw new NotFoundException('Message introuvable.');
+    return this.prisma.messageAttachment.create({
+      data: { shopMessageId: messageId, ...file },
+      select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true },
+    });
+  }
+
+  async attachOrderMessage(user: RequestUser, orderId: string, messageId: string, file: { originalName: string; storageKey: string; mimeType: string; size: number }) {
+    const conversation = await this.getAuthorizedOrderConversation(user, orderId);
+    if (['DELIVERED', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(conversation.order.status)) {
+      throw new ForbiddenException('Cette discussion est en lecture seule.');
+    }
+    const message = await this.prisma.orderMessage.findFirst({ where: { id: messageId, conversationId: conversation.id }, select: { id: true, senderId: true } });
+    if (!message || message.senderId !== user.id) throw new NotFoundException('Message introuvable.');
+    return this.prisma.messageAttachment.create({
+      data: { orderMessageId: messageId, ...file },
+      select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true },
+    });
+  }
+
+  async getAttachmentFile(user: RequestUser, attachmentId: string) {
+    const attachment = await this.prisma.messageAttachment.findUnique({
+      where: { id: attachmentId },
+      include: { shopMessage: { select: { conversationId: true } }, orderMessage: { select: { conversation: { select: { orderId: true } } } } },
+    });
+    if (!attachment) throw new NotFoundException('Pièce jointe introuvable.');
+    if (attachment.shopMessage) await this.authorize(user, attachment.shopMessage.conversationId, PERMISSIONS.messages.view_message);
+    else if (attachment.orderMessage?.conversation?.orderId) await this.getAuthorizedOrderConversation(user, attachment.orderMessage.conversation.orderId);
+    else throw new NotFoundException('Pièce jointe introuvable.');
+    return { storageKey: attachment.storageKey, originalName: attachment.originalName, mimeType: attachment.mimeType };
   }
 
   private async getAuthorizedOrderConversation(user: RequestUser, orderId: string) {

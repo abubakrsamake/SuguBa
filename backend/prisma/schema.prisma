@@ -609,8 +609,27 @@ model OrderMessage {
   createdAt      DateTime @default(now())
   conversation   OrderConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User @relation("OrderMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  attachments    MessageAttachment[]
   @@index([conversationId, createdAt])
   @@map("order_messages")
+}
+
+
+model MessageAttachment {
+  id             String        @id @default(uuid())
+  shopMessageId  String?
+  orderMessageId String?
+  originalName   String
+  storageKey     String        @unique
+  mimeType       String
+  size           Int
+  createdAt      DateTime      @default(now())
+  shopMessage    ShopMessage?  @relation(fields: [shopMessageId], references: [id], onDelete: Cascade)
+  orderMessage   OrderMessage? @relation(fields: [orderMessageId], references: [id], onDelete: Cascade)
+
+  @@index([shopMessageId, createdAt])
+  @@index([orderMessageId, createdAt])
+  @@map("message_attachments")
 }
 
 model OrderItem {
@@ -694,6 +713,7 @@ model ShopMessage {
   createdAt      DateTime         @default(now())
   conversation   ShopConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User             @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  attachments    MessageAttachment[]
 
   @@index([conversationId, createdAt])
   @@map("shop_messages")

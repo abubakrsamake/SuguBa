@@ -57,6 +57,7 @@ export class DeliveryService {
           storageKey: file.filename,
           mimeType: file.mimetype,
           fileSize: file.size,
+          attestationText: metadata.attestation,
           latitude: metadata.latitude,
           longitude: metadata.longitude,
           capturedAt: metadata.capturedAt,
@@ -93,7 +94,7 @@ export class DeliveryService {
       include: {
         proofs: {
           select: {
-            id: true, type: true, mimeType: true, fileSize: true,
+            id: true, type: true, mimeType: true, fileSize: true, attestationText: true,
             latitude: true, longitude: true, capturedAt: true, createdAt: true,
           },
           orderBy: { createdAt: 'asc' },

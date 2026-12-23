@@ -24,6 +24,13 @@ export function useMessagesData(
   const [conversationId, setConversationId] = useState('');
   const [messages, setMessages] = useState<ApiPage<Message> | null>(null);
   const [messagePage, setMessagePage] = useState(1);
+  const [pollTick, setPollTick] = useState(0);
+
+  useEffect(() => {
+    if (!token || view !== 'messages') return;
+    const timer = window.setInterval(() => setPollTick((value) => value + 1), 10000);
+    return () => window.clearInterval(timer);
+  }, [token, view]);
 
   useEffect(() => {
     if (!token || view !== 'messages') return;
@@ -82,7 +89,7 @@ export function useMessagesData(
       setMessages(null);
     }
     return () => controller.abort();
-  }, [token, view, conversationPage, conversationId, messagePage, refresh, setSectionError]);
+  }, [token, view, conversationPage, conversationId, messagePage, refresh, pollTick, setSectionError]);
 
   return {
     conversations, setConversations, conversationPage, setConversationPage,

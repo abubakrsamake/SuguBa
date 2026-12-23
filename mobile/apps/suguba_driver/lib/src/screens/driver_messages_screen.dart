@@ -46,9 +46,9 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
     });
     _typingSubscription = ref.read(driverRealtimeMessagesClientProvider).typing.listen((event) {
       if (!mounted || event['kind'] != 'ORDER') return;
-      final reference = event['orderId']?.toString();
+      final reference = event['referenceId']?.toString();
       if (reference != _selectedOrderId) return;
-      setState(() => _typingUserId = event['status'] == 'START' ? event['userId']?.toString() : null);
+      setState(() => _typingUserId = event['typing'] == true ? event['userId']?.toString() : null);
     });
     Future.microtask(_load);
   }
@@ -126,7 +126,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
         parser: (_) {},
       );
       _typingTimer?.cancel();
-      if (_selected != null) ref.read(driverRealtimeMessagesClientProvider).setTyping(kind: 'ORDER', referenceId: _selected!, typing: false);
+      if (_selectedOrderId != null) ref.read(driverRealtimeMessagesClientProvider).setTyping(kind: 'ORDER', referenceId: _selectedOrderId!, typing: false);
       _text.clear();
       await _load();
     } on ApiException catch (e) {

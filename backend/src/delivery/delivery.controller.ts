@@ -159,6 +159,50 @@ export class DeliveryController {
     return this.deliveryService.remitCashCollection(user, id, body.amount, body.reference);
   }
 
+  @Post(':id/customer-confirmation')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  confirmByCustomer(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.deliveryService.confirmDeliveryByCustomer(user, id);
+  }
+
+  @Post(':id/dispute')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  disputeDelivery(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({ reason: z.string().trim().min(10).max(2000) })))
+    body: { reason: string },
+  ) {
+    return this.deliveryService.disputeDelivery(user, id, body.reason);
+  }
+
+  @Post(':id/admin-review')
+  reviewDeliveryConfirmation(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({
+      decision: z.enum(['APPROVE', 'REJECT']),
+      note: z.string().trim().min(5).max(1000),
+    }))) body: { decision: 'APPROVE' | 'REJECT'; note: string },
+  ) {
+    return this.deliveryService.reviewDeliveryConfirmation(user, id, body.decision, body.note);
+  }
+
+  @Post(':id/confirmation-close')
+  closeDeliveryConfirmation(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({ note: z.string().trim().min(5).max(1000) })))
+    body: { note: string },
+  ) {
+    return this.deliveryService.closeDeliveryConfirmation(user, id, body.note);
+  }
+
   @Post(':id/otp')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60_000, limit: 3 } })

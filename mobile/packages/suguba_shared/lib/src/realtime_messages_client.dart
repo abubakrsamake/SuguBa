@@ -1,0 +1,54 @@
+import 'dart:async';
+
+import 'package:socket_io_client/socket_io_client.dart' as io;
+
+/// Authenticated realtime channel shared by the client, merchant and driver apps.
+/// REST remains the source of truth; this channel only signals that data changed.
+class RealtimeMessagesClient {
+  RealtimeMessagesClient({required String apiBaseUrl})
+      : _socketOrigin = Uri.parse(apiBaseUrl).origin;
+
+  final String _socketOrigin;
+  io.Socket? _socket;
+  final StreamController<Map<String, dynamic>> _messages =
+      StreamController<Map<String, dynamic>>.broadcast();
+
+  Stream<Map<String, dynamic>> get messages => _messages.stream;
+
+  bool get connected => _socket?.connected ?? false;
+
+  void connect(String token) {
+    if (token.isEmpty) return;
+    disconnect();
+    final socket = io.io(
+      '$_socketOrigin/messages',
+      io.OptionBuilder()
+          .setTransports(['websocket', 'polling'])
+          .setAuth({'token': token})
+          .enableReconnection()
+          .setReconnectionAttempts(0)
+          .setReconnectionDelay(500)
+          .setReconnectionDelayMax(5000)
+          .disableAutoConnect()
+          .build(),
+    );
+    socket.on('message:new', (dynamic payload) {
+      if (payload is Map) {
+        _messages.add(Map<String, dynamic>.from(payload));
+      }
+    });
+    _socket = socket;
+    socket.connect();
+  }
+
+  void disconnect() {
+    _socket?.disconnect();
+    _socket?.dispose();
+    _socket = null;
+  }
+
+  Future<void> dispose() async {
+    disconnect();
+    await _messages.close();
+  }
+}

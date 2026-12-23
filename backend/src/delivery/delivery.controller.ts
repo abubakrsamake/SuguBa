@@ -170,6 +170,14 @@ export class DeliveryController {
     return this.deliveryService.remitCashCollection(user, id, body.amount, body.reference);
   }
 
+  @Get(':id/confirmation')
+  getDeliveryConfirmation(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.deliveryService.getDeliveryConfirmation(user, id);
+  }
+
   @Post(':id/unattended-proof')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60_000, limit: 5 } })

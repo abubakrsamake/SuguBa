@@ -123,6 +123,9 @@ export class DeliveryService {
     ) {
       throw new ForbiddenException('Vous ne pouvez pas consulter cette preuve.');
     }
+    await this.prisma.orderAudit.create({
+      data: { orderId, actorId: user.id, action: 'DELIVERY_PROOF_ACCESSED', details: { proofId: proof.id } },
+    });
     return { storageKey: proof.storageKey, mimeType: proof.mimeType, fileSize: proof.fileSize };
   }
 

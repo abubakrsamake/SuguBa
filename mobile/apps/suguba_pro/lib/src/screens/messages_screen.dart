@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
@@ -30,15 +31,20 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   int _messageTotal = 0;
   bool _loading = false;
   bool _sending = false;
+  StreamSubscription<Map<String, dynamic>>? _realtimeSubscription;
 
   @override
   void initState() {
     super.initState();
+    _realtimeSubscription = ref.read(realtimeMessagesClientProvider).messages.listen((_) {
+      if (mounted) _load();
+    });
     Future.microtask(_load);
   }
 
   @override
   void dispose() {
+    _realtimeSubscription?.cancel();
     _message.dispose();
     super.dispose();
   }

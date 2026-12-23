@@ -1136,7 +1136,7 @@ export class OrdersService {
 
   async updateStatus(user: RequestUser, orderId: string, status: OrderStatus, reason?: string) {
     if (status === OrderStatus.DELIVERED) {
-      throw new BadRequestException('La livraison doit être confirmée via DeliveryService et son contrôle OTP/autorisation.');
+      throw new BadRequestException('La livraison doit être confirmée par le client ou validée explicitement par l’administration via le processus de confirmation de livraison.');
     }
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },

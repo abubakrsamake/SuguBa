@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest, jsonOptions } from '../../services/api';
 import type { Driver, Order, OrdersDashboardData, OrdersPageResult } from './types/orders.types';
 import OrdersDashboard from './OrdersDashboard';
@@ -26,6 +26,8 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
   const [page, setPage] = useState(1);
   const [status, setStatus] = useState('');
   const [selected, setSelected] = useState<Order | null>(null);
+  const selectedRef = useRef<Order | null>(null);
+  selectedRef.current = selected;
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -54,11 +56,14 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
     if (document.visibilityState !== 'visible') return;
     await load();
     apiRequest<OrdersDashboardData>('/orders/dashboard').then(setDashboard).catch(() => setDashboard(null));
-    if (selected) {
-      try { setSelected(await apiRequest<Order>(`/orders/${selected.id}`)); }
-      catch { /* Keep the currently displayed detail if a refresh temporarily fails. */ }
+    const current = selectedRef.current;
+    if (current) {
+      try {
+        const refreshed = await apiRequest<Order>(`/orders/${current.id}`);
+        if (selectedRef.current?.id === current.id) setSelected(refreshed);
+      } catch { /* Keep the currently displayed detail if a refresh temporarily fails. */ }
     }
-  }, [load, selected]);
+  }, [load]);
 
   useEffect(() => {
     void refreshVisibleOrders();

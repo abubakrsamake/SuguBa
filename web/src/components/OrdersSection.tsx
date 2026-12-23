@@ -122,7 +122,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
       }
     };
     void loadTracking();
-    const interval = setInterval(() => { void loadTracking(); }, 10000);
+    const interval = setInterval(() => { void loadTracking(); }, 5000);
     return () => { active = false; clearInterval(interval); };
   }, [token, selectedOrder?.id, detailOrder?.status]);
 
@@ -218,7 +218,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                 {status === 'DELIVERING' ? (
                   <div className="order-live-tracking">
                     {tracking?.trackingAvailable && tracking.position ? <>
-                      <div className="tracking-live-heading"><span className="tracking-live-dot"></span><strong>Position du livreur actualisée</strong><small>Actualisation automatique toutes les 10 secondes</small></div>
+                      <div className="tracking-live-heading"><span className="tracking-live-dot"></span><strong>Position du livreur actualisée</strong><small>Actualisation automatique toutes les 5 secondes</small></div>
                       <div className="tracking-coordinate-row"><span>Latitude : {tracking.position.latitude.toFixed(5)}</span><span>Longitude : {tracking.position.longitude.toFixed(5)}</span></div>
                       {tracking.destination?.latitude != null && tracking.destination?.longitude != null ? (
                         <div className="tracking-map-frame">

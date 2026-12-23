@@ -107,7 +107,7 @@ describe('Hybrid delivery confirmation security', () => {
       'order-1',
     );
 
-    expect(result.order).toEqual(delivered);
+    expect((result as any).order).toEqual(delivered);
     expect(result.order.paidAt).toBeNull();
     expect(tx.order.update).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'order-1' },

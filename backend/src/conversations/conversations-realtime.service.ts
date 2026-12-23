@@ -1,11 +1,11 @@
 import { Injectable } from '@nestjs/common';
-import { Server } from 'socket.io';
+import { Namespace } from 'socket.io';
 
 @Injectable()
 export class ConversationsRealtimeService {
-  private server?: Server;
+  private server?: Namespace;
 
-  attach(server: Server) {
+  attach(server: Namespace) {
     this.server = server;
   }
 

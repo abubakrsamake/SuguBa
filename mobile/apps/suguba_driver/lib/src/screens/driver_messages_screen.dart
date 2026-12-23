@@ -105,8 +105,15 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
           title: Text((c['customer'] as Map?)?['name']?.toString() ?? 'Client'),
           subtitle: Text(c['lastMessage']?.toString().isNotEmpty == true
               ? c['lastMessage'].toString() : 'Commande ${c['orderId']}'),
-          trailing: (c['unreadCount'] as num?)?.toInt() case final count? when count > 0
-              => CircleAvatar(radius: 12, child: Text('$count', style: const TextStyle(fontSize: 11))),
+          trailing: ((c['unreadCount'] as num?)?.toInt() ?? 0) > 0
+              ? CircleAvatar(
+                  radius: 12,
+                  child: Text(
+                    '${(c['unreadCount'] as num).toInt()}',
+                    style: const TextStyle(fontSize: 11),
+                  ),
+                )
+              : null,
           selected: _selectedOrderId == c['orderId'],
           onTap: () {
             setState(() { _selectedOrderId = c['orderId'] as String; _messages = []; });

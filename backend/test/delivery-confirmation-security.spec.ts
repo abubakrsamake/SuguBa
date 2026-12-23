@@ -45,6 +45,7 @@ describe('Hybrid delivery confirmation security', () => {
         storageKey: 'proof-file-key',
         latitude: 12.6392,
         longitude: -8.0029,
+        attestationText: expect.stringContaining('Colis déposé'),
       }),
     }));
     expect(tx.orderAudit.create).toHaveBeenCalledWith(expect.objectContaining({

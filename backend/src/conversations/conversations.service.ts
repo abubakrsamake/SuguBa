@@ -62,7 +62,7 @@ export class ConversationsService {
     const [items, total] = await Promise.all([
       this.prisma.shopMessage.findMany({
         where,
-        select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true } } },
+        select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true } }, attachments: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true } } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
         skip: (page - 1) * limit,
         take: limit,
@@ -102,7 +102,7 @@ export class ConversationsService {
     const conversation = await this.getAuthorizedOrderConversation(user, orderId);
     const where = { conversationId: conversation.id };
     const [items, total] = await Promise.all([
-      this.prisma.orderMessage.findMany({ where, select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } } },
+      this.prisma.orderMessage.findMany({ where, select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } }, attachments: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true } } },
         orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit }),
       this.prisma.orderMessage.count({ where }),
     ]);

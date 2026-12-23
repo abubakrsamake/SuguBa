@@ -176,6 +176,77 @@ export class DeliveryService {
    * Customer-side receipt confirmation. No code is generated or requested.
    * The financial settlement is performed only inside this explicit action.
    */
+  async submitUnattendedDeliveryProof(
+    user: RequestUser,
+    orderId: string,
+    file: { filename: string; mimetype: string; size: number },
+    metadata: { latitude: number; longitude: number; capturedAt: Date; attestation: string },
+  ) {
+    if (user.role !== Role.DRIVER) throw new ForbiddenException('Seul un livreur peut déposer une preuve de remise.');
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
+      if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+      const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
+      if (existing?.status === 'APPROVED' || existing?.status === 'CLOSED') {
+        throw new ConflictException('Cette livraison est déjà validée.');
+      }
+      const confirmation = await tx.deliveryConfirmation.upsert({
+        where: { orderId },
+        create: { orderId, status: 'AWAITING_CUSTOMER', method: 'UNATTENDED_DEPOSIT', submittedAt: new Date() },
+        update: {
+          status: existing?.status === 'DISPUTED' ? 'DISPUTED' : 'AWAITING_CUSTOMER',
+          method: 'UNATTENDED_DEPOSIT',
+          submittedAt: new Date(),
+        },
+      });
+      const proof = await tx.deliveryProof.create({
+        data: {
+          confirmationId: confirmation.id,
+          uploadedById: user.id,
+          type: 'DEPOSIT_PHOTO',
+          storageKey: file.filename,
+          mimeType: file.mimetype,
+          fileSize: file.size,
+          latitude: metadata.latitude,
+          longitude: metadata.longitude,
+          capturedAt: metadata.capturedAt,
+        },
+      });
+      await tx.orderAudit.create({
+        data: {
+          orderId, actorId: user.id, action: 'DELIVERY_PROOF_SUBMITTED',
+          fromStatus: order.status,
+          details: {
+            confirmationId: confirmation.id, proofId: proof.id,
+            latitude: metadata.latitude, longitude: metadata.longitude,
+            capturedAt: metadata.capturedAt.toISOString(),
+            courierAttestation: metadata.attestation,
+          },
+        },
+      });
+      return { confirmation, proof: { id: proof.id, type: proof.type, capturedAt: proof.capturedAt, createdAt: proof.createdAt } };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async getDeliveryProofFile(user: RequestUser, orderId: string, proofId: string) {
+    const proof = await this.prisma.deliveryProof.findUnique({
+      where: { id: proofId },
+      include: { confirmation: { include: { order: true } } },
+    });
+    if (!proof || proof.confirmation.orderId !== orderId) throw new NotFoundException('Preuve introuvable.');
+    const order = proof.confirmation.order;
+    if (
+      user.role !== Role.ADMIN &&
+      user.id !== order.customerId &&
+      user.id !== order.driverId
+    ) {
+      throw new ForbiddenException('Vous ne pouvez pas consulter cette preuve.');
+    }
+    return { storageKey: proof.storageKey, mimeType: proof.mimeType, fileSize: proof.fileSize };
+  }
+
   async confirmDeliveryByCustomer(user: RequestUser, orderId: string) {
     if (user.role !== Role.CLIENT) throw new ForbiddenException('Seul le client peut confirmer la réception.');
     return this.prisma.$transaction(async (tx) => {

@@ -14,7 +14,7 @@ type OrdersSectionProps = {
   total: number;
   onRefresh: () => void;
   onPageChange: (page: number) => void;
-  onOpenMessages: () => void;
+  onOpenMessages: (orderId?: string) => void;
 };
 
 type OrderFilter = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';

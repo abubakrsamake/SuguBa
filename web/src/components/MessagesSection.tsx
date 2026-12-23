@@ -112,7 +112,8 @@ export default function MessagesSection({
             <div className="messages-history">
               {!messages && <p className="messages-history-placeholder">Chargement des messages…</p>}
               {messages?.items.map((message) => {
-                const mine = message.senderId !== (selected.shop as any)?.id && message.senderId !== (selected.driver as any)?.id;
+                const customerId = (selected.customer as { id?: string }).id;
+                const mine = Boolean(customerId && message.senderId === customerId);
                 return <article key={message.id} className={'messages-bubble-row' + (mine ? ' mine' : '')}>
                   {!mine && <span className="messages-avatar mini">{(message.sender?.name ?? 'S').slice(0, 1).toLocaleUpperCase('fr')}</span>}
                   <div className="messages-bubble"><p>{message.body}</p><time>{formatTime(message.createdAt)}</time></div>
@@ -143,7 +144,7 @@ export default function MessagesSection({
           <section className="messages-context-card">
             <h2>Médias partagés</h2><p className="messages-context-empty">Aucun média partagé disponible.</p>
           </section>
-          <button type="button" className="messages-support-card" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-support'))}><span>☏</span><span><strong>Signaler un problème</strong><small>Contacter le support SuguBa</small></span><b>›</b></button>
+          <button type="button" className="messages-support-card" disabled title="Le parcours de signalement sera raccordé au module Support"><span>☏</span><span><strong>Signaler un problème</strong><small>Contacter le support SuguBa</small></span><b>›</b></button>
         </aside>
       </div>
     </main>

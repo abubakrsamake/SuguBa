@@ -11,6 +11,7 @@ import 'screens/shop_list_screen.dart';
 import 'screens/account_screen.dart';
 import 'screens/favorites_screen.dart';
 import 'screens/messages_screen.dart';
+import 'providers.dart';
 
 final routerProvider = Provider<GoRouter>(
   (ref) => GoRouter(

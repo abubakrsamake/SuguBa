@@ -452,7 +452,7 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
                               Photo · {date(proof.capturedAt)}
                               {proof.latitude != null && proof.longitude != null
                                 ? ` · ${Number(proof.latitude).toFixed(4)}, ${Number(proof.longitude).toFixed(4)}` : ''}
-                              {' '}<button type="button" onClick={() => void openDeliveryProof(order.id, proof.id).catch((reason) => setReviewError(reason instanceof Error ? reason.message : 'Ouverture de la preuve impossible.'))}>Voir la photo</button>
+                              {proof.attestationText && <span> · Attestation : {proof.attestationText}</span>}{' '}<button type="button" onClick={() => void openDeliveryProof(order.id, proof.id).catch((reason) => setReviewError(reason instanceof Error ? reason.message : 'Ouverture de la preuve impossible.'))}>Voir la photo</button>
                             </small>
                           ))}
                           {['AWAITING_CUSTOMER', 'DISPUTED'].includes(confirmation.status) && (

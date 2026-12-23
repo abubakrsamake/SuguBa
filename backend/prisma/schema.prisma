@@ -571,6 +571,7 @@ model DeliveryProof {
   storageKey     String           @unique
   mimeType       String
   fileSize       Int
+  attestationText String?          @db.Text
   latitude       Float?
   longitude      Float?
   capturedAt     DateTime?

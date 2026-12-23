@@ -24,7 +24,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   StreamSubscription<Map<String, dynamic>>? _realtimeSubscription;
   StreamSubscription<Map<String, dynamic>>? _readReceiptSubscription;
   StreamSubscription<Map<String, dynamic>>? _presenceSubscription;
-  String? _onlineUserId;
+  final Set<String> _onlineUserIds = <String>{};
 
   @override
   void initState() {
@@ -37,7 +37,15 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     });
     _presenceSubscription = ref.read(clientRealtimeMessagesProvider).presence.listen((event) {
       if (!mounted) return;
-      setState(() => _onlineUserId = event['status'] == 'ONLINE' ? event['userId'] as String? : null);
+      setState(() {
+        final userId = event['userId'] as String?;
+        if (userId == null) return;
+        if (event['status'] == 'ONLINE') {
+          _onlineUserIds.add(userId);
+        } else {
+          _onlineUserIds.remove(userId);
+        }
+      });
     });
     Future.microtask(_start);
   }
@@ -177,7 +185,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         for (final conversation in _conversations)
           ListTile(
             title: Text((conversation['shop'] as Map)['name'] as String),
-            subtitle: Text(_onlineUserId != null ? 'Interlocuteur en ligne' : 'Discussion'),
+            subtitle: Text(_onlineUserIds.contains(((conversation['shop'] as Map?)?['userId'])?.toString()) ? 'Interlocuteur en ligne' : 'Discussion'),
             selected: conversation['id'] == _selected,
             onTap: _loading
                 ? null

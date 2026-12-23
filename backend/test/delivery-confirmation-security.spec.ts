@@ -238,7 +238,7 @@ describe('Hybrid delivery confirmation security', () => {
 
     expect(settle).toHaveBeenCalledTimes(1);
     expect(settle).toHaveBeenCalledWith(tx, 'order-1', 'UNATTENDED_DEPOSIT');
-    expect(result.order).toEqual(delivered);
+    expect((result as any).order).toEqual(delivered);
     expect(tx.orderAudit.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ action: 'DELIVERY_APPROVED', toStatus: OrderStatus.DELIVERED }),
     }));

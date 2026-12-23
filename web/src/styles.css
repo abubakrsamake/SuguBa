@@ -2870,3 +2870,25 @@ body { background: #f8f9f6; }
     padding-right: 6px;
   }
 }
+
+/* Mes commandes : deux panneaux de hauteur identique avec défilement indépendant. */
+@media (min-width: 761px) {
+  .storefront-shell .orders-layout {
+    align-items: stretch;
+  }
+  .storefront-shell .orders-history,
+  .storefront-shell .order-detail-panel {
+    height: calc(100vh - 190px);
+    max-height: calc(100vh - 190px);
+    min-height: 420px;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    scrollbar-gutter: stable;
+  }
+  .storefront-shell .orders-history {
+    padding-right: 6px;
+  }
+  .storefront-shell .order-detail-panel {
+    overflow-x: hidden;
+  }
+}

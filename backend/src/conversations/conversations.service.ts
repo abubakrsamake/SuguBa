@@ -18,7 +18,7 @@ const conversationSelect = {
 
 @Injectable()
 export class ConversationsService {
-  constructor(private readonly prisma: PrismaService, private readonly realtime: ConversationsRealtimeService) {}
+  constructor(private readonly prisma: PrismaService, private readonly realtime: ConversationsRealtimeService = new ConversationsRealtimeService()) {}
 
   async open(user: RequestUser, shopId: string) {
     if (user.role !== Role.CLIENT && user.role !== Role.MERCHANT) {

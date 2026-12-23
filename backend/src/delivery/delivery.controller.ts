@@ -262,6 +262,8 @@ export class DeliveryController {
   }
 
   @Post(':id/admin-review')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   reviewDeliveryConfirmation(
     @CurrentUser() user: RequestUser,
     @Param('id', ParseUUIDPipe) id: string,
@@ -274,6 +276,8 @@ export class DeliveryController {
   }
 
   @Post(':id/confirmation-close')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
   closeDeliveryConfirmation(
     @CurrentUser() user: RequestUser,
     @Param('id', ParseUUIDPipe) id: string,

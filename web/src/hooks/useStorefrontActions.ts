@@ -80,7 +80,11 @@ export function useStorefrontActions(options: UseStorefrontActionsOptions) {
   const sendMessage = useCallback(async () => {
     if (!messageBody.trim() || !await requireSession()) return;
     try {
-      await request<Message>(`/conversations/${conversationId}/messages`, {
+      const isOrderConversation = conversationId.startsWith('order:');
+      const endpoint = isOrderConversation
+        ? `/conversations/orders/${conversationId.slice(6)}/messages`
+        : `/conversations/${conversationId}/messages`;
+      await request<Message>(endpoint, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}` },
         body: JSON.stringify({ body: messageBody }),

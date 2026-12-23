@@ -24,8 +24,10 @@ export function useRealtimeMessages(
     });
     const handleMessage = () => onMessageRef.current();
     socket.on('message:new', handleMessage);
+    socket.on('conversation:read', handleMessage);
     return () => {
       socket.off('message:new', handleMessage);
+      socket.off('conversation:read', handleMessage);
       socket.disconnect();
     };
   }, [token]);

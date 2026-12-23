@@ -24,7 +24,7 @@ type DeliveryDriver = {
 const tabs: Array<{ id: DeliveryStatus; label: string; description: string }> = [
   { id: 'CONFIRMED', label: 'À organiser', description: 'Commandes confirmées en attente de prise en charge.' },
   { id: 'DELIVERING', label: 'En cours', description: 'Commandes actuellement confiées à un livreur.' },
-  { id: 'DELIVERED', label: 'Terminées', description: 'Livraisons confirmées et clôturées.' },
+  { id: 'DELIVERED', label: 'Terminées', description: 'Livraisons remises au client ; les dossiers de confirmation restent à clôturer explicitement.' },
 ];
 
 const money = new Intl.NumberFormat('fr-FR', { style: 'currency', currency: 'XOF', maximumFractionDigits: 0 });

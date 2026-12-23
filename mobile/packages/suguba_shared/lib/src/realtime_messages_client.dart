@@ -63,10 +63,10 @@ class RealtimeMessagesClient {
 
   void setTyping({required String kind, required String referenceId, required bool typing}) {
     final event = typing ? 'typing:start' : 'typing:stop';
-    final payload = kind == 'ORDER'
-        ? {'orderId': referenceId}
-        : {'conversationId': referenceId};
-    _socket?.emit(event, {...payload, 'kind': kind});
+    _socket?.emit(event, {
+      'kind': kind,
+      'referenceId': referenceId,
+    });
   }
 
   void disconnect() {

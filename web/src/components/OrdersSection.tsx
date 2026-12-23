@@ -279,6 +279,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                     ) : (
                       <p>Lorsque vous avez reçu votre commande, confirmez directement ici. Aucun code à six chiffres n’est nécessaire.</p>
                     )}
+                    {deliveryConfirmation?.reviewNote && <p>{deliveryConfirmation.reviewNote}</p>}
                     {Array.isArray(deliveryConfirmation?.proofs) && deliveryConfirmation.proofs.length > 0 && (
                       <div className="order-proof-summary">
                         {deliveryConfirmation.proofs.map((proof: any) => (

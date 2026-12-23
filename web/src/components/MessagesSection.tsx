@@ -167,7 +167,7 @@ export default function MessagesSection({
             {selected?.order?.id && <button type="button" className="messages-context-action" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: selected.order?.id } }))}>Voir le suivi de commande →</button>}
           </section>
           <section className="messages-context-card">
-            <h2>Médias partagés</h2><p className="messages-context-empty">Aucun média partagé disponible.</p>
+            <h2>Médias partagés</h2>{messages?.items.flatMap((message) => message.attachments ?? []).length ? <div className="messages-shared-media">{messages?.items.flatMap((message) => message.attachments ?? []).map((attachment) => <button type="button" key={attachment.id} onClick={() => void openPrivateFile(`/conversations/attachments/${attachment.id}/file`, token)}>▧ <span>{attachment.originalName}</span></button>)}</div> : <p className="messages-context-empty">Aucun média partagé dans cette page de discussion.</p>}
           </section>
           <button type="button" className="messages-support-card" disabled title="Le parcours de signalement sera raccordé au module Support"><span>☏</span><span><strong>Signaler un problème</strong><small>Contacter le support SuguBa</small></span><b>›</b></button>
         </aside>

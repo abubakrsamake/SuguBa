@@ -285,7 +285,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                           <p key={proof.id}>
                             <strong>Preuve de remise</strong> · {proof.capturedAt ? new Date(proof.capturedAt).toLocaleString('fr-FR') : 'Date non renseignée'}
                             {proof.latitude != null && proof.longitude != null ? ` · GPS ${Number(proof.latitude).toFixed(5)}, ${Number(proof.longitude).toFixed(5)}` : ''}
-                            {' '}<button type="button" onClick={() => void openPrivateFile('/delivery/orders/' + selectedOrder.id + '/proofs/' + proof.id + '/file', token).catch((reason) => setActionError(reason instanceof Error ? reason.message : 'Ouverture de la preuve impossible.'))}>Voir la photo</button>
+                            {proof.attestationText && <span> · Attestation du livreur : {proof.attestationText}</span>}{' '}<button type="button" onClick={() => void openPrivateFile('/delivery/orders/' + selectedOrder.id + '/proofs/' + proof.id + '/file', token).catch((reason) => setActionError(reason instanceof Error ? reason.message : 'Ouverture de la preuve impossible.'))}>Voir la photo</button>
                           </p>
                         ))}
                       </div>

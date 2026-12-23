@@ -11,6 +11,11 @@ CREATE TYPE "DeliveryConfirmationStatus" AS ENUM (
   'CLOSED'
 );
 
+CREATE TYPE "DeliveryConfirmationMode" AS ENUM (
+  'CUSTOMER_PRESENT',
+  'UNATTENDED_DEPOSIT'
+);
+
 CREATE TYPE "DeliveryProofType" AS ENUM (
   'DEPOSIT_PHOTO',
   'COURIER_ATTESTATION'
@@ -20,7 +25,7 @@ CREATE TABLE "delivery_confirmations" (
   "id" TEXT NOT NULL,
   "orderId" TEXT NOT NULL,
   "status" "DeliveryConfirmationStatus" NOT NULL DEFAULT 'PENDING',
-  "method" TEXT,
+  "method" "DeliveryConfirmationMode",
   "submittedAt" TIMESTAMP(3),
   "customerConfirmedAt" TIMESTAMP(3),
   "reviewedById" TEXT,

@@ -30,7 +30,7 @@ export function useMessagesData(
 
   useEffect(() => {
     if (!token || view !== 'messages') return;
-    const timer = window.setInterval(() => setPollTick((value) => value + 1), 10000);
+    const timer = window.setInterval(() => setPollTick((value) => value + 1), 30000);
     return () => window.clearInterval(timer);
   }, [token, view]);
 

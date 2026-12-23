@@ -10,7 +10,7 @@ const conversationSelect = {
   shopId: true,
   customerId: true,
   lastMessageAt: true,
-  shop: { select: { id: true, name: true } },
+  shop: { select: { id: true, name: true, logoUrl: true, neighborhood: true, region: true, isVerified: true } },
   customer: { select: { id: true, name: true } },
 } as const;
 
@@ -92,7 +92,7 @@ export class ConversationsService {
       this.prisma.orderConversation.findMany({ where, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * limit, take: limit,
         select: { id: true, orderId: true, customerId: true, driverId: true, updatedAt: true,
           order: { select: { id: true, status: true, shop: { select: { name: true } } } },
-          customer: { select: { name: true } }, driver: { select: { name: true } } } }),
+          customer: { select: { name: true } }, driver: { select: { id: true, name: true, phone: true, photoUrl: true } } } }),
       this.prisma.orderConversation.count({ where }),
     ]);
     return { items, total, page, limit };

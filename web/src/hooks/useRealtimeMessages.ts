@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { io } from 'socket.io-client';
 
 const API_BASE =
@@ -9,6 +9,9 @@ export function useRealtimeMessages(
   token: string,
   onMessage: () => void,
 ) {
+  const onMessageRef = useRef(onMessage);
+  useEffect(() => { onMessageRef.current = onMessage; }, [onMessage]);
+
   useEffect(() => {
     if (!token) return;
     const socket = io(`${new URL(API_BASE).origin}/messages`, {
@@ -19,10 +22,11 @@ export function useRealtimeMessages(
       reconnectionDelay: 500,
       reconnectionDelayMax: 5000,
     });
-    socket.on('message:new', onMessage);
+    const handleMessage = () => onMessageRef.current();
+    socket.on('message:new', handleMessage);
     return () => {
-      socket.off('message:new', onMessage);
+      socket.off('message:new', handleMessage);
       socket.disconnect();
     };
-  }, [token, onMessage]);
+  }, [token]);
 }

@@ -17,6 +17,7 @@ class _SugubaDriverAppState extends ConsumerState<SugubaDriverApp> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.watch(driverAuthProvider);
+    ref.watch(driverRealtimeMessagesClientProvider);
     return MaterialApp(title: 'SuguBa Livreur', debugShowCheckedModeBanner: false,
       theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF183C34),
         primary: const Color(0xFF183C34), secondary: const Color(0xFFC49A55)),

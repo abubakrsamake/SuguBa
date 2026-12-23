@@ -83,6 +83,7 @@ class SugubaClientApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    ref.watch(clientRealtimeMessagesProvider);
     return MaterialApp.router(
       title: 'SuguBa',
       debugShowCheckedModeBanner: false,

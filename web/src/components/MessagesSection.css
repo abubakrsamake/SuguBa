@@ -5,3 +5,33 @@
 .messages-sidebar-heading h1:after{display:inline-block;width:6px;height:6px;margin:0 0 2px 7px;border-radius:50%;background:var(--suguba-yellow);content:""}.messages-unread{background:var(--suguba-yellow);color:#463400}.messages-filters button.active:after{background:var(--suguba-yellow)}.messages-context-action{background:var(--suguba-yellow-soft);color:var(--suguba-green-dark)}.messages-bubble-row.mine .messages-bubble{background:var(--suguba-green-soft);border-color:#d8eadb}
 
 .messages-attachment-link{display:flex;align-items:center;gap:6px;width:100%;margin-top:8px;padding:7px 9px;border:1px solid #dfe8df;border-radius:7px;background:#fff;color:var(--suguba-green);font-size:10px;text-align:left;overflow-wrap:anywhere}.messages-shared-media{display:flex;flex-direction:column;gap:6px;padding:10px 13px}.messages-shared-media button{display:flex;align-items:center;gap:7px;padding:7px 8px;border-radius:7px;background:#f4f8f4;color:var(--suguba-green-dark);font-size:10px;text-align:left}.messages-shared-media button span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.messages-upload-error{padding:7px 12px;background:#fff3ef;color:#a33e2b;font-size:10px}
+
+
+/* Conversation list: compact, live-messenger layout. */
+.messages-layout{grid-template-columns:minmax(285px,340px) minmax(380px,1fr) minmax(235px,264px);gap:12px}
+.messages-sidebar{border-radius:15px;background:#fff}
+.messages-sidebar-heading{padding:17px 15px 13px}
+.messages-sidebar-heading h1{font-size:18px;font-weight:800}
+.messages-search{height:39px;margin:0 13px 12px;border-radius:20px;background:#f5f7f5}
+.messages-filters{gap:15px;padding:0 14px 11px}
+.messages-filters button{font-size:11px}
+.messages-conversation-list{scrollbar-width:thin;scrollbar-color:#dce5dd transparent}
+.messages-conversation{align-items:center;gap:11px;min-height:72px;padding:11px 13px;transition:background .16s ease}
+.messages-conversation:hover{background:#f7faf7}
+.messages-conversation.selected{background:#edf7ef;box-shadow:inset 3px 0 var(--suguba-green)}
+.messages-avatar{width:43px;height:43px;font-size:15px}
+.messages-conversation-copy{gap:6px}
+.messages-conversation-top strong{font-size:12px;font-weight:750}
+.messages-conversation-top time{font-size:10px}
+.messages-last-message{font-size:11px;line-height:1.4;-webkit-line-clamp:1}
+.messages-unread{width:auto;min-width:19px;height:19px;padding:0 5px;border-radius:11px;font-size:10px}
+.messages-chat,.messages-context-card,.messages-support-card{border-radius:15px}
+.messages-chat-header{min-height:72px}
+.messages-history{background-color:#f8fbf8;background-image:radial-gradient(rgba(23,107,69,.045) .7px,transparent .7px);background-size:18px 18px}
+.messages-bubble{box-shadow:0 1px 1px rgba(20,45,30,.04)}
+.messages-composer{padding:12px 14px}
+.messages-composer textarea{border-radius:20px;padding:10px 14px}
+.messages-send{min-width:82px;border-radius:20px}
+@media(max-width:1100px){.messages-layout{grid-template-columns:minmax(260px,320px) minmax(0,1fr)}}
+@media(max-width:760px){.messages-layout{grid-template-columns:1fr}.messages-sidebar{max-height:420px}.messages-conversation{min-height:68px}.messages-avatar{width:40px;height:40px}}
+@media(prefers-reduced-motion:reduce){.messages-conversation{transition:none}}

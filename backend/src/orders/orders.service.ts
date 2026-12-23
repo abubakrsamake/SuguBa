@@ -827,12 +827,6 @@ export class OrdersService {
           suggestedDriverId: null,
           driverSuggestionReason: null,
           driverSuggestedAt: null,
-          // A reassignment invalidates any code previously shared with the former driver.
-          deliveryOtpHash: null,
-          deliveryOtpExpiresAt: null,
-          deliveryOtpRequestedAt: null,
-          deliveryOtpAttempts: 0,
-          deliveryOtpVerifiedAt: null,
         },
       });
       if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
@@ -1136,7 +1130,7 @@ export class OrdersService {
 
   async updateStatus(user: RequestUser, orderId: string, status: OrderStatus, reason?: string) {
     if (status === OrderStatus.DELIVERED) {
-      throw new BadRequestException('La livraison doit être confirmée via DeliveryService et son contrôle OTP/autorisation.');
+      throw new BadRequestException('La livraison doit être confirmée par le client ou validée explicitement par l’administration via le processus de confirmation de livraison.');
     }
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },

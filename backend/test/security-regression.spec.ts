@@ -592,7 +592,7 @@ describe('security regressions', () => {
 
     expect(tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'order-1', status: OrderStatus.CONFIRMED, driverId: null },
-      data: expect.objectContaining({ driverId: 'driver-1', deliveryOtpHash: null }),
+      data: expect.objectContaining({ driverId: 'driver-1' }),
     }));
     expect(tx.orderAudit.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({

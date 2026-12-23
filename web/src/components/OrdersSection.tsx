@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { request } from '../services/api/client';
+import { openPrivateFile, request } from '../services/api/client';
 import type { Order, View } from '../types/marketplace';
 import { money } from '../utils/marketplace';
 import { Pagination } from './shared';
@@ -42,6 +42,8 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   const [driverChatBody, setDriverChatBody] = useState('');
   const [driverChatError, setDriverChatError] = useState('');
   const [driverChatSending, setDriverChatSending] = useState(false);
+  const [deliveryConfirmation, setDeliveryConfirmation] = useState<any>(null);
+  const [deliveryActionBusy, setDeliveryActionBusy] = useState(false);
 
   const sendDriverMessage = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -100,6 +102,58 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
     const interval = setInterval(() => { void load(); }, 8000);
     return () => { active = false; clearInterval(interval); };
   }, [driverChatOpen, token, selectedOrder?.id, detailOrder?.driver?.id]);
+
+  useEffect(() => {
+    if (!token || !selectedOrder?.id || detailOrder?.status !== 'DELIVERING') {
+      setDeliveryConfirmation(null);
+      return;
+    }
+    let active = true;
+    request<any>('/delivery/orders/' + selectedOrder.id + '/confirmation', {
+      headers: { Authorization: 'Bearer ' + token },
+    }).then((value) => { if (active) setDeliveryConfirmation(value); })
+      .catch(() => { if (active) setDeliveryConfirmation(null); });
+    return () => { active = false; };
+  }, [token, selectedOrder?.id, detailOrder?.status, orders]);
+
+  const confirmReceipt = async () => {
+    if (!token || !selectedOrder?.id || deliveryActionBusy) return;
+    setDeliveryActionBusy(true); setActionError('');
+    try {
+      await request('/delivery/orders/' + selectedOrder.id + '/customer-confirmation', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + token },
+      });
+      await onRefresh();
+      const value = await request<any>('/delivery/orders/' + selectedOrder.id + '/confirmation', {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      setDeliveryConfirmation(value);
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : 'Confirmation impossible.');
+    } finally { setDeliveryActionBusy(false); }
+  };
+
+  const disputeReceipt = async () => {
+    if (!token || !selectedOrder?.id || deliveryActionBusy) return;
+    const reason = window.prompt('Décrivez le problème rencontré (10 caractères minimum) :');
+    if (reason === null) return;
+    if (reason.trim().length < 10) { setActionError('Le motif doit contenir au moins 10 caractères.'); return; }
+    setDeliveryActionBusy(true); setActionError('');
+    try {
+      await request('/delivery/orders/' + selectedOrder.id + '/dispute', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: reason.trim() }),
+      });
+      const value = await request<any>('/delivery/orders/' + selectedOrder.id + '/confirmation', {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      setDeliveryConfirmation(value);
+      setActionError('');
+    } catch (reason) {
+      setActionError(reason instanceof Error ? reason.message : 'Signalement impossible.');
+    } finally { setDeliveryActionBusy(false); }
+  };
 
   const [tracking, setTracking] = useState<any>(null);
   const [trackingError, setTrackingError] = useState('');
@@ -213,6 +267,41 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                       <div className={'order-progress-step ' + (index <= progress ? 'done' : '') + (index === progress ? ' current' : '')} key={label}><span className="progress-dot">{index < progress ? '✓' : index === progress ? '•' : ''}</span><span><strong>{label}</strong><small>{index === progress ? 'Statut actuel' : index < progress ? 'Étape terminée' : 'À venir'}</small></span></div>
                     ))}
                   </div>
+                )}
+
+                {status === 'DELIVERING' && (
+                  <section className="order-state-note" aria-label="Confirmation de réception">
+                    <strong>Confirmation de réception</strong>
+                    {deliveryConfirmation?.status === 'AWAITING_CUSTOMER' ? (
+                      <p>Le livreur a déposé une preuve photo avec sa position GPS et son attestation. Vérifiez la remise avant de confirmer.</p>
+                    ) : deliveryConfirmation?.status === 'DISPUTED' ? (
+                      <p>Votre signalement est enregistré. La confirmation et le règlement restent bloqués jusqu’à l’examen du dossier par SuguBa.</p>
+                    ) : (
+                      <p>Lorsque vous avez reçu votre commande, confirmez directement ici. Aucun code à six chiffres n’est nécessaire.</p>
+                    )}
+                    {deliveryConfirmation?.reviewNote && <p>{deliveryConfirmation.reviewNote}</p>}
+                    {Array.isArray(deliveryConfirmation?.proofs) && deliveryConfirmation.proofs.length > 0 && (
+                      <div className="order-proof-summary">
+                        {deliveryConfirmation.proofs.map((proof: any) => (
+                          <p key={proof.id}>
+                            <strong>Preuve de remise</strong> · {proof.capturedAt ? new Date(proof.capturedAt).toLocaleString('fr-FR') : 'Date non renseignée'}
+                            {proof.latitude != null && proof.longitude != null ? ` · GPS ${Number(proof.latitude).toFixed(5)}, ${Number(proof.longitude).toFixed(5)}` : ''}
+                            {proof.attestationText && <span> · Attestation du livreur : {proof.attestationText}</span>}{' '}<button type="button" onClick={() => void openPrivateFile('/delivery/orders/' + selectedOrder.id + '/proofs/' + proof.id + '/file', token).catch((reason) => setActionError(reason instanceof Error ? reason.message : 'Ouverture de la preuve impossible.'))}>Voir la photo</button>
+                          </p>
+                        ))}
+                      </div>
+                    )}
+                    {deliveryConfirmation?.status !== 'DISPUTED' && deliveryConfirmation?.status !== 'APPROVED' && (
+                      <div className="order-confirmation-actions">
+                        <button type="button" disabled={deliveryActionBusy} onClick={() => void confirmReceipt()}>
+                          {deliveryActionBusy ? 'Traitement…' : 'Confirmer la réception'}
+                        </button>
+                        <button type="button" className="secondary" disabled={deliveryActionBusy} onClick={() => void disputeReceipt()}>
+                          Signaler un problème
+                        </button>
+                      </div>
+                    )}
+                  </section>
                 )}
 
                 {status === 'DELIVERING' ? (

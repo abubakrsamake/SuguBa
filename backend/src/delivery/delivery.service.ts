@@ -4,10 +4,9 @@ import {
   ForbiddenException,
   Injectable,
   NotFoundException,
-  ServiceUnavailableException,
 } from '@nestjs/common';
 import {
-  DeliveryConfirmationMethod,
+  DeliveryConfirmationMode,
   LedgerAccount,
   LedgerDirection,
   LedgerEntryType,
@@ -17,160 +16,265 @@ import {
   Prisma,
   Role,
 } from '@prisma/client';
-import { createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { RequestUser } from '../common/types/request-user.type';
 import { calculateCommission } from '../commissions/commission-calculator.service';
 import { PrismaService } from '../prisma/prisma.service';
-
-const OTP_TTL_MS = 5 * 60 * 1000;
-const OTP_RESEND_COOLDOWN_MS = 60 * 1000;
-const MAX_OTP_ATTEMPTS = 5;
 
 @Injectable()
 export class DeliveryService {
   constructor(private readonly prisma: PrismaService) {}
 
-  private getOtpSecret(): string {
-    const secret = process.env.DELIVERY_OTP_SECRET;
-    if (!secret || Buffer.byteLength(secret, 'utf8') < 32) {
-      throw new ServiceUnavailableException(
-        'DELIVERY_OTP_SECRET doit être configuré avec au moins 32 caractères.',
-      );
-    }
-    return secret;
-  }
-
-  private hashOtp(orderId: string, otp: string): Buffer {
-    return createHmac('sha256', this.getOtpSecret())
-      .update(`${orderId}:${otp}`)
-      .digest();
-  }
-
-  async requestDeliveryOtp(user: RequestUser, orderId: string) {
-    if (user.role !== Role.CLIENT && user.role !== Role.MERCHANT) {
-      throw new ForbiddenException('Seul le client de la commande peut demander le code.');
-    }
-
-    // Until an SMS/WhatsApp provider is configured, never create a production
-    // OTP that cannot actually be delivered to the customer.
-    if (process.env.NODE_ENV !== 'development' && process.env.NODE_ENV !== 'test') {
-      throw new ServiceUnavailableException(
-        'Le canal d’envoi du code de livraison (SMS/WhatsApp) n’est pas encore configuré.',
-      );
-    }
-
-    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
-    if (!order) throw new NotFoundException('Commande introuvable.');
-    if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
-    if (order.status !== OrderStatus.DELIVERING || (!order.paidAt && order.paymentMethod !== 'CASH_ON_DELIVERY') || !order.driverId) {
-      throw new ConflictException('Le code est disponible uniquement pour une commande éligible, affectée et en cours de livraison.');
-    }
-    if (order.deliveryOtpVerifiedAt) {
-      throw new ConflictException('La livraison a déjà été confirmée.');
-    }
-
-    const now = new Date();
-    if (
-      order.deliveryOtpRequestedAt &&
-      now.getTime() - order.deliveryOtpRequestedAt.getTime() < OTP_RESEND_COOLDOWN_MS
-    ) {
-      throw new ConflictException('Veuillez attendre avant de demander un nouveau code.');
-    }
-
-    const otp = randomInt(0, 1_000_000).toString().padStart(6, '0');
-    const issued = await this.prisma.order.updateMany({
-      where: {
-        id: orderId,
-        customerId: user.id,
-        status: OrderStatus.DELIVERING,
-        driverId: { not: null },
-        OR: [
-          { deliveryOtpRequestedAt: null },
-          { deliveryOtpRequestedAt: { lte: new Date(now.getTime() - OTP_RESEND_COOLDOWN_MS) } },
-        ],
-      },
-      data: {
-        deliveryOtpHash: this.hashOtp(orderId, otp).toString('hex'),
-        deliveryOtpExpiresAt: new Date(now.getTime() + OTP_TTL_MS),
-        deliveryOtpRequestedAt: now,
-        deliveryOtpAttempts: 0,
-        deliveryOtpVerifiedAt: null,
-      },
-    });
-    if (issued.count !== 1) {
-      throw new ConflictException('Un code vient d’être demandé. Veuillez patienter avant de réessayer.');
-    }
-
-    // Development-only response so the end-to-end flow can be tested.
-    // Production must be wired to a real, verified SMS/WhatsApp provider.
-    return {
-      message: 'Code de livraison généré (mode développement uniquement).',
-      ...(process.env.NODE_ENV === 'development' || process.env.NODE_ENV === 'test' ? { developmentOtp: otp } : {}),
-      expiresAt: new Date(now.getTime() + OTP_TTL_MS).toISOString(),
-    };
-  }
-
-  async confirmDeliveryWithOtp(user: RequestUser, orderId: string, otp: string) {
-    if (user.role !== Role.DRIVER) {
-      throw new ForbiddenException('Seul le livreur affecté peut confirmer la livraison avec le code.');
-    }
-    if (!/^\d{6}$/.test(otp)) throw new BadRequestException('Le code doit contenir 6 chiffres.');
-
-    const order = await this.prisma.order.findUnique({ where: { id: orderId } });
-    if (!order) throw new NotFoundException('Commande introuvable.');
-    if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
-    if (order.status !== OrderStatus.DELIVERING || (!order.paidAt && order.paymentMethod !== 'CASH_ON_DELIVERY')) {
-      throw new ConflictException('La commande n’est pas éligible à une confirmation de livraison.');
-    }
-    if (order.deliveryOtpVerifiedAt) throw new ConflictException('Ce code a déjà été utilisé.');
-    if (!order.deliveryOtpHash || !order.deliveryOtpExpiresAt) {
-      throw new BadRequestException('Aucun code de livraison actif.');
-    }
-    if (order.deliveryOtpExpiresAt.getTime() <= Date.now()) {
-      throw new BadRequestException('Le code de livraison a expiré. Le client doit en demander un nouveau.');
-    }
-    if (order.deliveryOtpAttempts >= MAX_OTP_ATTEMPTS) {
-      throw new ForbiddenException('Nombre maximal de tentatives atteint. Demandez un nouveau code au client.');
-    }
-
-    // Persist the attempt before returning an error; throwing inside a transaction
-    // would roll back the counter and make brute-force protection ineffective.
-    const attempt = await this.prisma.order.updateMany({
-      where: {
-        id: orderId,
-        driverId: user.id,
-        deliveryOtpVerifiedAt: null,
-        deliveryOtpAttempts: { lt: MAX_OTP_ATTEMPTS },
-        deliveryOtpHash: order.deliveryOtpHash,
-        deliveryOtpExpiresAt: { gt: new Date() },
-        status: OrderStatus.DELIVERING,
-      },
-      data: { deliveryOtpAttempts: { increment: 1 } },
-    });
-    if (attempt.count !== 1) throw new ConflictException('Le code a déjà été utilisé ou le nombre de tentatives est atteint.');
-
-    const expected = Buffer.from(order.deliveryOtpHash, 'hex');
-    const supplied = this.hashOtp(orderId, otp);
-    const matches = expected.length === supplied.length && timingSafeEqual(expected, supplied);
-    if (!matches) throw new BadRequestException('Code de livraison incorrect.');
-
+  async submitUnattendedDeliveryProof(
+    user: RequestUser,
+    orderId: string,
+    file: { filename: string; mimetype: string; size: number },
+    metadata: { latitude: number; longitude: number; capturedAt: Date; attestation: string },
+  ) {
+    if (user.role !== Role.DRIVER) throw new ForbiddenException('Seul un livreur peut déposer une preuve de remise.');
     return this.prisma.$transaction(async (tx) => {
-      const verified = await tx.order.updateMany({
-        where: {
-          id: orderId,
-          driverId: user.id,
-          deliveryOtpVerifiedAt: null,
-          deliveryOtpHash: order.deliveryOtpHash,
-          deliveryOtpExpiresAt: { gt: new Date() },
-          status: OrderStatus.DELIVERING,
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
+      if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+      const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
+      if (existing?.status === 'APPROVED') {
+        throw new ConflictException('Cette livraison est déjà validée.');
+      }
+      const confirmation = await tx.deliveryConfirmation.upsert({
+        where: { orderId },
+        create: { orderId, status: 'AWAITING_CUSTOMER', method: 'UNATTENDED_DEPOSIT', submittedAt: new Date() },
+        update: {
+          status: existing?.status === 'DISPUTED' ? 'DISPUTED' : 'AWAITING_CUSTOMER',
+          method: 'UNATTENDED_DEPOSIT',
+          submittedAt: new Date(),
+          ...(existing?.status === 'DISPUTED' ? {} : {
+            customerConfirmedAt: null,
+            reviewedById: null,
+            reviewedAt: null,
+            reviewNote: null,
+            closedById: null,
+            closedAt: null,
+          }),
         },
-        data: { deliveryOtpVerifiedAt: new Date() },
       });
-      if (verified.count !== 1) throw new ConflictException('Le code a expiré ou a déjà été validé.');
-      return this.settleDelivery(tx, orderId, DeliveryConfirmationMethod.CUSTOMER_OTP);
+      const proof = await tx.deliveryProof.create({
+        data: {
+          confirmationId: confirmation.id,
+          uploadedById: user.id,
+          type: 'DEPOSIT_PHOTO',
+          storageKey: file.filename,
+          mimeType: file.mimetype,
+          fileSize: file.size,
+          attestationText: metadata.attestation,
+          latitude: metadata.latitude,
+          longitude: metadata.longitude,
+          capturedAt: metadata.capturedAt,
+        },
+      });
+      await tx.notification.create({
+        data: {
+          userId: order.customerId,
+          type: 'DELIVERY_PROOF_SUBMITTED',
+          title: 'Preuve de remise déposée',
+          message: `Le livreur a déclaré avoir déposé votre commande ${order.id.slice(0, 8)}. Vérifiez la preuve et confirmez la réception ou signalez un problème.`,
+          link: '/orders',
+        },
+      });
+      await tx.orderAudit.create({
+        data: {
+          orderId, actorId: user.id, action: 'DELIVERY_PROOF_SUBMITTED',
+          fromStatus: order.status,
+          details: {
+            confirmationId: confirmation.id, proofId: proof.id,
+            latitude: metadata.latitude, longitude: metadata.longitude,
+            capturedAt: metadata.capturedAt.toISOString(),
+            courierAttestation: metadata.attestation,
+          },
+        },
+      });
+      return { confirmation, proof: { id: proof.id, type: proof.type, capturedAt: proof.capturedAt, createdAt: proof.createdAt } };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
+  async getDeliveryConfirmation(user: RequestUser, orderId: string) {
+    const confirmation = await this.prisma.deliveryConfirmation.findUnique({
+      where: { orderId },
+      include: {
+        proofs: {
+          select: {
+            id: true, type: true, mimeType: true, fileSize: true, attestationText: true,
+            latitude: true, longitude: true, capturedAt: true, createdAt: true,
+          },
+          orderBy: { createdAt: 'asc' },
+        },
+        order: { select: { id: true, customerId: true, driverId: true } },
+      },
+    });
+    if (!confirmation) throw new NotFoundException('Aucune confirmation de livraison trouvée.');
+    if (user.role !== Role.ADMIN && user.id !== confirmation.order.customerId && user.id !== confirmation.order.driverId) {
+      throw new ForbiddenException('Vous ne pouvez pas consulter cette confirmation.');
+    }
+    const { order, ...result } = confirmation;
+    return result;
+  }
+
+  async getDeliveryProofFile(user: RequestUser, orderId: string, proofId: string) {
+    const proof = await this.prisma.deliveryProof.findUnique({
+      where: { id: proofId },
+      include: { confirmation: { include: { order: true } } },
+    });
+    if (!proof || proof.confirmation.orderId !== orderId) throw new NotFoundException('Preuve introuvable.');
+    const order = proof.confirmation.order;
+    if (
+      user.role !== Role.ADMIN &&
+      user.id !== order.customerId &&
+      user.id !== order.driverId
+    ) {
+      throw new ForbiddenException('Vous ne pouvez pas consulter cette preuve.');
+    }
+    await this.prisma.orderAudit.create({
+      data: { orderId, actorId: user.id, action: 'DELIVERY_PROOF_ACCESSED', details: { proofId: proof.id } },
+    });
+    return { storageKey: proof.storageKey, mimeType: proof.mimeType, fileSize: proof.fileSize };
+  }
+
+  async confirmDeliveryByCustomer(user: RequestUser, orderId: string) {
+    if (user.role !== Role.CLIENT) throw new ForbiddenException('Seul le client peut confirmer la réception.');
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
+      if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('Cette commande n’est pas en cours de livraison.');
+      if (!order.driverId) throw new ConflictException('Aucun livreur n’est affecté à cette commande.');
+      const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
+      if (existing?.status === 'DISPUTED') throw new ConflictException('Un litige bloque la confirmation. Contactez le support.');
+      if (existing?.status === 'APPROVED') {
+        throw new ConflictException('La livraison est déjà confirmée.');
+      }
+      const now = new Date();
+      const confirmation = await tx.deliveryConfirmation.upsert({
+        where: { orderId },
+        create: {
+          orderId, status: 'APPROVED', method: 'CUSTOMER_PRESENT',
+          customerConfirmedAt: now, reviewedAt: now,
+        },
+        update: {
+          status: 'APPROVED', method: existing?.method ?? 'CUSTOMER_PRESENT',
+          customerConfirmedAt: now, reviewedById: null, reviewedAt: now,
+          reviewNote: null, closedById: null, closedAt: null,
+        },
+      });
+      const completed = await this.settleDelivery(tx, orderId, existing?.method ?? DeliveryConfirmationMode.CUSTOMER_PRESENT);
+      await tx.orderAudit.create({
+        data: {
+          orderId, actorId: user.id, action: 'DELIVERY_CUSTOMER_CONFIRMED',
+          fromStatus: OrderStatus.DELIVERING, toStatus: OrderStatus.DELIVERED,
+          details: { confirmationId: confirmation.id, confirmationMode: confirmation.method, financialSettlement: order.paymentMethod !== 'CASH_ON_DELIVERY' },
+        },
+      });
+      return { order: completed, confirmation };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async disputeDelivery(user: RequestUser, orderId: string, reason: string) {
+    if (user.role !== Role.CLIENT) throw new ForbiddenException('Seul le client peut signaler un problème de livraison.');
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
+      if (order.status !== OrderStatus.DELIVERING) {
+        throw new ConflictException('Cette commande ne peut plus faire l’objet d’un litige de livraison.');
+      }
+      const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
+      if (existing?.status === 'APPROVED') {
+        throw new ConflictException('La livraison est déjà validée. Contactez le support.');
+      }
+      const confirmation = await tx.deliveryConfirmation.upsert({
+        where: { orderId },
+        create: { orderId, status: 'DISPUTED', reviewNote: reason },
+        update: {
+          status: 'DISPUTED', reviewNote: reason,
+          reviewedById: null, reviewedAt: null, closedById: null, closedAt: null,
+        },
+      });
+      await tx.orderAudit.create({
+        data: {
+          orderId, actorId: user.id, action: 'DELIVERY_DISPUTED',
+          fromStatus: order.status, details: { confirmationId: confirmation.id, reason },
+        },
+      });
+      return confirmation;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async reviewDeliveryConfirmation(user: RequestUser, orderId: string, decision: 'APPROVE' | 'REJECT', note: string) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    return this.prisma.$transaction(async (tx) => {
+      const confirmation = await tx.deliveryConfirmation.findUnique({ where: { orderId }, include: { order: true } });
+      if (!confirmation) throw new NotFoundException('Aucune preuve ou demande de confirmation trouvée.');
+      if (confirmation.status === 'CLOSED' || confirmation.status === 'APPROVED' || confirmation.status === 'REJECTED') {
+        throw new ConflictException('Cette confirmation a déjà été traitée.');
+      }
+      if (decision === 'APPROVE') {
+          if (confirmation.order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+        const now = new Date();
+        const updated = await tx.deliveryConfirmation.update({
+          where: { orderId },
+          data: { status: 'APPROVED', reviewedById: user.id, reviewedAt: now, reviewNote: note },
+        });
+        const order = await this.settleDelivery(tx, orderId, confirmation.method ?? DeliveryConfirmationMode.UNATTENDED_DEPOSIT);
+        await tx.notification.create({
+          data: {
+            userId: confirmation.order.customerId,
+            type: 'DELIVERY_CONFIRMATION_REVIEWED',
+            title: 'Livraison validée',
+            message: `L’administration a validé la remise de votre commande ${orderId.slice(0, 8)}.`,
+            link: '/orders',
+          },
+        });
+        await tx.orderAudit.create({
+          data: { orderId, actorId: user.id, action: 'DELIVERY_APPROVED', fromStatus: OrderStatus.DELIVERING, toStatus: OrderStatus.DELIVERED, details: { confirmationId: updated.id, note } },
+        });
+        return { order, confirmation: updated };
+      }
+      const updated = await tx.deliveryConfirmation.update({
+        where: { orderId },
+        data: { status: 'REJECTED', reviewedById: user.id, reviewedAt: new Date(), reviewNote: note },
+      });
+      await tx.notification.create({
+        data: {
+          userId: confirmation.order.customerId,
+          type: 'DELIVERY_CONFIRMATION_REJECTED',
+          title: 'Preuve de livraison à vérifier',
+          message: `La preuve de remise de votre commande ${orderId.slice(0, 8)} a été rejetée. Contactez le support si nécessaire.`,
+          link: '/orders',
+        },
+      });
+      await tx.orderAudit.create({
+        data: { orderId, actorId: user.id, action: 'DELIVERY_REJECTED', fromStatus: confirmation.order.status, details: { confirmationId: updated.id, note } },
+      });
+      return updated;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async closeDeliveryConfirmation(user: RequestUser, orderId: string, note: string) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    return this.prisma.$transaction(async (tx) => {
+      const confirmation = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
+      if (!confirmation) throw new NotFoundException('Confirmation introuvable.');
+      if (!['APPROVED', 'REJECTED'].includes(confirmation.status)) {
+        throw new ConflictException('Seule une confirmation approuvée ou rejetée peut être clôturée.');
+      }
+      const updated = await tx.deliveryConfirmation.update({
+        where: { orderId },
+        data: { status: 'CLOSED', closedById: user.id, closedAt: new Date(), reviewNote: note },
+      });
+      await tx.orderAudit.create({
+        data: { orderId, actorId: user.id, action: 'DELIVERY_CLOSED', details: { confirmationId: updated.id, note } },
+      });
+      return updated;
+    });
+  }
 
   async listCashCollections(
     user: RequestUser,
@@ -869,18 +973,15 @@ export class DeliveryService {
   private async settleDelivery(
     tx: Prisma.TransactionClient,
     orderId: string,
-    method: DeliveryConfirmationMethod,
+    method: DeliveryConfirmationMode,
   ) {
       const order = await tx.order.findUnique({ where: { id: orderId } });
       if (!order) throw new NotFoundException('Commande introuvable.');
       if (order.status !== OrderStatus.DELIVERING) {
         throw new ConflictException('La commande doit être en cours de livraison avant sa confirmation.');
       }
-      if (
-        method === DeliveryConfirmationMethod.CUSTOMER_OTP &&
-        (!order.deliveryOtpVerifiedAt || !order.deliveryOtpHash)
-      ) {
-        throw new ForbiddenException('La vérification du code client est obligatoire.');
+      if (order.paymentMethod !== 'CASH_ON_DELIVERY' && !order.paidAt) {
+        throw new ConflictException('Le paiement doit être vérifié avant la confirmation de livraison.');
       }
 
       // COD delivery confirmation proves handover only. Cash collection and remittance
@@ -906,8 +1007,6 @@ export class DeliveryService {
           data: {
             status: OrderStatus.DELIVERED,
             deliveredAt: new Date(),
-            deliveryConfirmationMethod: method,
-            deliveryOtpHash: null,
           },
         });
         await this.notifyDeliveryCompleted(tx, order, method);
@@ -972,8 +1071,6 @@ export class DeliveryService {
         data: {
           status: OrderStatus.DELIVERED,
           deliveredAt: new Date(),
-          deliveryConfirmationMethod: method,
-          deliveryOtpHash: null,
         },
       });
       await this.notifyDeliveryCompleted(tx, order, method);
@@ -984,7 +1081,7 @@ export class DeliveryService {
   private async notifyDeliveryCompleted(
     tx: Prisma.TransactionClient,
     order: { id: string; customerId: string; driverId: string | null; shopId: string },
-    method: DeliveryConfirmationMethod,
+    method: DeliveryConfirmationMode,
   ) {
     const recipients = [...new Set([order.customerId, order.driverId].filter((id): id is string => Boolean(id)))];
     if (!recipients.length) return;
@@ -993,7 +1090,7 @@ export class DeliveryService {
         userId,
         type: 'DELIVERY_COMPLETED',
         title: 'Livraison confirmée',
-        message: `La commande ${order.id.slice(0, 8)} a été livrée et confirmée (${method === DeliveryConfirmationMethod.CUSTOMER_OTP ? 'code client' : 'confirmation'}).`,
+        message: `La commande ${order.id.slice(0, 8)} a été livrée et confirmée (${method === DeliveryConfirmationMode.CUSTOMER_PRESENT ? 'confirmation du client' : 'preuve et validation'}).`,
         link: '/orders',
       })),
     });

@@ -112,3 +112,23 @@ export async function downloadDriverDocument(driverId: string, documentId: strin
   link.click();
   URL.revokeObjectURL(url);
 }
+
+export async function openDeliveryProof(orderId: string, proofId: string): Promise<void> {
+  const tab = window.open('about:blank', '_blank');
+  const response = await fetch(`${API_BASE}/delivery/orders/${orderId}/proofs/${proofId}/file`, {
+    headers: { Authorization: `Bearer ${getToken()}` },
+  });
+  if (!response.ok) {
+    tab?.close();
+    throw new Error('Impossible de consulter la preuve de livraison.');
+  }
+  const url = URL.createObjectURL(await response.blob());
+  if (tab) tab.location.href = url;
+  else {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'preuve-livraison';
+    link.click();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

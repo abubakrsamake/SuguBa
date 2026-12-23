@@ -1,3 +1,4 @@
+import 'dart:async';
 
 import 'dart:async';
 import 'dart:convert';
@@ -297,4 +298,19 @@ final driverLocationTrackingProvider = Provider<DriverLocationTracking>((ref) {
   final tracking = DriverLocationTracking(ref.watch(driverApiClientProvider));
   ref.onDispose(() => unawaited(tracking.stop()));
   return tracking;
+});
+
+final driverRealtimeMessagesClientProvider = Provider<RealtimeMessagesClient>((ref) {
+  final realtime = RealtimeMessagesClient(apiBaseUrl: driverApiBaseUrl);
+  ref.listen(driverAuthProvider, (_, next) {
+    if (next.valueOrNull == null) {
+      realtime.disconnect();
+    } else {
+      unawaited(ref.read(driverApiClientProvider).readToken().then((token) {
+        if (token != null && token.isNotEmpty) realtime.connect(token);
+      }));
+    }
+  });
+  ref.onDispose(() => unawaited(realtime.dispose()));
+  return realtime;
 });

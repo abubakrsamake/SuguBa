@@ -1,0 +1,130 @@
+import { ForbiddenException, ConflictException } from '@nestjs/common';
+import { OrderStatus, Role } from '@prisma/client';
+import { DeliveryService } from '../src/delivery/delivery.service';
+import { PrismaService } from '../src/prisma/prisma.service';
+
+describe('Hybrid delivery confirmation security', () => {
+  const order = {
+    id: 'order-1',
+    customerId: 'customer-1',
+    driverId: 'driver-1',
+    status: OrderStatus.DELIVERING,
+    paymentMethod: 'CASH_ON_DELIVERY',
+    paidAt: null,
+  };
+
+  it('accepts a private proof only from the currently assigned driver and records GPS plus attestation', async () => {
+    const confirmation = { id: 'confirmation-1', status: 'AWAITING_CUSTOMER', method: 'UNATTENDED_DEPOSIT' };
+    const proof = { id: 'proof-1', type: 'DEPOSIT_PHOTO', createdAt: new Date(), capturedAt: new Date() };
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+      deliveryConfirmation: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue(confirmation),
+      },
+      deliveryProof: { create: jest.fn().mockResolvedValue(proof) },
+      notification: { create: jest.fn().mockResolvedValue({}) },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    const result = await service.submitUnattendedDeliveryProof(
+      { id: 'driver-1', role: Role.DRIVER } as any,
+      'order-1',
+      { filename: 'proof-file-key', mimetype: 'image/jpeg', size: 1234 },
+      { latitude: 12.6392, longitude: -8.0029, capturedAt: new Date(), attestation: 'Colis déposé à la réception comme convenu avec le client.' },
+    );
+
+    expect(result.confirmation).toEqual(confirmation);
+    expect(tx.deliveryProof.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        confirmationId: confirmation.id,
+        uploadedById: 'driver-1',
+        storageKey: 'proof-file-key',
+        latitude: 12.6392,
+        longitude: -8.0029,
+      }),
+    }));
+    expect(tx.orderAudit.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        action: 'DELIVERY_PROOF_SUBMITTED',
+        details: expect.objectContaining({
+          courierAttestation: expect.stringContaining('Colis déposé'),
+        }),
+      }),
+    }));
+    expect(tx.notification.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ userId: 'customer-1', type: 'DELIVERY_PROOF_SUBMITTED' }),
+    }));
+  });
+
+  it('rejects a former or unrelated driver after reassignment', async () => {
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue({ ...order, driverId: 'driver-current' }) },
+      deliveryConfirmation: { findUnique: jest.fn(), upsert: jest.fn() },
+      deliveryProof: { create: jest.fn() },
+      orderAudit: { create: jest.fn() },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    await expect(service.submitUnattendedDeliveryProof(
+      { id: 'driver-former', role: Role.DRIVER } as any,
+      'order-1',
+      { filename: 'proof-file-key', mimetype: 'image/jpeg', size: 1234 },
+      { latitude: 12, longitude: -8, capturedAt: new Date(), attestation: 'Le colis a été déposé à la réception.' },
+    )).rejects.toBeInstanceOf(ForbiddenException);
+
+    expect(tx.deliveryProof.create).not.toHaveBeenCalled();
+  });
+
+  it('does not allow a customer to confirm another customer’s order', async () => {
+    const tx = { order: { findUnique: jest.fn().mockResolvedValue(order) } };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    await expect(service.confirmDeliveryByCustomer(
+      { id: 'customer-2', role: Role.CLIENT } as any,
+      'order-1',
+    )).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('blocks direct customer confirmation when a delivery dispute is open', async () => {
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+      deliveryConfirmation: { findUnique: jest.fn().mockResolvedValue({ status: 'DISPUTED' }) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    await expect(service.confirmDeliveryByCustomer(
+      { id: 'customer-1', role: Role.CLIENT } as any,
+      'order-1',
+    )).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('does not expose proof files to a driver who was replaced', async () => {
+    const service = new DeliveryService({
+      deliveryProof: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'proof-1',
+          confirmation: { orderId: 'order-1', order: { customerId: 'customer-1', driverId: 'driver-current' } },
+          storageKey: 'private-key',
+          mimeType: 'image/jpeg',
+          fileSize: 1234,
+        }),
+      },
+    } as unknown as PrismaService);
+
+    await expect(service.getDeliveryProofFile(
+      { id: 'driver-former', role: Role.DRIVER } as any,
+      'order-1',
+      'proof-1',
+    )).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});

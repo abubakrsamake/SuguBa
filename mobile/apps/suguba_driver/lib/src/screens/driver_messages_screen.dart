@@ -20,6 +20,8 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
   bool _loading = false, _sending = false;
   StreamSubscription<Map<String, dynamic>>? _messageSubscription;
   StreamSubscription<Map<String, dynamic>>? _readSubscription;
+  StreamSubscription<Map<String, dynamic>>? _presenceSubscription;
+  String? _onlineUserId;
 
   @override
   void initState() {
@@ -27,6 +29,10 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
     final realtime = ref.read(driverRealtimeMessagesClientProvider);
     _messageSubscription = realtime.messages.listen((_) { if (mounted) _load(); });
     _readSubscription = realtime.readReceipts.listen((_) { if (mounted) _load(); });
+    _presenceSubscription = realtime.presence.listen((event) {
+      if (!mounted) return;
+      setState(() => _onlineUserId = event['status'] == 'ONLINE' ? event['userId'] as String? : null);
+    });
     Future.microtask(_load);
   }
 
@@ -34,6 +40,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
   void dispose() {
     _messageSubscription?.cancel();
     _readSubscription?.cancel();
+    _presenceSubscription?.cancel();
     _text.dispose();
     super.dispose();
   }
@@ -104,6 +111,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
         ListTile(
           leading: const CircleAvatar(child: Icon(Icons.person_outline)),
           title: Text((c['customer'] as Map?)?['name']?.toString() ?? 'Client'),
+          subtitle: Text(_onlineUserId != null ? 'Client en ligne' : 'Discussion'),
           subtitle: Text(c['lastMessage']?.toString().isNotEmpty == true
               ? c['lastMessage'].toString() : 'Commande ${c['orderId']}'),
           trailing: ((c['unreadCount'] as num?)?.toInt() ?? 0) > 0

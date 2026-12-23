@@ -14,9 +14,12 @@ class RealtimeMessagesClient {
       StreamController<Map<String, dynamic>>.broadcast();
   final StreamController<Map<String, dynamic>> _readReceipts =
       StreamController<Map<String, dynamic>>.broadcast();
+  final StreamController<Map<String, dynamic>> _presence =
+      StreamController<Map<String, dynamic>>.broadcast();
 
   Stream<Map<String, dynamic>> get messages => _messages.stream;
   Stream<Map<String, dynamic>> get readReceipts => _readReceipts.stream;
+  Stream<Map<String, dynamic>> get presence => _presence.stream;
 
   bool get connected => _socket?.connected ?? false;
 
@@ -40,6 +43,9 @@ class RealtimeMessagesClient {
         _messages.add(Map<String, dynamic>.from(payload));
       }
     });
+    socket.on('presence:update', (dynamic payload) {
+      if (payload is Map) _presence.add(Map<String, dynamic>.from(payload));
+    });
     socket.on('conversation:read', (dynamic payload) {
       if (payload is Map) {
         _readReceipts.add(Map<String, dynamic>.from(payload));
@@ -59,5 +65,6 @@ class RealtimeMessagesClient {
     disconnect();
     await _messages.close();
     await _readReceipts.close();
+    await _presence.close();
   }
 }

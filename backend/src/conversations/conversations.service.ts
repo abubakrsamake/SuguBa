@@ -170,6 +170,33 @@ export class ConversationsService {
   }
 
 
+  async getRealtimeRecipients(user: RequestUser, kind: 'SHOP' | 'ORDER', referenceId: string): Promise<string[]> {
+    if (kind === 'ORDER') {
+      const conversation = await this.getAuthorizedOrderConversation(user, referenceId);
+      if (['DELIVERED', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(conversation.order.status)) return [];
+      return [user.id === conversation.customerId ? conversation.driverId : conversation.customerId];
+    }
+
+    const conversation = await this.authorize(user, referenceId, PERMISSIONS.messages.reply_message);
+    if (user.id === conversation.customerId) {
+      const shop = await this.prisma.shop.findUnique({
+        where: { id: conversation.shopId },
+        select: {
+          userId: true,
+          user: { select: { role: true, status: true } },
+          members: { where: { isActive: true, user: { status: 'ACTIVE' } }, select: { userId: true, role: true, customPermissions: true } },
+        },
+      });
+      const recipients: string[] = [];
+      if (shop?.user?.role === 'MERCHANT' && shop.user.status === 'ACTIVE') recipients.push(shop.userId);
+      for (const member of shop?.members ?? []) {
+        if (getEffectiveShopPermissions(member.role, member.customPermissions).includes(PERMISSIONS.messages.view_message)) recipients.push(member.userId);
+      }
+      return [...new Set(recipients)].filter((id) => id !== user.id);
+    }
+    return [conversation.customerId];
+  }
+
   async attachShopMessage(user: RequestUser, conversationId: string, messageId: string, file: { originalName: string; storageKey: string; mimeType: string; size: number }) {
     await this.authorize(user, conversationId, PERMISSIONS.messages.reply_message);
     const message = await this.prisma.shopMessage.findFirst({ where: { id: messageId, conversationId }, select: { id: true, senderId: true } });

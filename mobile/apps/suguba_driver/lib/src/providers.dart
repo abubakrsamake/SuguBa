@@ -94,6 +94,8 @@ class DriverLocationTracking {
   DriverLocationTracking(this._client);
   final ApiClient _client;
   StreamSubscription<Position>? _subscription;
+  Timer? _heartbeatTimer;
+  bool _heartbeatInProgress = false;
   bool _starting = false;
   bool _sending = false;
   Position? _pendingPosition;
@@ -128,7 +130,7 @@ class DriverLocationTracking {
             )
           : const LocationSettings(
               accuracy: LocationAccuracy.high,
-              distanceFilter: 25,
+              distanceFilter: 10,
             );
       _subscription = Geolocator.getPositionStream(
         locationSettings: settings,
@@ -137,6 +139,12 @@ class DriverLocationTracking {
       }, onError: (Object error) {
         debugPrint('SuguBa GPS stream error: $error');
         _subscription = null;
+      });
+      // Distance-filtered streams can remain silent while stationary or moving slowly.
+      // A heartbeat also retries after transient network/API failures.
+      _heartbeatTimer?.cancel();
+      _heartbeatTimer = Timer.periodic(const Duration(seconds: 25), (_) {
+        unawaited(_sendHeartbeat(settings));
       });
       final current = await Geolocator.getCurrentPosition(
         locationSettings: settings,
@@ -147,6 +155,19 @@ class DriverLocationTracking {
       rethrow;
     } finally {
       _starting = false;
+    }
+  }
+
+  Future<void> _sendHeartbeat(LocationSettings settings) async {
+    if (_heartbeatInProgress || _subscription == null) return;
+    _heartbeatInProgress = true;
+    try {
+      final current = await Geolocator.getCurrentPosition(locationSettings: settings);
+      await _send(current);
+    } catch (error) {
+      debugPrint('SuguBa GPS heartbeat failed: $error');
+    } finally {
+      _heartbeatInProgress = false;
     }
   }
 
@@ -182,6 +203,9 @@ class DriverLocationTracking {
   }
 
   Future<void> stop() async {
+    _heartbeatTimer?.cancel();
+    _heartbeatTimer = null;
+    _heartbeatInProgress = false;
     final subscription = _subscription;
     _subscription = null;
     await subscription?.cancel();

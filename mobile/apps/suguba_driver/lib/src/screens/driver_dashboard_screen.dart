@@ -483,17 +483,22 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
     final photo = selection.files.single;
     final photoPath = photo.path;
     if (photoPath == null) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Impossible de lire cette photo sur le téléphone.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible de lire cette photo sur le téléphone.')),
+        );
+      }
       return;
     }
     if (photo.size > 8 * 1024 * 1024) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('La photo dépasse la limite de 8 Mo.')),
-      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('La photo dépasse la limite de 8 Mo.')),
+        );
+      }
       return;
     }
+    if (!mounted) return;
     final attestationController = TextEditingController();
     final formKey = GlobalKey<FormState>();
     final attestation = await showDialog<String>(
@@ -530,7 +535,7 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
       ),
     );
     attestationController.dispose();
-    if (attestation == null) return;
+    if (!mounted || attestation == null) return;
 
     setState(() => _busy = true);
     try {

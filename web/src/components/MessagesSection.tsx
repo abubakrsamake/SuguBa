@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { request, openPrivateFile } from '../services/api/client';
 import type { FormEvent } from 'react';
 import type { ApiPage, Conversation, Message } from '../types/marketplace';
 import { Pagination } from './shared';
@@ -50,6 +51,9 @@ export default function MessagesSection({
 }: MessagesSectionProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('ALL');
+  const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
+  const fileInput = useRef<HTMLInputElement>(null);
   const items = (conversations?.items ?? []) as ConversationMeta[];
   const selected = items.find((item) => item.id === conversationId) ?? null;
   const filtered = useMemo(() => items.filter((item) => {
@@ -114,17 +118,40 @@ export default function MessagesSection({
                 const mine = Boolean(customerId && message.senderId === customerId);
                 return <article key={message.id} className={'messages-bubble-row' + (mine ? ' mine' : '')}>
                   {!mine && <span className="messages-avatar mini">{(message.sender?.name ?? 'S').slice(0, 1).toLocaleUpperCase('fr')}</span>}
-                  <div className="messages-bubble"><p>{message.body}</p><time>{formatTime(message.createdAt)}</time></div>
+                  <div className="messages-bubble"><p>{message.body}</p>{message.attachments?.map((attachment) => <button type="button" className="messages-attachment-link" key={attachment.id} onClick={() => void openPrivateFile(`/conversations/attachments/${attachment.id}/file`, token)}><span>▧</span> {attachment.originalName}</button>)}<time>{formatTime(message.createdAt)}</time></div>
                 </article>;
               })}
               {messages && messages.items.length === 0 && <p className="messages-history-placeholder">Aucun message. Commencez la discussion.</p>}
             </div>
             {messages && messages.total > messages.limit && <div className="messages-pagination"><Pagination page={messagePage} total={messages.total} pageSize={messages.limit} onChange={onMessagePageChange} /></div>}
             <form className="messages-composer" onSubmit={onSendMessage}>
-              <button type="button" className="messages-attach" disabled title="Les pièces jointes ne sont pas encore prises en charge">⌁</button>
+              <input ref={fileInput} type="file" accept="image/jpeg,image/png,image/webp" hidden onChange={async (event) => {
+                const file = event.target.files?.[0];
+                event.target.value = '';
+                if (!file || !selected || !messages) return;
+                if (file.size > 8 * 1024 * 1024) { setUploadError('Image trop volumineuse : 8 Mo maximum.'); return; }
+                const customerId = (selected.customer as { id?: string } | undefined)?.id;
+                const ownMessages = messages.items.filter((item) => item.senderId === customerId);
+                const lastOwnMessage = ownMessages[ownMessages.length - 1];
+                if (!lastOwnMessage) { setUploadError('Envoyez d’abord un message avant de joindre une image.'); return; }
+                const form = new FormData();
+                form.append('file', file);
+                setUploading(true); setUploadError('');
+                try {
+                  const isOrder = selected.id.startsWith('order:');
+                  const endpoint = isOrder
+                    ? `/conversations/orders/${selected.id.slice(6)}/messages/${lastOwnMessage.id}/attachments`
+                    : `/conversations/${selected.id}/messages/${lastOwnMessage.id}/attachments`;
+                  await request(endpoint, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: form });
+                  onMessagePageChange(1);
+                } catch (err) { setUploadError(err instanceof Error ? err.message : 'Envoi de l’image impossible.'); }
+                finally { setUploading(false); }
+              }} />
+              <button type="button" className="messages-attach" disabled={uploading || !messages?.items.length} title="Joindre une image (JPG, PNG ou WebP, 8 Mo max.)" onClick={() => fileInput.current?.click()}>{uploading ? '…' : '⌁'}</button>
               <textarea aria-label="Votre message" value={messageBody} onChange={(event) => onMessageBodyChange(event.target.value)} maxLength={2000} placeholder={`Écrivez votre message à ${selected.shop?.name ?? selected.driver?.name ?? 'SuguBa'}…`} required rows={1} />
               <button type="submit" className="messages-send" disabled={!messageBody.trim()}>➤ Envoyer</button>
             </form>
+            {uploadError && <p className="messages-upload-error" role="alert">{uploadError}</p>}
           </>}
         </section>
 

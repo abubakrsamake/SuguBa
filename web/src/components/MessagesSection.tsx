@@ -1,6 +1,8 @@
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import type { ApiPage, Conversation, Message } from '../types/marketplace';
 import { Pagination } from './shared';
+import './MessagesSection.css';
 
 type MessagesSectionProps = {
   token: string;
@@ -20,49 +22,131 @@ type MessagesSectionProps = {
   onSendMessage: (event: FormEvent<HTMLFormElement>) => void;
 };
 
+type ConversationMeta = Conversation & {
+  type?: string;
+  updatedAt?: string;
+  lastMessage?: string;
+  unreadCount?: number;
+  order?: { id?: string; reference?: string; status?: string; totalAmount?: number | string; items?: Array<{ name?: string; quantity?: number; totalPrice?: number | string }> };
+  shop?: Conversation['shop'] & { logoUrl?: string | null; neighborhood?: string; region?: string; ratingAverage?: number | null; ratingCount?: number; isVerified?: boolean; responseRate?: number };
+  driver?: { name?: string; phone?: string; avatarUrl?: string | null };
+};
+
+const formatTime = (value?: string) => {
+  if (!value) return '';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '';
+  const today = new Date();
+  return date.toDateString() === today.toDateString()
+    ? date.toLocaleTimeString('fr-FR', { hour: '2-digit', minute: '2-digit' })
+    : date.toLocaleDateString('fr-FR', { day: '2-digit', month: 'short' });
+};
+
+const shortReference = (id?: string) => id ? id.slice(-8).toUpperCase() : '';
+
 export default function MessagesSection({
-  token,
-  conversations,
-  conversationPage,
-  conversationId,
-  messages,
-  messagePage,
-  messageBody,
-  error,
-  onLogin,
-  onRefresh,
-  onConversationSelect,
-  onConversationPageChange,
-  onMessagePageChange,
-  onMessageBodyChange,
-  onSendMessage,
+  token, conversations, conversationPage, conversationId, messages, messagePage,
+  messageBody, error, onLogin, onRefresh, onConversationSelect,
+  onConversationPageChange, onMessagePageChange, onMessageBodyChange, onSendMessage,
 }: MessagesSectionProps) {
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('ALL');
+  const items = (conversations?.items ?? []) as ConversationMeta[];
+  const selected = items.find((item) => item.id === conversationId) ?? null;
+  const filtered = useMemo(() => items.filter((item) => {
+    const name = item.shop?.name ?? item.driver?.name ?? item.customer?.name ?? '';
+    const matchesSearch = name.toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr'))
+      || (item.lastMessage ?? '').toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr'));
+    const type = (item.type ?? '').toUpperCase();
+    const matchesFilter = filter === 'ALL'
+      || (filter === 'SHOPS' && (!type || type.includes('SHOP') || type.includes('MERCHANT')))
+      || (filter === 'DRIVERS' && (type.includes('DRIVER') || Boolean(item.driver)))
+      || (filter === 'SUPPORT' && type.includes('SUPPORT'));
+    return matchesSearch && matchesFilter;
+  }), [items, search, filter]);
+
+  useEffect(() => {
+    if (!conversationId && items.length) onConversationSelect(items[0].id);
+  }, [conversationId, items, onConversationSelect]);
+
+  if (!token) {
+    return <main className="messages-page"><div className="messages-login"><span className="messages-eyebrow">Espace client</span><h1>Messages &amp; Support</h1><p>Connectez-vous pour retrouver vos discussions avec les boutiques, les livreurs et le support SuguBa.</p><button type="button" onClick={onLogin}>Se connecter</button></div></main>;
+  }
+
   return (
-    <>{/* Rendered only for the messages view, preserving the existing section markup. */}
-      {/**/}
-      <main className="section-block">
-        <h3>Mes discussions</h3>
-        {!token ? <button type="button" onClick={onLogin}>Se connecter</button> : <>
-          <button type="button" onClick={onRefresh}>Actualiser</button>
-          {error && <p role="alert">{error}</p>}
-          {conversations && <>
-            {conversations.items.length === 0 && <p>Aucune discussion sur cette page.</p>}
-            {conversations.items.map((conversation) => <button type="button" key={conversation.id} onClick={() => onConversationSelect(conversation.id)}>{conversation.shop.name}</button>)}
-            <Pagination page={conversations.page} total={conversations.total} pageSize={conversations.limit} onChange={onConversationPageChange} />
-          </>}
-          {conversationId && <>
-            <h4>Messages</h4>
-            {messages && <>
-              {messages.items.map((message) => <p key={message.id}><strong>{message.sender.name}</strong> : {message.body}</p>)}
-              <Pagination page={messages.page} total={messages.total} pageSize={messages.limit} onChange={onMessagePageChange} />
-            </>}
-            <form onSubmit={onSendMessage}>
-              <label className="field">Votre message<textarea value={messageBody} onChange={(event) => onMessageBodyChange(event.target.value)} maxLength={2000} required /></label>
-              <button type="submit">Envoyer</button>
+    <main className="messages-page">
+      <div className="messages-breadcrumb"><span>Accueil</span><span>›</span><strong>Messages &amp; Support</strong></div>
+      {error && <p className="messages-error" role="alert">{error}</p>}
+      <div className="messages-layout">
+        <aside className="messages-sidebar" aria-label="Liste des conversations">
+          <header className="messages-sidebar-heading"><h1>Messages</h1><button type="button" className="messages-new" disabled title="Ouvrez une boutique puis choisissez « Contacter la boutique » pour démarrer une discussion">↗ Nouvelle discussion</button></header>
+          <label className="messages-search"><span aria-hidden="true">⌕</span><input value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Rechercher une conversation…" /></label>
+          <div className="messages-filters" role="tablist" aria-label="Filtrer les conversations">
+            {[['ALL', 'Tout'], ['SHOPS', 'Boutiques'], ['DRIVERS', 'Livreurs'], ['SUPPORT', 'Support']].map(([key, label]) => <button type="button" role="tab" aria-selected={filter === key} className={filter === key ? 'active' : ''} key={key} onClick={() => setFilter(key)}>{label}{key === 'ALL' && conversations ? ` (${conversations.total})` : ''}</button>)}
+          </div>
+          <div className="messages-conversation-list">
+            {!conversations && <div className="messages-list-placeholder">Chargement des discussions…</div>}
+            {conversations && filtered.length === 0 && <div className="messages-list-placeholder">Aucune conversation trouvée.</div>}
+            {filtered.map((item) => {
+              const name = item.shop?.name ?? item.driver?.name ?? item.customer?.name ?? 'Discussion SuguBa';
+              const unread = Number(item.unreadCount ?? 0);
+              return <button type="button" key={item.id} className={'messages-conversation' + (item.id === conversationId ? ' selected' : '')} onClick={() => onConversationSelect(item.id)}>
+                <span className="messages-avatar">{name.slice(0, 1).toLocaleUpperCase('fr')}</span>
+                <span className="messages-conversation-copy"><span className="messages-conversation-top"><strong>{name}{item.shop?.isVerified && <span className="messages-verified" aria-label="Vérifiée">✓</span>}</strong><time>{formatTime(item.updatedAt)}</time></span><span className="messages-last-message">{item.lastMessage ?? 'Ouvrir la conversation'}</span></span>
+                {unread > 0 && <span className="messages-unread">{unread}</span>}
+              </button>;
+            })}
+          </div>
+          {conversations && conversations.total > conversations.limit && <Pagination page={conversationPage} total={conversations.total} pageSize={conversations.limit} onChange={onConversationPageChange} />}
+          <button type="button" className="messages-refresh" onClick={onRefresh}>↻ Actualiser les discussions</button>
+        </aside>
+
+        <section className="messages-chat" aria-label="Conversation sélectionnée">
+          {!selected ? <div className="messages-chat-empty"><span>◌</span><h2>Vos discussions</h2><p>Sélectionnez une conversation pour afficher les messages.</p></div> : <>
+            <header className="messages-chat-header">
+              <span className="messages-avatar large">{(selected.shop?.name ?? selected.driver?.name ?? 'S').slice(0, 1).toLocaleUpperCase('fr')}</span>
+              <div className="messages-chat-identity"><strong>{selected.shop?.name ?? selected.driver?.name ?? 'Support SuguBa'}{selected.shop?.isVerified && <span className="messages-verified">✓</span>}</strong><span className="messages-online"><i /> Discussion SuguBa</span><small>{selected.order?.reference ? `À propos de la commande #${selected.order.reference}` : 'Échange avec votre interlocuteur'}</small></div>
+              {selected.order?.id && <button type="button" className="messages-order-button" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: selected.order?.id } }))}>Voir la commande ▣</button>}
+              {selected.driver?.phone && <a className="messages-call-button" href={'tel:' + selected.driver.phone}>Appeler ☎</a>}
+            </header>
+            <div className="messages-history">
+              {!messages && <p className="messages-history-placeholder">Chargement des messages…</p>}
+              {messages?.items.map((message) => {
+                const customerId = (selected.customer as { id?: string }).id;
+                const mine = Boolean(customerId && message.senderId === customerId);
+                return <article key={message.id} className={'messages-bubble-row' + (mine ? ' mine' : '')}>
+                  {!mine && <span className="messages-avatar mini">{(message.sender?.name ?? 'S').slice(0, 1).toLocaleUpperCase('fr')}</span>}
+                  <div className="messages-bubble"><p>{message.body}</p><time>{formatTime(message.createdAt)}</time></div>
+                </article>;
+              })}
+              {messages && messages.items.length === 0 && <p className="messages-history-placeholder">Aucun message. Commencez la discussion.</p>}
+            </div>
+            {messages && messages.total > messages.limit && <div className="messages-pagination"><Pagination page={messagePage} total={messages.total} pageSize={messages.limit} onChange={onMessagePageChange} /></div>}
+            <form className="messages-composer" onSubmit={onSendMessage}>
+              <button type="button" className="messages-attach" disabled title="Les pièces jointes ne sont pas encore prises en charge">⌁</button>
+              <textarea aria-label="Votre message" value={messageBody} onChange={(event) => onMessageBodyChange(event.target.value)} maxLength={2000} placeholder={`Écrivez votre message à ${selected.shop?.name ?? selected.driver?.name ?? 'SuguBa'}…`} required rows={1} />
+              <button type="submit" className="messages-send" disabled={!messageBody.trim()}>➤ Envoyer</button>
             </form>
           </>}
-        </>}
-      </main>
-    </>
+        </section>
+
+        <aside className="messages-context" aria-label="Informations sur la boutique et la commande">
+          <section className="messages-context-card">
+            <h2>Infos Boutique &amp; Commande</h2>
+            {selected ? <div className="messages-shop-info"><span className="messages-avatar large">{(selected.shop?.name ?? selected.driver?.name ?? 'S').slice(0, 1).toLocaleUpperCase('fr')}</span><div><strong>{selected.shop?.name ?? selected.driver?.name ?? 'Support Client SuguBa'}</strong><p>{[selected.shop?.neighborhood, selected.shop?.region].filter(Boolean).join(', ') || 'SuguBa · Mali'}</p><p className="messages-shop-rating">{selected.shop?.isVerified ? '✓ Vendeur vérifié' : 'Interlocuteur SuguBa'}{selected.shop?.ratingAverage != null ? ` · ★ ${Number(selected.shop.ratingAverage).toFixed(1)} (${selected.shop.ratingCount ?? 0} avis)` : ''}</p></div></div> : <p className="messages-context-empty">Les informations apparaîtront ici après sélection d’une discussion.</p>}
+            {selected?.shop && <div className="messages-context-link">Boutique : {selected.shop.name}</div>}
+          </section>
+          <section className="messages-context-card">
+            <h2>Commande liée</h2>
+            {selected?.order ? <><div className="messages-order-summary"><strong>#{selected.order.reference ?? shortReference(selected.order.id)}</strong>{selected.order.status && <span>{selected.order.status}</span>}</div>{selected.order.items?.map((item, index) => <p className="messages-order-item" key={index}>{item.quantity ?? 1}x {item.name ?? 'Article'} <strong>{item.totalPrice != null ? `${Number(item.totalPrice).toLocaleString('fr-FR')} FCFA` : ''}</strong></p>)}</> : <p className="messages-context-empty">Aucune commande liée à cette discussion.</p>}
+            {selected?.order?.id && <button type="button" className="messages-context-action" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: selected.order?.id } }))}>Voir le suivi de commande →</button>}
+          </section>
+          <section className="messages-context-card">
+            <h2>Médias partagés</h2><p className="messages-context-empty">Aucun média partagé disponible.</p>
+          </section>
+          <button type="button" className="messages-support-card" disabled title="Le parcours de signalement sera raccordé au module Support"><span>☏</span><span><strong>Signaler un problème</strong><small>Contacter le support SuguBa</small></span><b>›</b></button>
+        </aside>
+      </div>
+    </main>
   );
 }

@@ -35,14 +35,22 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> {
 
   Future<void> _resumeActiveDeliveryTracking() async {
     try {
-      final result = await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
-        path: '/orders',
-        queryParameters: {'page': 1, 'limit': 50},
-        parser: (data) => Map<String, dynamic>.from(data as Map),
-      );
-      final orders = result['items'] as List? ?? const [];
-      final hasActiveDelivery = orders.any((raw) =>
-        raw is Map && raw['status'] == 'DELIVERING');
+      const pageSize = 100;
+      var page = 1;
+      var total = 0;
+      var hasActiveDelivery = false;
+      do {
+        final result = await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
+          path: '/orders',
+          queryParameters: {'page': page, 'limit': pageSize},
+          parser: (data) => Map<String, dynamic>.from(data as Map),
+        );
+        final orders = result['items'] as List? ?? const [];
+        total = (result['total'] as num?)?.toInt() ?? orders.length;
+        hasActiveDelivery = orders.any((raw) =>
+          raw is Map && raw['status'] == 'DELIVERING');
+        page += 1;
+      } while (!hasActiveDelivery && (page - 1) * pageSize < total);
       final tracking = ref.read(driverLocationTrackingProvider);
       if (hasActiveDelivery) {
         await tracking.start();

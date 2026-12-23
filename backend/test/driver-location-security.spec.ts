@@ -8,7 +8,10 @@ describe('driver GPS location security', () => {
   const driver = { id: 'driver-1', role: Role.DRIVER, status: UserStatus.ACTIVE };
   const actor = { id: driver.id, role: Role.DRIVER } as RequestUser;
 
-  function setup(activeDelivery = { id: 'order-1' }, user = driver) {
+  function setup(
+    activeDelivery: { id: string } | null = { id: 'order-1' },
+    user: { id: string; role: Role; status: UserStatus } = driver,
+  ) {
     const userUpdate = jest.fn().mockResolvedValue({});
     const prisma: any = {
       user: {

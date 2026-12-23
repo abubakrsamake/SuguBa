@@ -154,7 +154,7 @@ export class DeliveryService {
           customerConfirmedAt: now, reviewedAt: now, reviewNote: null,
         },
       });
-      const completed = await this.settleDelivery(tx, orderId, DeliveryConfirmationMode.CUSTOMER_PRESENT);
+      const completed = await this.settleDelivery(tx, orderId, existing?.method ?? DeliveryConfirmationMode.CUSTOMER_PRESENT);
       await tx.orderAudit.create({
         data: {
           orderId, actorId: user.id, action: 'DELIVERY_CUSTOMER_CONFIRMED',

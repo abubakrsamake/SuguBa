@@ -79,15 +79,15 @@ export default function CustomerNotificationsBell({ token, onNavigate }: {
     if (path === 'messages' || view === 'messages') {
       onNavigate('messages');
       const conversationId = target.searchParams.get('conversationId');
-      if (conversationId) window.dispatchEvent(new CustomEvent('suguba:open-conversation', { detail: { conversationId } }));
+      if (conversationId) window.setTimeout(() => window.dispatchEvent(new CustomEvent('suguba:open-conversation', { detail: { conversationId } })), 0);
       return;
     }
     if (path === 'orders' || view === 'orders') {
       onNavigate('orders');
       const orderId = target.searchParams.get('orderId');
-      if (orderId) window.dispatchEvent(new CustomEvent('suguba:open-order', {
+      if (orderId) window.setTimeout(() => window.dispatchEvent(new CustomEvent('suguba:open-order', {
         detail: { orderId, focus: target.searchParams.get('focus') },
-      }));
+      })), 0);
       return;
     }
     if (view === 'merchant-space' || path === 'merchant-space') {

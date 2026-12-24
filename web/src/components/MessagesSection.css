@@ -111,3 +111,47 @@
 .messages-context .messages-order-linked::-webkit-scrollbar-thumb{border-radius:8px;background:#cbd9ce}
 @media(max-width:1120px){.messages-context .messages-order-linked{max-height:300px!important}}
 @media(max-width:760px){.messages-context .messages-order-linked{max-height:300px!important}}
+
+
+/* Desktop: the three columns share exactly the same height. The right rail
+   stays within the grid row; only the « Commande liée » card scrolls. */
+@media(min-width:1121px){
+  .messages-layout{
+    height:min(720px,calc(100vh - 220px))!important;
+    min-height:560px!important;
+    max-height:720px!important;
+    align-items:stretch!important;
+  }
+  .messages-layout>.messages-sidebar,
+  .messages-layout>.messages-chat,
+  .messages-layout>.messages-context{
+    height:100%!important;
+    min-height:0!important;
+    max-height:100%!important;
+    box-sizing:border-box!important;
+  }
+  .messages-layout>.messages-context{
+    display:flex!important;
+    flex-direction:column!important;
+    gap:12px!important;
+    overflow:hidden!important;
+    padding:0 3px 0 0!important;
+  }
+  .messages-layout>.messages-context>.messages-context-card:not(.messages-order-linked){
+    flex:0 0 auto!important;
+    max-height:none!important;
+    overflow:visible!important;
+  }
+  .messages-layout>.messages-context>.messages-order-linked{
+    flex:1 1 0!important;
+    min-height:0!important;
+    max-height:none!important;
+    overflow-x:hidden!important;
+    overflow-y:auto!important;
+    overscroll-behavior:contain;
+    scrollbar-width:thin!important;
+  }
+  .messages-layout>.messages-context>.messages-support-card{
+    flex:0 0 auto!important;
+  }
+}

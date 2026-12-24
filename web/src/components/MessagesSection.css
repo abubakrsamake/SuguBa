@@ -44,3 +44,8 @@
 .messages-order-linked::-webkit-scrollbar{width:6px}
 .messages-order-linked::-webkit-scrollbar-thumb{border-radius:8px;background:#cbd9ce}
 .messages-order-linked h2{position:sticky;top:0;z-index:1;background:#fff}
+
+
+/* Keep the linked-order panel independently scrollable in long conversations. */
+.messages-context-card:nth-child(2){max-height:280px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#dce5dd transparent}
+.messages-context-card:nth-child(2) h2{position:sticky;top:0;z-index:1;background:#fff}

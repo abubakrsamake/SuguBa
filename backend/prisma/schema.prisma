@@ -59,6 +59,7 @@ model User {
   assignedClaims Claim[] @relation("AssignedClaims")
   claimMessages ClaimMessage[]
   claimAudits ClaimAudit[]
+  uploadedClaimAttachments ClaimAttachment[]
   conversations       ShopConversation[]
   shopMemberships     ShopMember[]
   messages            ShopMessage[]
@@ -1455,12 +1456,31 @@ model Claim {
   order      Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
   messages   ClaimMessage[]
   audits     ClaimAudit[]
+  attachments ClaimAttachment[]
 
   @@index([customerId, createdAt])
   @@index([status, priority, createdAt])
   @@index([assignedToId, status])
   @@index([orderId])
   @@map("claims")
+}
+
+
+model ClaimAttachment {
+  id           String   @id @default(uuid())
+  claimId      String
+  uploadedById String
+  originalName String
+  storageKey   String   @unique
+  mimeType     String
+  size         Int
+  createdAt    DateTime @default(now())
+
+  claim      Claim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  uploadedBy User  @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([claimId, createdAt])
+  @@map("claim_attachments")
 }
 
 model ClaimMessage {

@@ -147,7 +147,7 @@ export default function OrdersModule({ search, targetOrderGroupId = '', canAssig
     <OrdersDashboard data={dashboard} />
     <div className="module-grid orders-module">
       <section className="panel content-panel">
-        <div className="panel-header"><div><p className="small-label">Opérations commerciales</p><h3>{total} commande(s)</h3></div><button className="ghost-btn" disabled={loading} onClick={() => void load()}>{loading ? 'Actualisation…' : 'Actualiser'}</button></div>
+        <div className="panel-header"><div><p className="small-label">Opérations commerciales</p><h3>{total} commande(s)</h3></div><button className="ghost-btn" disabled={loading} onClick={() => void refreshVisibleOrders()}>{loading ? 'Actualisation…' : 'Actualiser'}</button></div>
         <OrdersFilters status={status} onStatusChange={setStatus} page={page} pages={pages} />
         {error && <div className="error-box">{error}</div>}
         <OrdersTable items={items} loading={loading} onOpen={(order) => void open(order)} />

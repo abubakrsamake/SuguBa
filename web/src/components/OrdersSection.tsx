@@ -14,7 +14,7 @@ type OrdersSectionProps = {
   total: number;
   onRefresh: () => void;
   onPageChange: (page: number) => void;
-  onOpenMessages: (orderId?: string) => void;
+  onOpenMessages: (orderId?: string, shopId?: string) => void;
   onOpenShopMessages: (shopId: string) => void;
 };
 

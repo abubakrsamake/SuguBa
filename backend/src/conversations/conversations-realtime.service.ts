@@ -27,6 +27,10 @@ export class ConversationsRealtimeService {
     return true;
   }
 
+  isOnline(userId: string): boolean {
+    return (this.socketsByUser.get(userId)?.size ?? 0) > 0;
+  }
+
   publishToUsers(userIds: string[], event: string, payload: unknown) {
     if (!this.server || !userIds.length) return;
     for (const userId of new Set(userIds)) {

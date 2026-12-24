@@ -155,3 +155,17 @@
     flex:0 0 auto!important;
   }
 }
+
+
+/* Pages are rendered inside .page-shell.storefront-shell.
+   Do not create a second centered/narrow container inside that shell. */
+.storefront-shell .messages-page{
+  width:100%!important;
+  max-width:none!important;
+  margin:18px 0 0!important;
+  padding:0 0 40px!important;
+  box-sizing:border-box;
+}
+@media(max-width:760px){
+  .storefront-shell .messages-page{margin-top:12px!important;padding:0 0 30px!important}
+}

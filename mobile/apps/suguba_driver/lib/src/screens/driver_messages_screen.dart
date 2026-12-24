@@ -6,7 +6,8 @@ import 'package:suguba_shared/suguba_shared.dart';
 import '../providers.dart';
 
 class DriverMessagesScreen extends ConsumerStatefulWidget {
-  const DriverMessagesScreen({super.key});
+  const DriverMessagesScreen({this.initialOrderId, super.key});
+  final String? initialOrderId;
   @override
   ConsumerState<DriverMessagesScreen> createState() => _DriverMessagesScreenState();
 }
@@ -29,6 +30,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
   @override
   void initState() {
     super.initState();
+    _selectedOrderId = widget.initialOrderId;
     final realtime = ref.read(driverRealtimeMessagesClientProvider);
     _messageSubscription = realtime.messages.listen((_) { if (mounted) _load(); });
     _readSubscription = realtime.readReceipts.listen((_) { if (mounted) _load(); });

@@ -15,6 +15,7 @@ type OrdersSectionProps = {
   onRefresh: () => void;
   onPageChange: (page: number) => void;
   onOpenMessages: (orderId?: string) => void;
+  onOpenShopMessages: (shopId: string) => void;
 };
 
 type OrderFilter = 'ACTIVE' | 'COMPLETED' | 'CANCELLED';
@@ -28,7 +29,7 @@ const filterFor = (order: Order): OrderFilter => {
 const shortId = (id: string) => id.length > 16 ? id.slice(-8).toUpperCase() : id.toUpperCase();
 const dateLabel = (value?: string) => value ? new Date(value).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' }) : 'Date non renseignée';
 
-export default function OrdersSection({ view, token, orders, loading, error, page, total, onRefresh, onPageChange, onOpenMessages }: OrdersSectionProps) {
+export default function OrdersSection({ view, token, orders, loading, error, page, total, onRefresh, onPageChange, onOpenMessages, onOpenShopMessages }: OrdersSectionProps) {
   const [accepting, setAccepting] = useState<string | null>(null);
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
@@ -325,7 +326,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                 )}
 
                 {detailOrder?.driver && <div className="order-driver-contact"><span className="driver-avatar" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10"/></svg></span><span><strong>{detailOrder.driver.name}</strong><small>Livreur SuguBa · Affecté à votre commande</small></span><div className="order-contact-actions">{detailOrder.driver.phone && <a href={'tel:' + detailOrder.driver.phone}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h3l2 5-2 2a15 15 0 0 0 5 5l2-2 5 2v3c0 1-1 2-2 2A16 16 0 0 1 3 6c0-1 1-2 2-2Z"/></svg> Appeler le livreur</a>}<button type="button" onClick={() => onOpenMessages(selectedOrder.id)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11.5a7.5 7.5 0 0 1-7.5 7.5H5l1.5-3A7.5 7.5 0 1 1 20 11.5Z"/></svg> Message livreur</button></div></div>}
-                <div className="order-detail-shop"><div className="order-shop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10h18l-2-6H5l-2 6Z"/><path d="M4 10v10h16V10M9 20v-6h6v6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></svg></div><div><strong>{selectedOrder.shop?.name ?? 'Boutique SuguBa'}</strong><small>{[detailOrder?.shop?.neighborhood, detailOrder?.shop?.region].filter(Boolean).join(' · ') || (detailLoading ? 'Chargement de l’adresse…' : 'Adresse non renseignée')}</small></div><div className="order-shop-actions"><button type="button" onClick={() => onOpenMessages()}>Message boutique <span aria-hidden="true">◌</span></button></div></div>
+                <div className="order-detail-shop"><div className="order-shop-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 10h18l-2-6H5l-2 6Z"/><path d="M4 10v10h16V10M9 20v-6h6v6M3 10a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0"/></svg></div><div><strong>{selectedOrder.shop?.name ?? 'Boutique SuguBa'}</strong><small>{[detailOrder?.shop?.neighborhood, detailOrder?.shop?.region].filter(Boolean).join(' · ') || (detailLoading ? 'Chargement de l’adresse…' : 'Adresse non renseignée')}</small></div><div className="order-shop-actions"><button type="button" disabled={!detailOrder?.shop?.id && !selectedOrder?.shop?.id} onClick={() => { const shopId = detailOrder?.shop?.id ?? selectedOrder?.shop?.id; if (shopId) onOpenShopMessages(shopId); }}>Message boutique <span aria-hidden="true">◌</span></button></div></div>
                 <div className="order-items-list">
                   <h3>Articles commandés</h3>
                   {(detailOrder?.items ?? selectedOrder.items ?? []).map((item: any) => <div className="order-item-row" key={item.id}><span><strong>{item.product?.name ?? 'Article'}</strong><small>{[item.variant?.size, item.variant?.color].filter(Boolean).join(' · ') || 'Variante'}</small></span><span>× {item.quantity}</span><strong>{money(item.totalPrice)}</strong></div>)}

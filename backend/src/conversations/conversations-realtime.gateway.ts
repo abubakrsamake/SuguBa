@@ -44,6 +44,11 @@ export class ConversationsRealtimeGateway implements OnGatewayInit, OnGatewayCon
       );
       client.data.user = user;
       await client.join(`user:${user.id}`);
+      client.data.userId = user.id;
+      const presencePeers = await this.conversations.getRealtimePresenceRecipients(user);
+      client.data.presencePeers = presencePeers;
+      const becameOnline = this.realtime.registerSocket(user.id, client.id);
+      if (becameOnline) this.realtime.publishToUsers(presencePeers, 'presence:update', { userId: user.id, status: 'ONLINE' });
       client.emit('connection:ready', { userId: user.id });
     } catch {
       client.disconnect(true);
@@ -78,6 +83,12 @@ export class ConversationsRealtimeGateway implements OnGatewayInit, OnGatewayCon
   }
 
   handleDisconnect(client: Socket) {
-    // Presence will be emitted only to authorized conversation participants.
+    const userId = client.data.userId as string | undefined;
+    if (!userId) return;
+    const becameOffline = this.realtime.unregisterSocket(userId, client.id);
+    if (becameOffline) {
+      const peers = Array.isArray(client.data.presencePeers) ? client.data.presencePeers as string[] : [];
+      this.realtime.publishToUsers(peers, 'presence:update', { userId, status: 'OFFLINE' });
+    }
   }
 }

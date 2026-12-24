@@ -20,6 +20,11 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
   bool _loading = false, _sending = false;
   StreamSubscription<Map<String, dynamic>>? _messageSubscription;
   StreamSubscription<Map<String, dynamic>>? _readSubscription;
+  StreamSubscription<Map<String, dynamic>>? _presenceSubscription;
+  StreamSubscription<Map<String, dynamic>>? _typingSubscription;
+  Timer? _typingTimer;
+  String? _typingUserId;
+  final Set<String> _onlineUserIds = <String>{};
 
   @override
   void initState() {
@@ -27,6 +32,24 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
     final realtime = ref.read(driverRealtimeMessagesClientProvider);
     _messageSubscription = realtime.messages.listen((_) { if (mounted) _load(); });
     _readSubscription = realtime.readReceipts.listen((_) { if (mounted) _load(); });
+    _presenceSubscription = realtime.presence.listen((event) {
+      if (!mounted) return;
+      setState(() {
+        final userId = event['userId'] as String?;
+        if (userId == null) return;
+        if (event['status'] == 'ONLINE') {
+          _onlineUserIds.add(userId);
+        } else {
+          _onlineUserIds.remove(userId);
+        }
+      });
+    });
+    _typingSubscription = ref.read(driverRealtimeMessagesClientProvider).typing.listen((event) {
+      if (!mounted || event['kind'] != 'ORDER') return;
+      final reference = event['referenceId']?.toString();
+      if (reference != _selectedOrderId) return;
+      setState(() => _typingUserId = event['typing'] == true ? event['userId']?.toString() : null);
+    });
     Future.microtask(_load);
   }
 
@@ -34,6 +57,9 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
   void dispose() {
     _messageSubscription?.cancel();
     _readSubscription?.cancel();
+    _presenceSubscription?.cancel();
+    _typingSubscription?.cancel();
+    _typingTimer?.cancel();
     _text.dispose();
     super.dispose();
   }
@@ -73,6 +99,21 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
     }
   }
 
+  void _onMessageChanged(String value) {
+    final referenceId = _selectedOrderId;
+    if (referenceId == null) return;
+    final realtime = ref.read(driverRealtimeMessagesClientProvider);
+    _typingTimer?.cancel();
+    if (value.trim().isEmpty) {
+      realtime.setTyping(kind: 'ORDER', referenceId: referenceId, typing: false);
+      return;
+    }
+    realtime.setTyping(kind: 'ORDER', referenceId: referenceId, typing: true);
+    _typingTimer = Timer(const Duration(seconds: 2), () {
+      realtime.setTyping(kind: 'ORDER', referenceId: referenceId, typing: false);
+    });
+  }
+
   Future<void> _send() async {
     final orderId = _selectedOrderId;
     if (orderId == null || _text.text.trim().isEmpty || _sending) return;
@@ -84,6 +125,8 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
         data: {'body': _text.text.trim()},
         parser: (_) {},
       );
+      _typingTimer?.cancel();
+      if (_selectedOrderId != null) ref.read(driverRealtimeMessagesClientProvider).setTyping(kind: 'ORDER', referenceId: _selectedOrderId!, typing: false);
       _text.clear();
       await _load();
     } on ApiException catch (e) {
@@ -104,8 +147,11 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
         ListTile(
           leading: const CircleAvatar(child: Icon(Icons.person_outline)),
           title: Text((c['customer'] as Map?)?['name']?.toString() ?? 'Client'),
-          subtitle: Text(c['lastMessage']?.toString().isNotEmpty == true
-              ? c['lastMessage'].toString() : 'Commande ${c['orderId']}'),
+          subtitle: Text(_onlineUserIds.contains(((c['customer'] as Map?)?['id'])?.toString())
+              ? 'Client en ligne'
+              : (c['lastMessage']?.toString().isNotEmpty == true
+                  ? c['lastMessage'].toString()
+                  : 'Commande ${c['orderId']}')),
           trailing: ((c['unreadCount'] as num?)?.toInt() ?? 0) > 0
               ? CircleAvatar(
                   radius: 12,
@@ -131,8 +177,8 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
             trailing: m['senderId'] == ref.read(driverAuthProvider).valueOrNull?.id
                 ? const Icon(Icons.done_all, size: 16) : null,
           ),
-        TextField(controller: _text, maxLength: 2000,
-          decoration: const InputDecoration(labelText: 'Votre message')),
+        TextField(controller: _text, onChanged: _onMessageChanged, maxLength: 2000,
+          decoration: InputDecoration(labelText: 'Votre message', helperText: _typingUserId != null ? 'Votre interlocuteur écrit…' : null)),
         Align(alignment: Alignment.centerRight, child: FilledButton.icon(
           onPressed: _sending ? null : _send,
           icon: const Icon(Icons.send), label: const Text('Envoyer'),

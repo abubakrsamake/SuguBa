@@ -12,7 +12,7 @@ const conversationSelect = {
   shopId: true,
   customerId: true,
   lastMessageAt: true,
-  shop: { select: { id: true, name: true, logoUrl: true, neighborhood: true, region: true, isVerified: true } },
+  shop: { select: { id: true, userId: true, name: true, logoUrl: true, neighborhood: true, region: true, isVerified: true } },
   customer: { select: { id: true, name: true } },
 } as const;
 
@@ -197,6 +197,52 @@ export class ConversationsService {
       if (getEffectiveShopPermissions(member.role, member.customPermissions).includes(PERMISSIONS.messages.view_message)) recipients.push(member.userId);
     }
     return [...new Set(recipients)].filter((id) => id !== user.id);
+  }
+
+  async getRealtimePresenceRecipients(user: RequestUser): Promise<string[]> {
+    const peers = new Set<string>();
+    if (user.role === Role.CLIENT) {
+      const shopConversations = await this.prisma.shopConversation.findMany({
+        where: { customerId: user.id }, select: { shopId: true },
+      });
+      const shopIds = [...new Set(shopConversations.map((item) => item.shopId))];
+      if (shopIds.length) {
+        const shops = await this.prisma.shop.findMany({
+          where: { id: { in: shopIds } },
+          select: { userId: true, user: { select: { role: true, status: true } },
+            members: { where: { isActive: true, user: { status: 'ACTIVE' } }, select: { userId: true, role: true, customPermissions: true } } },
+        });
+        for (const shop of shops) {
+          if (shop.user?.role === 'MERCHANT' && shop.user.status === 'ACTIVE') peers.add(shop.userId);
+          for (const member of shop.members) {
+            if (getEffectiveShopPermissions(member.role, member.customPermissions).includes(PERMISSIONS.messages.view_message)) peers.add(member.userId);
+          }
+        }
+      }
+      const orderConversations = await this.prisma.orderConversation.findMany({
+        where: { customerId: user.id }, select: { driverId: true },
+      });
+      for (const item of orderConversations) peers.add(item.driverId);
+    } else if (user.role === Role.DRIVER) {
+      const orderConversations = await this.prisma.orderConversation.findMany({
+        where: { driverId: user.id }, select: { customerId: true },
+      });
+      for (const item of orderConversations) peers.add(item.customerId);
+    } else {
+      const memberships = await this.prisma.shop.findMany({
+        where: { OR: [{ userId: user.id }, { members: { some: { userId: user.id, isActive: true } } }] },
+        select: { id: true },
+      });
+      const shopIds = memberships.map((item) => item.id);
+      if (shopIds.length) {
+        const conversations = await this.prisma.shopConversation.findMany({
+          where: { shopId: { in: shopIds } }, select: { customerId: true },
+        });
+        for (const item of conversations) peers.add(item.customerId);
+      }
+    }
+    peers.delete(user.id);
+    return [...peers];
   }
 
   async getRealtimeRecipients(user: RequestUser, kind: 'SHOP' | 'ORDER', referenceId: string): Promise<string[]> {

@@ -23,6 +23,11 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   bool _loading = false, _sending = false;
   StreamSubscription<Map<String, dynamic>>? _realtimeSubscription;
   StreamSubscription<Map<String, dynamic>>? _readReceiptSubscription;
+  StreamSubscription<Map<String, dynamic>>? _presenceSubscription;
+  StreamSubscription<Map<String, dynamic>>? _typingSubscription;
+  Timer? _typingTimer;
+  String? _typingUserId;
+  final Set<String> _onlineUserIds = <String>{};
 
   @override
   void initState() {
@@ -33,6 +38,24 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     _readReceiptSubscription = ref.read(clientRealtimeMessagesProvider).readReceipts.listen((_) {
       if (mounted) _load();
     });
+    _presenceSubscription = ref.read(clientRealtimeMessagesProvider).presence.listen((event) {
+      if (!mounted) return;
+      setState(() {
+        final userId = event['userId'] as String?;
+        if (userId == null) return;
+        if (event['status'] == 'ONLINE') {
+          _onlineUserIds.add(userId);
+        } else {
+          _onlineUserIds.remove(userId);
+        }
+      });
+    });
+    _typingSubscription = ref.read(clientRealtimeMessagesProvider).typing.listen((event) {
+      if (!mounted || event['kind'] != 'SHOP') return;
+      final reference = event['referenceId']?.toString();
+      if (reference != _selected) return;
+      setState(() => _typingUserId = event['typing'] == true ? event['userId']?.toString() : null);
+    });
     Future.microtask(_start);
   }
 
@@ -40,6 +63,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   void dispose() {
     _realtimeSubscription?.cancel();
     _readReceiptSubscription?.cancel();
+    _presenceSubscription?.cancel();
+    _typingSubscription?.cancel();
+    _typingTimer?.cancel();
     _text.dispose();
     super.dispose();
   }
@@ -127,6 +153,21 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
     }
   }
 
+  void _onMessageChanged(String value) {
+    final referenceId = _selected;
+    if (referenceId == null) return;
+    final realtime = ref.read(clientRealtimeMessagesProvider);
+    _typingTimer?.cancel();
+    if (value.trim().isEmpty) {
+      realtime.setTyping(kind: 'SHOP', referenceId: referenceId, typing: false);
+      return;
+    }
+    realtime.setTyping(kind: 'SHOP', referenceId: referenceId, typing: true);
+    _typingTimer = Timer(const Duration(seconds: 2), () {
+      realtime.setTyping(kind: 'SHOP', referenceId: referenceId, typing: false);
+    });
+  }
+
   Future<void> _send() async {
     if (_selected == null || _text.text.trim().isEmpty || _sending) return;
     setState(() => _sending = true);
@@ -139,6 +180,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
             data: {'body': _text.text.trim()},
             parser: (_) {},
           );
+      _typingTimer?.cancel();
+      if (_selected != null) ref.read(clientRealtimeMessagesProvider).setTyping(kind: 'SHOP', referenceId: _selected!, typing: false);
       _text.clear();
       _messagePage = 1;
       await _load();
@@ -170,6 +213,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         for (final conversation in _conversations)
           ListTile(
             title: Text((conversation['shop'] as Map)['name'] as String),
+            subtitle: Text(_onlineUserIds.contains(((conversation['shop'] as Map?)?['userId'])?.toString()) ? 'Interlocuteur en ligne' : 'Discussion'),
             selected: conversation['id'] == _selected,
             onTap: _loading
                 ? null
@@ -236,8 +280,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
           ),
           TextField(
             controller: _text,
+            onChanged: _onMessageChanged,
             maxLength: 2000,
-            decoration: const InputDecoration(labelText: 'Votre message'),
+            decoration: InputDecoration(labelText: 'Votre message', helperText: _typingUserId != null ? 'Votre interlocuteur écrit…' : null),
           ),
           FilledButton(
             onPressed: _sending ? null : _send,

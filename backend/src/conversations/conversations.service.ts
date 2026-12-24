@@ -144,7 +144,9 @@ export class ConversationsService {
 
   async listOrderConversations(user: RequestUser, page: number, limit: number) {
     if (user.role !== Role.CLIENT && user.role !== Role.DRIVER) throw new ForbiddenException('Messagerie réservée au client et au livreur.');
-    const where = user.role === Role.CLIENT ? { customerId: user.id } : { driverId: user.id };
+    const where = user.role === Role.CLIENT
+      ? { customerId: user.id, orders: { some: {} } }
+      : { driverId: user.id, orders: { some: {} } };
     const [items, total] = await Promise.all([
       this.prisma.orderConversation.findMany({
         where, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * limit, take: limit,
@@ -263,12 +265,12 @@ export class ConversationsService {
         }
       }
       const orderConversations = await this.prisma.orderConversation.findMany({
-        where: { customerId: user.id }, select: { driverId: true },
+        where: { customerId: user.id, orders: { some: {} } }, select: { driverId: true },
       });
       for (const item of orderConversations) peers.add(item.driverId);
     } else if (user.role === Role.DRIVER) {
       const orderConversations = await this.prisma.orderConversation.findMany({
-        where: { driverId: user.id }, select: { customerId: true },
+        where: { driverId: user.id, orders: { some: {} } }, select: { customerId: true },
       });
       for (const item of orderConversations) peers.add(item.customerId);
     } else {

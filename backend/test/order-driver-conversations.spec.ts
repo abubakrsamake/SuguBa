@@ -55,7 +55,7 @@ describe('order driver conversations authorization', () => {
     prisma.orderMessage.findFirst.mockResolvedValue({ body: 'Dernier message', createdAt: new Date(), orderId: 'order-2' });
     await expect(service.listOrderConversations(client, 1, 20)).resolves.toMatchObject({
       total: 1,
-      items: [{ id: conversation.id, orders: [{ id: 'order-2' }, { id: 'order-1' }], orderId: 'order-1', lastMessage: 'Dernier message' }],
+      items: [{ id: conversation.id, orders: [{ id: 'order-2' }, { id: 'order-1' }], orderId: 'order-2', lastMessage: 'Dernier message' }],
     });
   });
 

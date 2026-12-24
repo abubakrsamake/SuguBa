@@ -141,7 +141,7 @@ export default function MessagesSection({
               const unread = Number(item.unreadCount ?? 0);
               return <button type="button" key={item.id} className={'messages-conversation' + (item.id === conversationId ? ' selected' : '')} onClick={() => onConversationSelect(item.id)}>
                 <span className="messages-avatar">{(item.kind === 'DRIVER' ? item.driver?.photoUrl : item.shop?.logoUrl) ? <img src={(item.kind === 'DRIVER' ? item.driver?.photoUrl : item.shop?.logoUrl) ?? undefined} alt="" /> : name.slice(0, 1).toLocaleUpperCase('fr')}</span>
-                <span className="messages-conversation-copy"><span className="messages-conversation-top"><strong>{name}{item.shop?.isVerified && <span className="messages-verified" aria-label="Vérifiée">✓</span>}</strong><time>{formatTime(item.updatedAt)}</time></span><span className="messages-last-message">{item.lastMessage ?? (item.kind === 'DRIVER' ? 'Discussion liée à la livraison' : 'Ouvrir la conversation')}</span></span>
+                <span className="messages-conversation-copy"><span className="messages-conversation-top"><strong>{name}{item.shop?.isVerified && <span className="messages-verified" aria-label="Vérifiée">✓</span>}</strong><time>{formatTime(item.updatedAt)}</time></span><span className="messages-last-message">{item.lastMessage || (item.kind === 'DRIVER' ? 'Discussion liée à la livraison' : 'Ouvrir la conversation')}{item.kind === 'DRIVER' && item.orders?.length ? ` · ${item.orders.length} commande(s)` : ''}</span></span>
                 {unread > 0 && <span className="messages-unread">{unread}</span>}
               </button>;
             })}
@@ -164,7 +164,7 @@ export default function MessagesSection({
                 const mine = Boolean(customerId && message.senderId === customerId);
                 return <article key={message.id} className={'messages-bubble-row' + (mine ? ' mine' : '')}>
                   {!mine && <span className="messages-avatar mini">{(message.sender?.name ?? 'S').slice(0, 1).toLocaleUpperCase('fr')}</span>}
-                  <div className="messages-bubble"><p>{message.body}</p>{message.attachments?.map((attachment) => <button type="button" className="messages-attachment-link" key={attachment.id} onClick={() => void openPrivateFile(`/conversations/attachments/${attachment.id}/file`, token)}><span>▧</span> {attachment.originalName}</button>)}<time>{formatTime(message.createdAt)}</time></div>
+                  <div className="messages-bubble"><p>{message.body}</p>{message.orderId && <small className="messages-order-context">Commande #{shortReference(message.orderId)}</small>}{message.attachments?.map((attachment) => <button type="button" className="messages-attachment-link" key={attachment.id} onClick={() => void openPrivateFile(`/conversations/attachments/${attachment.id}/file`, token)}><span>▧</span> {attachment.originalName}</button>)}<time>{formatTime(message.createdAt)}</time></div>
                 </article>;
               })}
               {messages && messages.items.length === 0 && <p className="messages-history-placeholder">Aucun message. Commencez la discussion.</p>}
@@ -209,8 +209,7 @@ export default function MessagesSection({
           </section>
           <section className="messages-context-card">
             <h2>Commande liée</h2>
-            {selected?.order ? <><div className="messages-order-summary"><strong>#{selected.order.reference ?? shortReference(selected.order.id)}</strong>{selected.order.status && <span>{selected.order.status}</span>}</div>{selected.order.items?.map((item, index) => <p className="messages-order-item" key={index}>{item.quantity ?? 1}x {item.name ?? 'Article'} <strong>{item.totalPrice != null ? `${Number(item.totalPrice).toLocaleString('fr-FR')} FCFA` : ''}</strong></p>)}</> : <p className="messages-context-empty">Aucune commande liée à cette discussion.</p>}
-            {selected?.order?.id && <button type="button" className="messages-context-action" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: selected.order?.id } }))}>Voir le suivi de commande →</button>}
+            {selected?.kind === 'DRIVER' && selected.orders?.length ? selected.orders.map((order) => <div className="messages-order-summary" key={order.id}><strong>#{shortReference(order.id)}</strong><span>{order.status}</span><button type="button" className="messages-context-action" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: order.id } }))}>Voir →</button></div>) : selected?.order ? <div className="messages-order-summary"><strong>#{selected.order.reference ?? shortReference(selected.order.id)}</strong><span>{selected.order.status}</span></div> : <p className="messages-context-empty">Aucune commande liée à cette discussion.</p>}
           </section>
           <section className="messages-context-card">
             <h2>Médias partagés</h2>{messages?.items.flatMap((message) => message.attachments ?? []).length ? <div className="messages-shared-media">{messages?.items.flatMap((message) => message.attachments ?? []).map((attachment) => <button type="button" key={attachment.id} onClick={() => void openPrivateFile(`/conversations/attachments/${attachment.id}/file`, token)}>▧ <span>{attachment.originalName}</span></button>)}</div> : <p className="messages-context-empty">Aucun média partagé dans cette page de discussion.</p>}

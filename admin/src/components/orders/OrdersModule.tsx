@@ -18,9 +18,9 @@ import OrderCancelDialog from './OrderCancelDialog';
 import OrderActionButtons from './OrderActionButtons';
 import CodRefundPanel from './CodRefundPanel';
 
-type Props = { search: string; targetOrderGroupId?: string; canAssignDriver: boolean; canChangeStatus: boolean; canCancel: boolean };
+type Props = { search: string; targetOrderGroupId?: string; onTargetOrderGroupHandled?: () => void; canAssignDriver: boolean; canChangeStatus: boolean; canCancel: boolean };
 
-export default function OrdersModule({ search, targetOrderGroupId = '', canAssignDriver, canChangeStatus, canCancel }: Props) {
+export default function OrdersModule({ search, targetOrderGroupId = '', onTargetOrderGroupHandled, canAssignDriver, canChangeStatus, canCancel }: Props) {
   const [items, setItems] = useState<Order[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -93,8 +93,11 @@ export default function OrdersModule({ search, targetOrderGroupId = '', canAssig
     const targetId = targetOrderGroupId || search.trim();
     if (!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(targetId)) return;
     const target = items.find((order) => order.id === targetId || order.orderGroup?.id === targetId);
-    if (target && selectedRef.current?.id !== target.id) void open(target);
-  }, [items, search, targetOrderGroupId, open]);
+    if (target && selectedRef.current?.id !== target.id) {
+      onTargetOrderGroupHandled?.();
+      void open(target);
+    }
+  }, [items, search, targetOrderGroupId, open, onTargetOrderGroupHandled]);
 
   const assign = async (driverId: string) => {
     if (!selected) return;

@@ -136,7 +136,7 @@ export class ConversationsService {
         recipients = [conversation.customerId];
       }
       this.realtime.publishToUsers(recipients, 'message:new', { kind: 'SHOP', conversationId: id, message });
-      await this.notifyOfflineUsers(recipients, { title: 'Nouveau message', body: message.body, link });
+      await this.notifyOfflineUsers(recipients, { title: 'Nouveau message', body: 'Vous avez reçu un nouveau message.', link });
     }
     return message;
   }

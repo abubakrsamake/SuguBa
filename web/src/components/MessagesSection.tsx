@@ -54,11 +54,48 @@ export default function MessagesSection({
   const [filter, setFilter] = useState('ALL');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [emojiOpen, setEmojiOpen] = useState(false);
+  const [recording, setRecording] = useState(false);
+  const [voiceBusy, setVoiceBusy] = useState(false);
+  const recorderRef = useRef<MediaRecorder | null>(null);
+  const voiceChunks = useRef<BlobPart[]>([]);
   const [typingUserId, setTypingUserId] = useState<string | null>(null);
   const [onlineUserIds, setOnlineUserIds] = useState<Set<string>>(() => new Set());
   const typingTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const typingActive = useRef(false);
   const fileInput = useRef<HTMLInputElement>(null);
+  const uploadVoiceMessage = async (blob: Blob) => {
+    if (!selected || !messages) return;
+    const customerId = (selected.customer as { id?: string } | undefined)?.id;
+    const ownMessages = messages.items.filter((item) => item.senderId === customerId);
+    const lastOwnMessage = ownMessages[ownMessages.length - 1];
+    if (!lastOwnMessage) { setUploadError('Envoyez d’abord un message texte pour démarrer la discussion avant le vocal.'); return; }
+    const form = new FormData();
+    const extension = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'm4a' : 'webm';
+    form.append('file', blob, 'message-vocal.' + extension);
+    setVoiceBusy(true); setUploadError('');
+    try {
+      const isOrder = selected.id.startsWith('order:');
+      const endpoint = isOrder ? '/conversations/orders/' + selected.id.slice(6) + '/messages/' + lastOwnMessage.id + '/attachments' : '/conversations/' + selected.id + '/messages/' + lastOwnMessage.id + '/attachments';
+      await request(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form });
+      onMessagePageChange(1);
+    } catch (err) { setUploadError(err instanceof Error ? err.message : 'Envoi du vocal impossible.'); }
+    finally { setVoiceBusy(false); }
+  };
+  const toggleVoiceRecording = async () => {
+    if (recording && recorderRef.current) { recorderRef.current.stop(); setRecording(false); return; }
+    if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === 'undefined') { setUploadError('L’enregistrement vocal n’est pas pris en charge par ce navigateur.'); return; }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = ['audio/webm;codecs=opus', 'audio/ogg;codecs=opus', 'audio/mp4'].find((type) => MediaRecorder.isTypeSupported(type));
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
+      voiceChunks.current = [];
+      recorder.ondataavailable = (event) => { if (event.data.size) voiceChunks.current.push(event.data); };
+      recorder.onstop = () => { stream.getTracks().forEach((track) => track.stop()); const blob = new Blob(voiceChunks.current, { type: recorder.mimeType || 'audio/webm' }); if (blob.size > 8 * 1024 * 1024) { setUploadError('Vocal trop volumineux : 8 Mo maximum.'); return; } if (blob.size) void uploadVoiceMessage(blob); };
+      recorderRef.current = recorder; recorder.start(); setRecording(true);
+      window.setTimeout(() => { if (recorder.state === 'recording') { recorder.stop(); setRecording(false); } }, 120000);
+    } catch { setUploadError('Autorise le microphone pour enregistrer un message vocal.'); }
+  };
   const items = (conversations?.items ?? []) as ConversationMeta[];
   const selected = items.find((item) => item.id === conversationId) ?? null;
   const filtered = useMemo(() => items.filter((item) => {
@@ -194,7 +231,12 @@ export default function MessagesSection({
                 finally { setUploading(false); }
               }} />
               <button type="button" className="messages-attach" disabled={uploading || !messages?.items.length} title="Joindre une image (JPG, PNG ou WebP, 8 Mo max.)" onClick={() => fileInput.current?.click()}>{uploading ? '…' : '⌁'}</button>
+              <div className="messages-emoji-wrap">
+                <button type="button" className="messages-tool-button" title="Insérer un emoji" aria-label="Insérer un emoji" onClick={() => setEmojiOpen((value) => !value)}>😊</button>
+                {emojiOpen && <div className="messages-emoji-picker" role="group" aria-label="Choisir un emoji">{'😀 😃 😄 😁 😍 🥰 😂 😊 😉 😎 😢 😮 👍 👎 👋 🙏 ❤️ 💚 🎉 🔥'.split(' ').map((emoji) => <button type="button" key={emoji} onClick={() => { onMessageBodyChange(messageBody + emoji); setEmojiOpen(false); }}>{emoji}</button>)}</div>}
+              </div>
               <textarea aria-label="Votre message" value={messageBody} onChange={(event) => onMessageBodyChange(event.target.value)} maxLength={2000} placeholder={`Écrivez votre message à ${selected.shop?.name ?? selected.driver?.name ?? 'SuguBa'}…`} required rows={1} />
+              <button type="button" className={'messages-tool-button messages-voice-button' + (recording ? ' recording' : '')} disabled={voiceBusy} title={recording ? 'Arrêter et envoyer le vocal' : 'Enregistrer un message vocal'} aria-label={recording ? 'Arrêter le vocal' : 'Enregistrer un vocal'} onClick={() => void toggleVoiceRecording()}>{voiceBusy ? '…' : recording ? '■' : '🎙️'}</button>
               <button type="submit" className="messages-send" disabled={!messageBody.trim()}>➤ Envoyer</button>
             </form>
             {uploadError && <p className="messages-upload-error" role="alert">{uploadError}</p>}

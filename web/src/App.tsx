@@ -384,6 +384,7 @@ export default function App() {
         total={ordersTotal}
         onRefresh={() => void loadOrders()}
         onPageChange={setOrdersPage}
+        onOpenShopMessages={(shopId) => void contactShop(shopId)}
         onOpenMessages={(orderId) => {
           if (orderId) {
             setConversationId(`order:${orderId}`);

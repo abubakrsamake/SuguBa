@@ -1,5 +1,5 @@
-import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
-import { ClaimCategory, ClaimPriority } from '@prisma/client';
+import { Body, Controller, ForbiddenException, Get, Post, UseGuards } from '@nestjs/common';
+import { ClaimCategory, ClaimPriority, Role } from '@prisma/client';
 import { z } from 'zod';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -22,6 +22,7 @@ export class CustomerClaimsController {
 
   @Get()
   list(@CurrentUser() user: RequestUser) {
+    this.assertClient(user);
     return this.claims.list({ page: 1, limit: 50, customerId: user.id });
   }
 
@@ -30,6 +31,11 @@ export class CustomerClaimsController {
     @CurrentUser() user: RequestUser,
     @Body(new ZodValidationPipe(createCustomerClaimSchema)) body: z.infer<typeof createCustomerClaimSchema>,
   ) {
+    this.assertClient(user);
     return this.claims.create({ ...body, customerId: user.id }, user);
+  }
+
+  private assertClient(user: RequestUser) {
+    if (user.role !== Role.CLIENT) throw new ForbiddenException('Cette fonctionnalité est réservée aux comptes clients.');
   }
 }

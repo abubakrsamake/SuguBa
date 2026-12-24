@@ -81,7 +81,7 @@ export default function CustomerClaimsSection({ view, token, orders, onLogin, on
       await request<Claim>('/customer/claims', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + token },
-        body: JSON.stringify({ orderId: selectedOrderId, category, subject: subject.trim(), description: description.trim() }),
+        body: JSON.stringify({ orderId: selectedOrderId, category, subject: subject.trim(), description: description.trim(), preferredResolution: resolution }),
       });
       setSubject(''); setDescription(''); setFiles([]); setResolution('EXCHANGE');
       setNotice('Votre réclamation a été transmise au service client.');

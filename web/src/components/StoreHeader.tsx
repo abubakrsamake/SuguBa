@@ -24,6 +24,7 @@ const navigation: Array<{ key: View; label: string }> = [
   { key: 'orders', label: 'Mes commandes' },
   { key: 'favorites', label: 'Favoris' },
   { key: 'messages', label: 'Messages' },
+  { key: 'claims', label: 'Réclamations' },
 ];
 
 export default function StoreHeader({

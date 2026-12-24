@@ -48,7 +48,7 @@ export class ClaimsService {
           priority: input.priority ?? ClaimPriority.NORMAL,
           subject: input.subject,
           description: input.description,
-          audits: { create: { actorId: actor.id, action: 'CREATED', note: 'Réclamation créée depuis l’administration.' } },
+          audits: { create: { actorId: actor.id, action: 'CREATED', note: actor.role === Role.CLIENT ? 'Réclamation déposée par le client.' : 'Réclamation créée depuis l’administration.' } },
         },
         include: this.detailInclude(),
       });

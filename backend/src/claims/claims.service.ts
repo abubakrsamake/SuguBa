@@ -82,6 +82,13 @@ export class ClaimsService {
     });
   }
 
+  async getCustomerAttachment(claimId: string, attachmentId: string, customerId: string) {
+    const claim = await this.prisma.claim.findUnique({ where: { id: claimId }, select: { customerId: true } });
+    if (!claim) throw new NotFoundException('Réclamation introuvable.');
+    if (claim.customerId !== customerId) throw new BadRequestException('Cette réclamation ne vous appartient pas.');
+    return this.getAttachment(claimId, attachmentId);
+  }
+
   async getAttachment(claimId: string, attachmentId: string) {
     const attachment = await this.prisma.claimAttachment.findFirst({
       where: { id: attachmentId, claimId },

@@ -18,3 +18,35 @@
 @media(max-width:1120px){.messages-page{padding-right:20px;padding-left:20px}.messages-layout{grid-template-columns:minmax(245px,285px) minmax(0,1fr);height:auto;min-height:650px}.messages-context{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:360px;overflow-y:auto}.messages-support-card{grid-column:1/-1}.messages-order-linked{max-height:300px}}
 @media(max-width:760px){.messages-page{margin-top:12px;padding:0 12px 30px}.messages-layout{grid-template-columns:minmax(0,1fr);height:auto;min-height:0;gap:12px}.messages-sidebar{max-height:390px}.messages-chat{min-height:560px}.messages-context{display:flex;max-height:none;overflow:visible}.messages-order-linked{max-height:300px}.messages-chat-header{padding:12px}.messages-chat-identity small{max-width:180px}.messages-order-button,.messages-call-button{padding:7px;font-size:9px}.messages-history{min-height:300px}.messages-composer{gap:5px;padding:8px}.messages-send{padding:9px 10px}.messages-sidebar-heading{padding:14px}.messages-filters{gap:15px}}
 @media(prefers-reduced-motion:reduce){.messages-page *{scroll-behavior:auto!important;transition:none!important}}
+
+
+/* The right information rail must never become an independently scrollable area.
+   Let its cards grow naturally; the document handles overflow on short screens. */
+.messages-layout>.messages-context,
+.messages-context{
+  max-height:none!important;
+  height:auto!important;
+  overflow:visible!important;
+  overflow-y:visible!important;
+  overflow-x:visible!important;
+  scrollbar-width:none!important;
+  -ms-overflow-style:none;
+}
+.messages-context::-webkit-scrollbar,
+.messages-order-linked::-webkit-scrollbar{display:none!important;width:0!important;height:0!important}
+.messages-context .messages-order-linked{
+  max-height:none!important;
+  height:auto!important;
+  min-height:0;
+  overflow:visible!important;
+  overflow-y:visible!important;
+  scrollbar-width:none!important;
+}
+@media(max-width:1120px){
+  .messages-context{max-height:none!important;overflow:visible!important}
+  .messages-context .messages-order-linked{max-height:none!important;overflow:visible!important}
+}
+@media(max-width:760px){
+  .messages-context{max-height:none!important;overflow:visible!important}
+  .messages-context .messages-order-linked{max-height:none!important;overflow:visible!important}
+}

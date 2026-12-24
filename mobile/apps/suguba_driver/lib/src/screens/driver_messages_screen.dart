@@ -178,7 +178,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
                 ? const Icon(Icons.done_all, size: 16) : null,
           ),
         TextField(controller: _text, onChanged: _onMessageChanged, maxLength: 2000,
-          decoration: const InputDecoration(labelText: 'Votre message')),
+          decoration: InputDecoration(labelText: 'Votre message', helperText: _typingUserId != null ? 'Votre interlocuteur écrit…' : null)),
         Align(alignment: Alignment.centerRight, child: FilledButton.icon(
           onPressed: _sending ? null : _send,
           icon: const Icon(Icons.send), label: const Text('Envoyer'),

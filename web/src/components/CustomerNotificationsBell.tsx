@@ -76,6 +76,10 @@ export default function CustomerNotificationsBell({ token, onNavigate }: {
     const target = new URL(item.link ?? '/', window.location.origin);
     const path = target.pathname.replace(/^\/+|\/+$/g, '');
     const view = target.searchParams.get('view');
+    if (path === 'claims' || view === 'my-claims' || view === 'claims') {
+      onNavigate('claims');
+      return;
+    }
     if (path === 'messages' || view === 'messages') {
       onNavigate('messages');
       const conversationId = target.searchParams.get('conversationId');

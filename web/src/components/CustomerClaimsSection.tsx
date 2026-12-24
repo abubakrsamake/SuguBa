@@ -72,21 +72,32 @@ export default function CustomerClaimsSection({ view, token, orders, onLogin, on
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!token) { onLogin(); return; }
-    if (files.length > 0) {
-      setError('Le dépôt des fichiers justificatifs sera activé avec le stockage sécurisé des réclamations. Vous pouvez soumettre le dossier sans pièce jointe pour le moment.');
-      return;
-    }
-    if (!selectedOrderId || subject.trim().length < 4 || description.trim().length < 10) {
+      if (!selectedOrderId || subject.trim().length < 4 || description.trim().length < 10) {
       setError('Sélectionnez une commande et complétez tous les champs obligatoires.');
       return;
     }
     setSubmitting(true); setError(''); setNotice('');
     try {
-      await request<Claim>('/customer/claims', {
+      const created = await request<Claim>('/customer/claims', {
         method: 'POST',
         headers: { Authorization: 'Bearer ' + token },
         body: JSON.stringify({ orderId: selectedOrderId, category, subject: subject.trim(), description: description.trim(), preferredResolution: resolution }),
       });
+      if (files.length > 0) {
+        const formData = new FormData();
+        files.forEach((file) => formData.append('files', file));
+        try {
+          await request(`/customer/claims/${created.id}/attachments`, {
+            method: 'POST',
+            headers: { Authorization: 'Bearer ' + token },
+            body: formData,
+          });
+        } catch (uploadError) {
+          setNotice(`Réclamation créée, mais les pièces jointes n'ont pas pu être envoyées : ${uploadError instanceof Error ? uploadError.message : 'erreur inconnue'}. Vous pouvez les ajouter depuis le dossier dans le service client.`);
+          await loadClaims();
+          return;
+        }
+      }
       setSubject(''); setDescription(''); setFiles([]); setResolution('EXCHANGE');
       setNotice('Votre réclamation a été transmise au service client.');
       await loadClaims();
@@ -127,7 +138,7 @@ export default function CustomerClaimsSection({ view, token, orders, onLogin, on
               </label>
               <div className="claims-field"><span>Photos ou pièces jointes (preuve du problème) · JPG, PNG, PDF · max 5 Mo</span>
                 <input ref={fileInput} className="claims-file-input" type="file" accept=".jpg,.jpeg,.png,.pdf" multiple onChange={(event) => addFiles(event.target.files)} />
-                <button className="claims-upload-zone" type="button" onClick={() => fileInput.current?.click()}><span>⇧</span><strong>Cliquez pour télécharger ou glissez-déposez vos fichiers</strong><small>Jusqu’à 5 fichiers, 5 Mo chacun · stockage sécurisé à finaliser</small></button>
+                <button className="claims-upload-zone" type="button" onClick={() => fileInput.current?.click()}><span>⇧</span><strong>Cliquez pour télécharger ou glissez-déposez vos fichiers</strong><small>Jusqu’à 5 fichiers, 5 Mo chacun · PDF, JPG ou PNG</small></button>
                 {files.length > 0 && <div className="claims-file-list">{files.map((file, index) => <span key={file.name + index}>{file.name}<button type="button" aria-label={'Retirer ' + file.name} onClick={() => setFiles((current) => current.filter((_, i) => i !== index))}>×</button></span>)}</div>}
               </div>
               <fieldset className="claims-resolution"><legend>Résolution souhaitée</legend>

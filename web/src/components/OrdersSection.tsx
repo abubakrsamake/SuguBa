@@ -34,6 +34,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   const [cancelling, setCancelling] = useState<string | null>(null);
   const [actionError, setActionError] = useState('');
   const [selectedOrderId, setSelectedOrderId] = useState<string | null>(null);
+  const [modalOpen, setModalOpen] = useState(false);
   const [notificationOrder, setNotificationOrder] = useState<any>(null);
   const [focusDeliveryProof, setFocusDeliveryProof] = useState(false);
   const deliveryProofRef = useRef<HTMLElement>(null);
@@ -63,6 +64,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
       setSearch('');
       setNotificationOrder({ id: detail.orderId, shop: { name: 'Commande' } });
       setSelectedOrderId(detail.orderId);
+      setModalOpen(true);
       setFocusDeliveryProof(detail.focus === 'delivery-proof');
     };
     window.addEventListener('suguba:open-order', handleNotificationOrder);
@@ -197,7 +199,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
     finally { setCancelling(null); }
   };
 
-  if (view !== 'orders') return null;
+  if (view !== 'orders' && !modalOpen) return null;
 
   const counts = {
     ACTIVE: orders.filter((order) => filterFor(order) === 'ACTIVE').length,
@@ -212,11 +214,11 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   const isPending = status === 'PENDING' && !detailOrder?.paidAt;
 
   return (
-    <main className="orders-page">
-      <div className="orders-breadcrumb"><span>Accueil</span><span>›</span><strong>Mes commandes</strong></div>
+    <main className={view === 'orders' ? 'orders-page' : 'orders-page orders-modal-host'} onClick={view === 'orders' ? undefined : () => setModalOpen(false)}>
+      {view === 'orders' && <div className="orders-breadcrumb"><span>Accueil</span><span>›</span><strong>Mes commandes</strong></div>}
       {!token ? <div className="orders-empty">Connectez-vous dans votre compte pour consulter vos commandes.</div> : (
-        <div className="orders-layout">
-          <aside className="orders-history">
+        <div className={view === 'orders' ? 'orders-layout' : 'orders-layout orders-modal-layout'} onClick={view === 'orders' ? undefined : (event) => event.stopPropagation()}>
+          {view === 'orders' && <aside className="orders-history">
             <div className="orders-heading"><div><p className="eyebrow">Votre espace</p><h1>Historique des commandes</h1></div><button type="button" className="orders-refresh" onClick={onRefresh} disabled={loading} aria-label="Actualiser">↻</button></div>
             <div className="orders-tabs" role="tablist" aria-label="Filtrer les commandes">
               <button type="button" role="tab" aria-selected={filter === 'ACTIVE'} className={filter === 'ACTIVE' ? 'active' : ''} onClick={() => setFilter('ACTIVE')}>En cours ({counts.ACTIVE})</button>
@@ -239,14 +241,14 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
               ))}
             </div>
             {!loading && total > 20 && <Pagination page={page} total={total} pageSize={20} onChange={onPageChange} />}
-          </aside>
+          </aside>}
 
-          <section className="order-detail-panel" aria-live="polite">
+          <section className={view === 'orders' ? 'order-detail-panel' : 'order-detail-panel order-detail-modal'} role={view === 'orders' ? undefined : 'dialog'} aria-modal={view === 'orders' ? undefined : true} aria-label="Détail de la commande" aria-live="polite">
             {!selectedOrder ? <div className="orders-empty orders-detail-empty">Sélectionnez une commande pour afficher ses détails.</div> : (
               <>
                 <header className="order-detail-header">
                   <div><h2>Détails de la commande #SB-{shortId(selectedOrder.id)}</h2><div className="order-detail-meta"><span className={'order-status-chip ' + (status === 'CANCELLED' ? 'cancelled' : status === 'DELIVERED' ? 'delivered' : 'active')}>{orderStatusLabel(status)}</span><span>Date : {selectedOrder.createdAt ? new Date(selectedOrder.createdAt).toLocaleString('fr-FR') : '—'}</span></div></div>
-                  <button type="button" className="orders-refresh" onClick={onRefresh} disabled={loading} aria-label="Actualiser les détails">↻</button>
+                  <div className="order-detail-header-actions"><button type="button" className="orders-refresh" onClick={onRefresh} disabled={loading} aria-label="Actualiser les détails">↻</button>{view !== 'orders' && <button type="button" className="order-modal-close" onClick={() => setModalOpen(false)} aria-label="Fermer le détail de la commande">×</button>}</div>
                 </header>
 
                 {status !== 'CANCELLED' && (

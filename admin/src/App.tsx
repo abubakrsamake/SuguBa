@@ -901,6 +901,8 @@ function App() {
             {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => {
               const url = new URL(target, window.location.origin);
               const pathname = url.pathname.replace(/^\/+|\/+$/g, '');
+              const pathParts = pathname.split('/').filter(Boolean);
+              const basePath = pathParts[0] ?? '';
               const sectionByPath: Record<string, Section> = {
                 orders: 'orders', claims: 'claims', products: 'products',
                 shops: 'shops', deliveries: 'deliveries', drivers: 'drivers',

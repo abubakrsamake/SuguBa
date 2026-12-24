@@ -11,6 +11,35 @@ class PushNotificationsService {
   PushNotificationsService._();
 
   static StreamSubscription<String>? _refreshSubscription;
+  static StreamSubscription<RemoteMessage>? _openedSubscription;
+  static final StreamController<Map<String, String>> _tapController =
+      StreamController<Map<String, String>>.broadcast();
+  static Map<String, String>? _initialTap;
+  static bool _tapHandlingInitialized = false;
+
+  static Stream<Map<String, String>> get notificationTaps => _tapController.stream;
+
+  static Future<void> initializeTapHandling() async {
+    if (_tapHandlingInitialized) return;
+    _tapHandlingInitialized = true;
+    final messaging = FirebaseMessaging.instance;
+    final initial = await messaging.getInitialMessage();
+    if (initial != null) _publishTap(initial);
+    _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(_publishTap);
+  }
+
+  static Map<String, String>? takeInitialTap() {
+    final value = _initialTap;
+    _initialTap = null;
+    return value;
+  }
+
+  static void _publishTap(RemoteMessage message) {
+    final data = message.data.map((key, value) => MapEntry(key, value.toString()));
+    if (data.isEmpty) return;
+    _initialTap = data;
+    _tapController.add(data);
+  }
 
   static Future<void> register(ApiClient client) async {
     final messaging = FirebaseMessaging.instance;

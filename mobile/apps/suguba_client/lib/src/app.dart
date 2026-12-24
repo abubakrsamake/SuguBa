@@ -24,8 +24,10 @@ final routerProvider = Provider<GoRouter>(
       GoRoute(path: '/favorites', builder: (_, __) => const FavoritesScreen()),
       GoRoute(
         path: '/messages',
-        builder: (_, state) =>
-            MessagesScreen(shopId: state.uri.queryParameters['shopId']),
+        builder: (_, state) => MessagesScreen(
+          shopId: state.uri.queryParameters['shopId'],
+          conversationId: state.uri.queryParameters['conversationId'],
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, __, child) => Scaffold(

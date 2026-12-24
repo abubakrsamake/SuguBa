@@ -1,0 +1,67 @@
+{
+  "project_info": {
+    "project_number": "559872474092",
+    "project_id": "suguba-508ed",
+    "storage_bucket": "suguba-508ed.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:559872474092:android:e0f7a8f76400572c49dec9",
+        "android_client_info": {
+          "package_name": "com.example.suguba_driver"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSUBm28slGRx21pUy16X2idZXCMwYTBnI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:559872474092:android:963eb9e883b244ee49dec9",
+        "android_client_info": {
+          "package_name": "com.suguba.suguba_client"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSUBm28slGRx21pUy16X2idZXCMwYTBnI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    },
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:559872474092:android:5361add2f9be739049dec9",
+        "android_client_info": {
+          "package_name": "com.suguba.suguba_pro"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCSUBm28slGRx21pUy16X2idZXCMwYTBnI"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

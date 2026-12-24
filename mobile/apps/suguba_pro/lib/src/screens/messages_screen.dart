@@ -9,11 +9,13 @@ class MessagesScreen extends ConsumerStatefulWidget {
   const MessagesScreen({
     required this.shopId,
     required this.canReply,
+    this.initialConversationId,
     super.key,
   });
 
   final String shopId;
   final bool canReply;
+  final String? initialConversationId;
 
   @override
   ConsumerState<MessagesScreen> createState() => _MessagesScreenState();
@@ -42,6 +44,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   @override
   void initState() {
     super.initState();
+    _selected = widget.initialConversationId;
     _realtimeSubscription = ref.read(realtimeMessagesClientProvider).messages.listen((_) {
       if (mounted) _load();
     });

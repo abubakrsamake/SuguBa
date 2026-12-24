@@ -65,3 +65,17 @@
 .messages-support-card{flex:none}
 @media(max-width:1100px){.messages-context{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:420px;overflow-y:auto}.messages-support-card{grid-column:1/-1}}
 @media(max-width:760px){.messages-page{padding:0 12px 30px}.messages-context{display:flex;max-height:480px;grid-column:auto}.messages-layout{grid-template-columns:minmax(0,1fr)}}
+
+/* Final page_messages layout: match the storefront content container and keep
+   the two right-hand information cards visually distinct. */
+.messages-page{width:100%;max-width:1280px;margin:18px auto 0;padding:0 24px 40px;box-sizing:border-box}
+.messages-layout{grid-template-columns:minmax(260px,300px) minmax(0,1fr) minmax(230px,260px);gap:14px;min-height:calc(100vh - 230px);max-height:790px;align-items:stretch}
+.messages-context{display:flex;flex-direction:column;gap:12px;min-width:0;min-height:0;max-height:790px;overflow-y:auto;overflow-x:hidden;align-content:initial;padding:0 4px 4px 0}
+.messages-context-card{flex:0 0 auto;min-width:0;max-height:none;overflow:visible;border:1px solid #e5ebe6;border-radius:12px;background:#fff}
+.messages-context-card:first-child{border-top:3px solid #176b45}
+.messages-context-card:first-child h2{position:static;padding:13px 14px;border-bottom:1px solid #edf1ed;background:#f7faf7;font-size:13px}
+.messages-order-linked{max-height:320px;min-height:0;overflow-y:auto;overflow-x:hidden;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#d5e0d8 transparent}
+.messages-order-linked h2{position:sticky;top:0;z-index:2;padding:13px 14px;background:#fff;border-bottom:1px solid #edf1ed}
+.messages-context-card:nth-child(2){max-height:320px;overflow-y:auto}
+@media(max-width:1100px){.messages-page{max-width:1280px;padding-left:20px;padding-right:20px}.messages-layout{grid-template-columns:minmax(250px,290px) minmax(0,1fr)}.messages-context{grid-column:1/-1;display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:360px}.messages-order-linked{max-height:320px}}
+@media(max-width:760px){.messages-page{padding:0 12px 30px}.messages-layout{grid-template-columns:minmax(0,1fr);max-height:none;min-height:0}.messages-context{display:flex;max-height:480px;grid-column:auto}.messages-order-linked{max-height:300px}}

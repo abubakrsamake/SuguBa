@@ -114,6 +114,8 @@ export class OrdersService {
       where.AND = [{
         OR: [
           { id: { contains: query.q, mode: 'insensitive' } },
+          // Admin notifications can target a whole multi-shop checkout by its group ID.
+          { orderGroupId: query.q },
           { customer: { name: { contains: query.q, mode: 'insensitive' } } },
           { items: { some: { product: { name: { contains: query.q, mode: 'insensitive' } } } } },
         ],

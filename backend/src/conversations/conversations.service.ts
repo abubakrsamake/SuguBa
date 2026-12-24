@@ -191,7 +191,7 @@ export class ConversationsService {
     const recipientId = user.id === conversation.customerId ? conversation.driverId : conversation.customerId;
     await this.prisma.notification.create({ data: { userId: recipientId, type: 'MESSAGE', title: 'Nouveau message de livraison', message: 'Vous avez reçu un nouveau message concernant une livraison.', link: `/messages?conversationId=order:${orderId}` } });
     this.realtime.publishToUsers([recipientId], 'message:new', { kind: 'ORDER', orderId, message });
-    await this.notifyOfflineUsers([recipientId], { title: 'Nouveau message de livraison', body: message.body, link: `/messages?conversationId=order:${orderId}` });
+    await this.notifyOfflineUsers([recipientId], { title: 'Nouveau message de livraison', body: 'Vous avez reçu un nouveau message concernant une livraison.', link: `/messages?conversationId=order:${orderId}` });
     return message;
   }
 

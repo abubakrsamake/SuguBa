@@ -11,10 +11,8 @@ class PushNotificationsService {
   PushNotificationsService._();
 
   static StreamSubscription<String>? _refreshSubscription;
-  static ApiClient? _client;
 
   static Future<void> register(ApiClient client) async {
-    _client = client;
     final messaging = FirebaseMessaging.instance;
     await messaging.requestPermission(alert: true, badge: true, sound: true);
     final token = await messaging.getToken();
@@ -54,7 +52,6 @@ class PushNotificationsService {
       }
       await FirebaseMessaging.instance.deleteToken();
     } finally {
-      _client = null;
     }
   }
 }

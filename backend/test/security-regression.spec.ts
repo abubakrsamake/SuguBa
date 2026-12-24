@@ -380,7 +380,7 @@ describe('security regressions', () => {
         type: 'NEW_ORDER',
         title: 'Nouvelle commande',
         message: 'Une nouvelle commande vient d’être créée (order-1).',
-        link: '/orders',
+        link: '/orders?orderId=order-1',
       }],
     });
   });

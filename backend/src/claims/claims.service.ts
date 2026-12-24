@@ -260,6 +260,7 @@ export class ClaimsService {
       customer: { select: { id: true, name: true, phone: true, email: true, photoUrl: true } },
       assignedTo: { select: { id: true, name: true, email: true } },
       order: { select: { id: true, status: true, totalAmount: true, createdAt: true } },
+      attachments: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true }, orderBy: { createdAt: 'asc' as const } },
       messages: {
         include: { sender: { select: { id: true, name: true, role: true } } },
         orderBy: { createdAt: 'asc' as const },

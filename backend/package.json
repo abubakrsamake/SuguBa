@@ -39,7 +39,8 @@
     "zod": "^4.6.7",
     "@nestjs/websockets": "^10.4.15",
     "@nestjs/platform-socket.io": "^10.4.15",
-    "socket.io": "^4.8.1"
+    "socket.io": "^4.8.1",
+    "firebase-admin": "^13.4.0"
   },
   "devDependencies": {
     "@nestjs/cli": "^10.2.0",

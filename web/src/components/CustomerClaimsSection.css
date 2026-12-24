@@ -6,3 +6,12 @@
 .claims-form-card,.claims-side-card{min-width:0}
 .claims-sidebar{min-width:0}
 @media(max-width:760px){.customer-claims-page{padding:10px 12px 32px}}
+
+/* Keep the claims page inside the same centered storefront content container
+   as Catalogue and Boutiques, without an oversized inner gutter. */
+.customer-claims-page{width:100%;max-width:1280px;box-sizing:border-box;margin:0 auto;padding:12px 24px 48px;color:#18231f}
+.customer-claims-layout{grid-template-columns:minmax(0,1.85fr) minmax(270px,.92fr);gap:18px;align-items:start}
+.claims-form-card,.claims-side-card{min-width:0}
+.claims-form-card{padding:20px 22px}
+.claims-sidebar{min-width:0}
+@media(max-width:760px){.customer-claims-page{padding:10px 12px 32px}.customer-claims-layout{grid-template-columns:minmax(0,1fr)}.claims-form-card{padding:16px}}

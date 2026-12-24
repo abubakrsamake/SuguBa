@@ -37,7 +37,9 @@ class DriverAuthController extends StateNotifier<AsyncValue<DriverSession?>> {
     state = const AsyncLoading();
     state = await AsyncValue.guard(() async {
       try {
-        return await _loadMe();
+        final me = await _loadMe();
+        try { await PushNotificationsService.register(_client); } catch (_) { /* Retry next session. */ }
+        return me;
       } on ApiException catch (error) {
         // Only an invalid/expired token should sign the driver out.
         // Network and server errors must never erase a valid saved session.
@@ -59,11 +61,16 @@ class DriverAuthController extends StateNotifier<AsyncValue<DriverSession?>> {
       try {
         final me = await _loadMe();
         if (me.status != 'ACTIVE') throw StateError('Votre compte livreur n’est pas encore actif.');
+        try { await PushNotificationsService.register(_client); } catch (_) { /* Push must not block sign-in. */ }
         return me;
       } catch (_) { await _client.clearToken(); rethrow; }
     });
   }
-  Future<void> logout() async { await _client.clearToken(); state = const AsyncData(null); }
+  Future<void> logout() async {
+    try { await PushNotificationsService.unregister(_client); } catch (_) { /* Logout must remain available offline. */ }
+    await _client.clearToken();
+    state = const AsyncData(null);
+  }
 }
 final driverAuthProvider = StateNotifierProvider<DriverAuthController, AsyncValue<DriverSession?>>(
   (ref) => DriverAuthController(ref.watch(driverApiClientProvider)));

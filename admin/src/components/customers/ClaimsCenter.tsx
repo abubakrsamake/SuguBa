@@ -52,6 +52,21 @@ export default function ClaimsCenter({ compact = false, customerId, canManage = 
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
+    const targetId = search.trim();
+    if (!targetId) return;
+    const target = claims.find((claim) => claim.id === targetId);
+    if (!target || selected?.id === target.id) return;
+    let active = true;
+    setDetailLoading(true);
+    claimsApi.get(target.id)
+      .then((detail) => { if (active) setSelected(detail); })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : 'Détails de la réclamation indisponibles.'); })
+      .finally(() => { if (active) setDetailLoading(false); });
+    return () => { active = false; };
+  }, [claims, search, selected?.id]);
+
+
+  useEffect(() => {
     if (!canAssign) { setAdmins([]); return; }
     let active = true;
     setLoadingAdmins(true);

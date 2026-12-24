@@ -10,8 +10,9 @@ describe('order driver conversations authorization', () => {
     status: OrderStatus.DELIVERING, shop: { name: 'Boutique' },
   };
   const conversation = {
-    id: 'conversation-1', orderId: order.id, customerId: order.customerId,
-    driverId: order.driverId, order: { id: order.id, status: order.status, shop: order.shop },
+    id: 'conversation-1', customerId: order.customerId, driverId: order.driverId,
+    order: { id: order.id, status: order.status, shop: order.shop },
+    orders: [{ order: { id: order.id, status: order.status, shop: order.shop } }],
     customer: { name: 'Client' }, driver: { name: 'Livreur' },
   };
   const client = { id: 'client-1', role: Role.CLIENT } as RequestUser;
@@ -20,7 +21,12 @@ describe('order driver conversations authorization', () => {
   function setup(currentOrder: any = order) {
     const prisma: any = {
       order: { findUnique: jest.fn().mockResolvedValue(currentOrder) },
-      orderConversation: { upsert: jest.fn().mockResolvedValue({ ...conversation, driverId: currentOrder.driverId, order: { ...conversation.order, status: currentOrder.status } }) },
+      orderConversation: {
+        upsert: jest.fn().mockResolvedValue({ ...conversation, driverId: currentOrder.driverId }),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ ...conversation, driverId: currentOrder.driverId, order: { ...conversation.order, status: currentOrder.status } }),
+        update: jest.fn().mockResolvedValue(conversation),
+      },
+      orderConversationOrder: { upsert: jest.fn().mockResolvedValue({}) },
       orderMessage: {
         findMany: jest.fn().mockResolvedValue([]),
         findFirst: jest.fn().mockResolvedValue(null),
@@ -39,8 +45,8 @@ describe('order driver conversations authorization', () => {
     const { prisma, service } = setup();
     await expect(service.orderMessages(client, order.id, 1, 20)).resolves.toMatchObject({ conversation });
     expect(prisma.orderConversation.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      where: { orderId: order.id },
-      create: { orderId: order.id, customerId: 'client-1', driverId: 'driver-current' },
+      where: { customerId_driverId: { customerId: 'client-1', driverId: 'driver-current' } },
+      create: { customerId: 'client-1', driverId: 'driver-current' },
     }));
   });
 
@@ -96,7 +102,8 @@ describe('order driver conversations authorization', () => {
     const newDriver = { id: 'driver-new', role: Role.DRIVER } as RequestUser;
     await expect(service.orderMessages(newDriver, order.id, 1, 20)).resolves.toMatchObject({ conversation: { ...conversation, driverId: 'driver-new' } });
     expect(prisma.orderConversation.upsert).toHaveBeenCalledWith(expect.objectContaining({
-      update: { customerId: 'client-1', driverId: 'driver-new' },
+      where: { customerId_driverId: { customerId: 'client-1', driverId: 'driver-new' } },
+      update: {},
     }));
     const oldDriver = { id: 'driver-current', role: Role.DRIVER } as RequestUser;
     await expect(service.orderMessages(oldDriver, order.id, 1, 20)).rejects.toBeInstanceOf(NotFoundException);

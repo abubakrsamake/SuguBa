@@ -900,7 +900,7 @@ function App() {
           <div className="topbar-actions">
             {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => {
               const url = new URL(target, window.location.origin);
-              const pathname = url.pathname.replace(/^\\/+|\\/+$/g, '');
+              const pathname = url.pathname.replace(/^\/+|\/+$/g, '');
               const sectionByPath: Record<string, Section> = {
                 orders: 'orders', claims: 'claims', products: 'products',
                 shops: 'shops', deliveries: 'deliveries', drivers: 'drivers',

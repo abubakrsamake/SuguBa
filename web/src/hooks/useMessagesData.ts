@@ -10,7 +10,8 @@ type OrderConversationResponse = {
   updatedAt: string;
   lastMessage?: string;
   unreadCount?: number;
-  order: { id: string; status: string; shop: { name: string } | null };
+  order: { id: string; status: string; shop: { name: string } | null } | null;
+  orders: Array<{ id: string; status: string; createdAt: string; shop: { name: string } | null }>;
   customer: { name: string };
   driver: { id: string; name: string; phone?: string | null; photoUrl?: string | null };
 };
@@ -58,7 +59,8 @@ export function useMessagesData(
         customer: { id: item.customerId, name: item.customer.name },
         driver: { id: item.driverId, name: item.driver.name },
         shop: item.order.shop ?? undefined,
-        order: { id: item.order.id, status: item.order.status },
+        order: item.order ? { id: item.order.id, status: item.order.status } : undefined,
+        orders: item.orders,
         updatedAt: item.updatedAt,
         lastMessage: item.lastMessage,
         unreadCount: item.unreadCount,

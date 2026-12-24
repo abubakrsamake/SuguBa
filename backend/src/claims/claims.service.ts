@@ -65,6 +65,31 @@ export class ClaimsService {
     return createdClaim;
   }
 
+
+  async addCustomerAttachments(claimId: string, customerId: string, files: Array<{
+    id: string; storageKey: string; originalName: string; mimeType: string; size: number;
+  }>) {
+    const claim = await this.prisma.claim.findUnique({ where: { id: claimId }, select: { id: true, customerId: true } });
+    if (!claim) throw new NotFoundException('Réclamation introuvable.');
+    if (claim.customerId !== customerId) throw new BadRequestException('Cette réclamation ne vous appartient pas.');
+    await this.prisma.claimAttachment.createMany({
+      data: files.map((file) => ({ ...file, claimId, uploadedById: customerId })),
+    });
+    return this.prisma.claimAttachment.findMany({
+      where: { claimId, id: { in: files.map((file) => file.id) } },
+      select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async getAttachment(claimId: string, attachmentId: string) {
+    const attachment = await this.prisma.claimAttachment.findFirst({
+      where: { id: attachmentId, claimId },
+    });
+    if (!attachment) throw new NotFoundException('Pièce jointe introuvable.');
+    return attachment;
+  }
+
   async list(query: ClaimListInput) {
     const where = {
       ...(query.status ? { status: query.status } : {}),

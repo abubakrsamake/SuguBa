@@ -2951,3 +2951,49 @@ body { background: #f8f9f6; }
   .storefront-shell .order-detail-modal{max-height:calc(100dvh - 20px)!important}
   .storefront-shell .order-detail-modal{border-radius:12px!important}
 }
+
+
+/* Modal commande : garder les actions dans le cadre, même avec un long numéro/titre. */
+.storefront-shell .order-detail-modal{position:relative!important}
+.storefront-shell .order-detail-modal .order-detail-header{
+  position:relative!important;
+  display:block!important;
+  min-width:0!important;
+  padding:16px 104px 16px 18px!important;
+}
+.storefront-shell .order-detail-modal .order-detail-header>div:first-child{
+  min-width:0!important;
+  max-width:100%!important;
+}
+.storefront-shell .order-detail-modal .order-detail-header h2{
+  min-width:0!important;
+  overflow-wrap:anywhere!important;
+  word-break:break-word!important;
+}
+.storefront-shell .order-detail-modal .order-detail-header-actions{
+  position:absolute!important;
+  top:12px!important;
+  right:12px!important;
+  display:flex!important;
+  flex:0 0 auto!important;
+  align-items:center!important;
+  gap:6px!important;
+  z-index:2!important;
+}
+.storefront-shell .order-detail-modal .order-modal-close{
+  flex:0 0 34px!important;
+  width:34px!important;
+  min-width:34px!important;
+  height:34px!important;
+  padding:0!important;
+  margin:0!important;
+}
+@media(max-width:560px){
+  .storefront-shell .order-detail-modal .order-detail-header{
+    padding:14px 94px 14px 14px!important;
+  }
+  .storefront-shell .order-detail-modal .order-detail-header-actions{
+    top:10px!important;
+    right:10px!important;
+  }
+}

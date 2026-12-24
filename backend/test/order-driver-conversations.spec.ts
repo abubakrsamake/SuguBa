@@ -12,7 +12,7 @@ describe('order driver conversations authorization', () => {
   const conversation = {
     id: 'conversation-1', customerId: order.customerId, driverId: order.driverId,
     order: { id: order.id, status: order.status, shop: order.shop },
-    orders: [{ order: { id: order.id, status: order.status, shop: order.shop } }],
+    orders: [{ order: { id: order.id, status: order.status, shop: order.shop, items: [] } }],
     customer: { name: 'Client' }, driver: { name: 'Livreur' },
   };
   const client = { id: 'client-1', role: Role.CLIENT } as RequestUser;

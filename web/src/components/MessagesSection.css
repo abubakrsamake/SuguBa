@@ -229,3 +229,61 @@
     padding: 0!important;
   }
 }
+
+
+/* Correction du débordement des commandes du composeur sur les petits écrans.
+   La grille réserve une vraie colonne aux deux actions et empêche leur sortie
+   du cadre, même lorsque la largeur disponible est réduite. */
+@media(max-width:560px){
+  .messages-chat .messages-composer{
+    display:grid!important;
+    grid-template-columns:28px 32px minmax(0,1fr) 68px!important;
+    align-items:center!important;
+    gap:5px!important;
+    width:100%!important;
+    min-width:0!important;
+    padding:8px!important;
+    box-sizing:border-box!important;
+    overflow:hidden!important;
+  }
+  .messages-chat .messages-composer > .messages-attach{
+    width:28px!important;
+    min-width:0!important;
+    margin:0!important;
+  }
+  .messages-chat .messages-composer > .messages-emoji-wrap{
+    width:32px!important;
+    min-width:0!important;
+    justify-content:center!important;
+  }
+  .messages-chat .messages-composer > textarea{
+    display:block!important;
+    width:100%!important;
+    min-width:0!important;
+    max-width:100%!important;
+    box-sizing:border-box!important;
+    padding:8px 10px!important;
+  }
+  .messages-chat .messages-composer > .messages-composer-actions{
+    display:flex!important;
+    width:68px!important;
+    min-width:68px!important;
+    max-width:68px!important;
+    justify-content:flex-end!important;
+    gap:4px!important;
+    overflow:hidden!important;
+  }
+  .messages-chat .messages-composer-actions .messages-voice-button,
+  .messages-chat .messages-composer-actions .messages-send{
+    flex:0 0 32px!important;
+    width:32px!important;
+    min-width:32px!important;
+    max-width:32px!important;
+    height:32px!important;
+    min-height:32px!important;
+    max-height:32px!important;
+    padding:0!important;
+    margin:0!important;
+    box-sizing:border-box!important;
+  }
+}

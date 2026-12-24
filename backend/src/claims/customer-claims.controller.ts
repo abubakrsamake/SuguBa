@@ -1,6 +1,6 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe, Post, UploadedFiles, UseGuards, UseInterceptors, StreamableFile } from '@nestjs/common';
 import { FilesInterceptor } from '@nestjs/platform-express';
-import { mkdir, readFile, unlink } from 'fs/promises';
+import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
 import { randomUUID } from 'crypto';
 import { join } from 'path';
 import { ClaimCategory, ClaimPriority, Role } from '@prisma/client';
@@ -29,7 +29,8 @@ function validSignature(file: ClaimUpload) {
   if (file.mimetype === 'image/png') return file.buffer.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   return false;
 }
-\n@Controller('customer/claims')
+
+@Controller('customer/claims')
 @UseGuards(JwtAuthGuard)
 export class CustomerClaimsController {
   constructor(private readonly claims: ClaimsService) {}
@@ -70,7 +71,6 @@ export class CustomerClaimsController {
         const extension = file.mimetype === 'application/pdf' ? '.pdf' : file.mimetype === 'image/jpeg' ? '.jpg' : '.png';
         const storageKey = randomUUID() + extension;
         const id = randomUUID();
-        const { writeFile } = await import('fs/promises');
         await writeFile(join(directory, storageKey), file.buffer, { flag: 'wx' });
         stored.push({ id, storageKey, originalName: file.originalname.replace(/[\\r\\n]/g, '').slice(0, 255), mimeType: file.mimetype, size: file.size });
       }

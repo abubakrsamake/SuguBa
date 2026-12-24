@@ -183,3 +183,15 @@
 @media(max-width:560px){
   .storefront-shell .messages-page{margin:14px 0 40px!important;padding:0!important}
 }
+
+
+/* Composer tools: emoji picker and voice recorder. */
+.messages-emoji-wrap{position:relative;display:flex;align-items:center;flex:none}
+.messages-tool-button{display:grid;flex:none;width:34px;height:34px;place-items:center;border:1px solid #dfe8df;border-radius:50%;background:#fff;color:var(--green-dark);font-size:17px;cursor:pointer}
+.messages-tool-button:hover{background:var(--green-soft);border-color:#b8d2bf}
+.messages-emoji-picker{position:absolute;z-index:20;bottom:44px;left:0;display:grid;grid-template-columns:repeat(5,34px);gap:4px;width:190px;padding:8px;border:1px solid #e0e8e0;border-radius:12px;background:#fff;box-shadow:0 8px 24px rgba(20,45,30,.14)}
+.messages-emoji-picker button{display:grid;width:32px;height:32px;place-items:center;border-radius:7px;background:transparent;font-size:19px;cursor:pointer}
+.messages-emoji-picker button:hover{background:var(--green-soft)}
+.messages-voice-button.recording{border-color:#d94b3d;background:#fff0ed;color:#c6372b;animation:messages-record-pulse 1.2s ease-in-out infinite}
+@keyframes messages-record-pulse{50%{box-shadow:0 0 0 5px rgba(217,75,61,.13)}}
+@media(max-width:560px){.messages-tool-button{width:31px;height:31px}.messages-emoji-picker{grid-template-columns:repeat(5,31px);width:174px}}

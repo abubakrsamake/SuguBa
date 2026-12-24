@@ -376,11 +376,17 @@ export class ConversationsService {
       create: { customerId: order.customerId, driverId: order.driverId },
       update: {},
     });
-    await this.prisma.orderConversationOrder.upsert({
-      where: { orderId },
-      create: { orderId, conversationId: conversation.id },
-      update: { conversationId: conversation.id },
+    // Attach every order currently assigned to this same customer/driver pair.
+    // Upsert (rather than createMany) also moves orders away from a previous driver's thread after reassignment.
+    const assignedOrders = await this.prisma.order.findMany({
+      where: { customerId: order.customerId, driverId: order.driverId },
+      select: { id: true },
     });
+    await Promise.all(assignedOrders.map((assignedOrder) => this.prisma.orderConversationOrder.upsert({
+      where: { orderId: assignedOrder.id },
+      create: { orderId: assignedOrder.id, conversationId: conversation.id },
+      update: { conversationId: conversation.id },
+    })));
     return this.prisma.orderConversation.findUniqueOrThrow({
       where: { id: conversation.id },
       include: {

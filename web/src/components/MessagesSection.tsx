@@ -242,8 +242,10 @@ export default function MessagesSection({
                 {emojiOpen && <div className="messages-emoji-picker" role="group" aria-label="Choisir un emoji">{'😀 😃 😄 😁 😍 🥰 😂 😊 😉 😎 😢 😮 👍 👎 👋 🙏 ❤️ 💚 🎉 🔥'.split(' ').map((emoji) => <button type="button" key={emoji} onClick={() => { onMessageBodyChange(messageBody + emoji); setEmojiOpen(false); }}>{emoji}</button>)}</div>}
               </div>
               <textarea aria-label="Votre message" value={messageBody} onChange={(event) => onMessageBodyChange(event.target.value)} maxLength={2000} placeholder={`Écrivez votre message à ${selected.shop?.name ?? selected.driver?.name ?? 'SuguBa'}…`} required rows={1} />
-              <button type="button" className={'messages-tool-button messages-voice-button' + (recording ? ' recording' : '')} disabled={voiceBusy} title={recording ? 'Arrêter et envoyer le vocal' : 'Enregistrer un message vocal'} aria-label={recording ? 'Arrêter le vocal' : 'Enregistrer un vocal'} onClick={() => void toggleVoiceRecording()}>{voiceBusy ? '…' : recording ? '■' : '🎙️'}</button>
-              <button type="submit" className="messages-send" disabled={!messageBody.trim()}>➤ Envoyer</button>
+              <div className="messages-composer-actions">
+                <button type="button" className={'messages-tool-button messages-voice-button' + (recording ? ' recording' : '')} disabled={voiceBusy} title={recording ? 'Arrêter et envoyer le vocal' : 'Enregistrer un message vocal'} aria-label={recording ? 'Arrêter le vocal' : 'Enregistrer un vocal'} onClick={() => void toggleVoiceRecording()}>{voiceBusy ? '…' : recording ? '■' : '🎙️'}</button>
+                <button type="submit" className="messages-send" disabled={!messageBody.trim()} title="Envoyer le message" aria-label="Envoyer le message">➤</button>
+              </div>
             </form>
             {uploadError && <p className="messages-upload-error" role="alert">{uploadError}</p>}
           </>}

@@ -77,3 +77,37 @@
 @media(max-width:760px){
   .messages-context .messages-order-linked{max-height:300px!important;overflow-y:auto!important}
 }
+
+
+/* « Consulter la commande » is a text link, not a button. */
+.messages-context .messages-context-action{
+  display:inline-flex!important;
+  width:auto!important;
+  margin:5px 13px 12px!important;
+  padding:0!important;
+  border:0!important;
+  border-radius:0!important;
+  background:transparent!important;
+  color:var(--green)!important;
+  font-size:10px;
+  font-weight:700;
+  text-decoration:none;
+  cursor:pointer;
+}
+.messages-context .messages-context-action:hover{text-decoration:underline;color:var(--green-dark)!important}
+.messages-context .messages-context-action span{margin-left:4px}
+/* Keep the scrollbar exclusively on « Commande liée ». */
+.messages-context{overflow:visible!important;max-height:none!important;scrollbar-width:none!important}
+.messages-context-card:not(.messages-order-linked){overflow:visible}
+.messages-context .messages-order-linked{
+  max-height:340px!important;
+  min-height:120px;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+  scrollbar-width:thin!important;
+  scrollbar-color:#cbd9ce transparent;
+}
+.messages-context .messages-order-linked::-webkit-scrollbar{display:block!important;width:6px!important}
+.messages-context .messages-order-linked::-webkit-scrollbar-thumb{border-radius:8px;background:#cbd9ce}
+@media(max-width:1120px){.messages-context .messages-order-linked{max-height:300px!important}}
+@media(max-width:760px){.messages-context .messages-order-linked{max-height:300px!important}}

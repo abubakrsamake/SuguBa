@@ -623,7 +623,7 @@ export class OrdersService {
       message: `Une nouvelle commande vient d’être créée (${createdOrder.id.slice(0, 8)}).`,
       link: '/orders',
     });
-    await notifyShopMembers(this.prisma, dto.shopId, PERMISSIONS.orders.view_order, { type: 'NEW_ORDER', title: 'Nouvelle commande', message: `Une nouvelle commande vient d’être reçue (${createdOrder.id.slice(0, 8)}).`, link: '/orders' });
+    await notifyShopMembers(this.prisma, dto.shopId, PERMISSIONS.orders.view_order, { type: 'NEW_ORDER', title: 'Nouvelle commande', message: `Une nouvelle commande vient d’être reçue (${createdOrder.id.slice(0, 8)}).`, link: `/orders?orderId=${createdOrder.id}` });
     return createdOrder;
   }
 
@@ -1073,10 +1073,10 @@ export class OrdersService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     await Promise.all([
       this.prisma.notification.create({
-        data: { userId: customerId, type: 'ORDER_GROUP_CANCELLED', title: 'Commande annulée', message: 'Votre commande multi-boutiques a été annulée.', link: '/orders' },
+        data: { userId: customerId, type: 'ORDER_GROUP_CANCELLED', title: 'Commande annulée', message: 'Votre commande multi-boutiques a été annulée.', link: `/orders?orderGroupId=${groupId}` },
       }),
       ...result.shopIds.map(shopId => notifyShopMembers(this.prisma, shopId, PERMISSIONS.orders.cancel_order, {
-        type: 'ORDER_CANCELLED', title: 'Commande annulée par le client', message: 'Une commande de votre boutique a été annulée par le client.', link: '/orders',
+        type: 'ORDER_CANCELLED', title: 'Commande annulée par le client', message: 'Une commande de votre boutique a été annulée par le client.', link: `/orders?orderGroupId=${groupId}`,
       })),
     ]);
     return { id: result.groupId, status: 'CANCELLED', cancelledOrders: result.orderIds.length };
@@ -1222,7 +1222,7 @@ export class OrdersService {
           include: { items: true },
         });
       });
-      await notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.cancel_order, { type: 'ORDER_CANCELLED', title: 'Commande annulée', message: `La commande ${order.id.slice(0, 8)} a été annulée.`, link: '/orders' });
+      await notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.cancel_order, { type: 'ORDER_CANCELLED', title: 'Commande annulée', message: `La commande ${order.id.slice(0, 8)} a été annulée.`, link: `/orders?orderId=${order.id}` });
       return cancelledOrder;
     }
 

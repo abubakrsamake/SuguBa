@@ -74,7 +74,9 @@ final routerProvider = Provider<GoRouter>(
             routes: [
               GoRoute(
                 path: '/orders',
-                builder: (_, __) => const OrdersScreen(),
+                builder: (_, state) => OrdersScreen(
+                  initialOrderId: state.uri.queryParameters['orderId'],
+                ),
               ),
             ],
           ),
@@ -131,15 +133,22 @@ class _SugubaClientAppState extends ConsumerState<SugubaClientApp> {
     final router = ref.read(routerProvider);
     _pendingNotification = null;
 
+    final conversationId = uri.queryParameters['conversationId'];
+    final orderId = uri.queryParameters['orderId'] ??
+        (conversationId != null && conversationId.startsWith('order:')
+            ? conversationId.substring('order:'.length)
+            : null);
     if (path == 'orders' ||
         uri.queryParameters['view'] == 'orders' ||
-        (uri.queryParameters['conversationId'] ?? '').startsWith('order:')) {
-      router.go('/orders');
+        orderId != null) {
+      router.go(Uri(path: '/orders', queryParameters: orderId == null ? null : {'orderId': orderId}).toString());
     } else if (path == 'messages') {
       final shopId = uri.queryParameters['shopId'];
-      router.go(
-        '/messages${shopId == null ? '' : '?shopId=${Uri.encodeQueryComponent(shopId)}'}',
-      );
+      final query = <String, String>{
+        if (shopId != null) 'shopId': shopId,
+        if (conversationId != null) 'conversationId': conversationId,
+      };
+      router.go(Uri(path: '/messages', queryParameters: query.isEmpty ? null : query).toString());
     } else if (path == 'products' || path.startsWith('products/')) {
       final productId = uri.queryParameters['productId'] ??
           (path.startsWith('products/') ? path.split('/').last : null);

@@ -1,4 +1,6 @@
 import { ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { InjectQueue } from '@nestjs/bullmq';
+import { Queue } from 'bullmq';
 import { Role } from '@prisma/client';
 import { publicShopWhere } from '../common/shop-availability';
 import { RequestUser } from '../common/types/request-user.type';
@@ -25,12 +27,41 @@ export class ConversationsService {
     private readonly prisma: PrismaService,
     private readonly realtime: ConversationsRealtimeService = new ConversationsRealtimeService(),
     @Optional() private readonly push?: FirebasePushService,
+    @Optional() @InjectQueue('notifications') private readonly notificationsQueue?: Queue,
   ) {}
 
-  private async notifyOfflineUsers(userIds: string[], notification: { title: string; body: string; link?: string }) {
-    if (!this.push) return;
+  private async notifyOfflineUsers(
+    userIds: string[],
+    notification: { title: string; body: string; link?: string },
+    messageId: string,
+  ) {
     const offlineUsers = [...new Set(userIds)].filter((id) => !this.realtime.isOnline(id));
     if (!offlineUsers.length) return;
+
+    // Production uses BullMQ; the direct path remains available for isolated unit tests
+    // and for modules instantiated without the queue provider.
+    if (this.notificationsQueue) {
+      try {
+        await this.notificationsQueue.add(
+          'send-push',
+          { userIds: offlineUsers, notification },
+          {
+            jobId: `push-${messageId.replace(/[^A-Za-z0-9_-]/g, '_')}`,
+            attempts: 5,
+            backoff: { type: 'exponential', delay: 1000 },
+            removeOnComplete: 1000,
+            removeOnFail: 5000,
+          },
+        );
+      } catch (error) {
+        // The message and in-app notification are already persisted; Redis failure must not
+        // turn a successful message send into an HTTP failure.
+        this.logger.error('Impossible de mettre le push en file ; le message reste enregistré.', error instanceof Error ? error.stack : undefined);
+      }
+      return;
+    }
+
+    if (!this.push) return;
     try {
       await this.push.sendToUsers(offlineUsers, notification);
     } catch (error) {
@@ -163,7 +194,7 @@ export class ConversationsService {
         recipients = [conversation.customerId];
       }
       this.realtime.publishToUsers(recipients, 'message:new', { kind: 'SHOP', conversationId: id, message });
-      await this.notifyOfflineUsers(recipients, { title: 'Nouveau message', body: 'Vous avez reçu un nouveau message.', link });
+      await this.notifyOfflineUsers(recipients, { title: 'Nouveau message', body: 'Vous avez reçu un nouveau message.', link }, message.id);
     }
     return message;
   }
@@ -254,7 +285,7 @@ export class ConversationsService {
     const link = `/messages?conversationId=order:${orderId}`;
     await this.prisma.notification.create({ data: { userId: recipientId, type: 'MESSAGE', title: 'Nouveau message de livraison', message: 'Vous avez reçu un nouveau message concernant une livraison.', link } });
     this.realtime.publishToUsers([recipientId], 'message:new', { kind: 'ORDER', conversationId: conversation.id, orderId, message });
-    await this.notifyOfflineUsers([recipientId], { title: 'Nouveau message de livraison', body: 'Vous avez reçu un nouveau message concernant une livraison.', link });
+    await this.notifyOfflineUsers([recipientId], { title: 'Nouveau message de livraison', body: 'Vous avez reçu un nouveau message concernant une livraison.', link }, message.id);
     return message;
   }
 

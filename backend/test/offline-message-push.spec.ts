@@ -19,6 +19,33 @@ describe('offline message push routing', () => {
     );
   });
 
+  it('queues offline push with retry policy and a stable message job id', async () => {
+    const realtime = new ConversationsRealtimeService();
+    const push = { sendToUsers: jest.fn() };
+    const queue = { add: jest.fn().mockResolvedValue({ id: 'push-message-1' }) };
+    const service = new ConversationsService({} as any, realtime, push as any, queue as any);
+
+    await (service as any).notifyOfflineUsers(
+      ['offline-user', 'offline-user'],
+      { title: 'Nouveau message', body: 'Bonjour', link: '/messages?conversationId=conversation-1' },
+      'message-1',
+    );
+
+    expect(queue.add).toHaveBeenCalledWith(
+      'send-push',
+      {
+        userIds: ['offline-user'],
+        notification: { title: 'Nouveau message', body: 'Bonjour', link: '/messages?conversationId=conversation-1' },
+      },
+      expect.objectContaining({
+        jobId: 'push-message-1',
+        attempts: 5,
+        backoff: { type: 'exponential', delay: 1000 },
+      }),
+    );
+    expect(push.sendToUsers).not.toHaveBeenCalled();
+  });
+
   it('does not fail message processing when Firebase delivery throws', async () => {
     const realtime = new ConversationsRealtimeService();
     const push = { sendToUsers: jest.fn().mockRejectedValue(new Error('Firebase unavailable')) };

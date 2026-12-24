@@ -20,9 +20,9 @@ function validateMessageImage(file: UploadedMessageFile) {
   const jpeg = file.mimetype === 'image/jpeg' && bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff;
   const png = file.mimetype === 'image/png' && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
   const webp = file.mimetype === 'image/webp' && bytes.length >= 12 && bytes.subarray(0, 4).toString('ascii') === 'RIFF' && bytes.subarray(8, 12).toString('ascii') === 'WEBP';
-  if (!jpeg && !png && !webp) {
+  const mime = file.mimetype.split(';')[0].trim().toLowerCase();\n  const audio = mime === 'audio/webm' && bytes.length > 4 && bytes.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))\n    || mime === 'audio/ogg' && bytes.length > 4 && bytes.subarray(0, 4).toString('ascii') === 'OggS'\n    || mime === 'audio/mp4' && bytes.length > 12 && bytes.subarray(4, 8).toString('ascii') === 'ftyp';\n  if (!jpeg && !png && !webp && !audio) {
     unlinkSync(file.path);
-    throw new BadRequestException('Image invalide. Formats acceptés : JPG, PNG et WebP.');
+    throw new BadRequestException('Fichier invalide. Formats acceptés : JPG, PNG, WebP et audio WebM/Ogg/MP4.');
   }
 }
 
@@ -56,8 +56,8 @@ export class ConversationsController {
     }),
     limits: { fileSize: 8 * 1024 * 1024 },
     fileFilter: (_req, file, callback) => {
-      const allowed = ['image/jpeg', 'image/png', 'image/webp'];
-      callback(allowed.includes(file.mimetype) ? null : new BadRequestException('Formats acceptés : JPG, PNG et WebP.'), allowed.includes(file.mimetype));
+      const allowed = ['image/jpeg', 'image/png', 'image/webp', 'audio/webm', 'audio/ogg', 'audio/mp4'];
+      callback(allowed.includes(file.mimetype) ? null : new BadRequestException('Formats acceptés : JPG, PNG, WebP et audio WebM/Ogg/MP4.'), allowed.includes(file.mimetype));
     },
   }))
   async attachShopMessage(
@@ -66,7 +66,7 @@ export class ConversationsController {
     @Param('messageId', ParseUUIDPipe) messageId: string,
     @UploadedFile() file: UploadedMessageFile,
   ) {
-    if (!file) throw new BadRequestException('Sélectionnez une image.');
+    if (!file) throw new BadRequestException('Sélectionnez un fichier.');
     validateMessageImage(file);
     try {
       const attachment = await this.conversations.attachShopMessage(user, conversationId, messageId, {

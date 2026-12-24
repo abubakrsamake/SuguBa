@@ -424,7 +424,7 @@ export class PaymentsService {
         try { await this.ordersService?.suggestDriverForOrder(paymentRecord.orderId); } catch { /* Payment settlement is already committed; manual assignment remains available. */ }
         if (paidOrder) await notifyShopMembers(this.prisma, paidOrder.shopId, PERMISSIONS.wallets.view_transactions, {
           type: 'PAYMENT_CONFIRMED', title: 'Paiement confirmé',
-          message: `Le paiement de la commande ${paidOrder.id.slice(0, 8)} a été confirmé.`, link: '/orders',
+          message: `Le paiement de la commande ${paidOrder.id.slice(0, 8)} a été confirmé.`, link: `/orders?orderId=${paidOrder.id}`,
         });
       } else if (paymentRecord?.orderGroupId) {
         const children = await this.prisma.order.findMany({
@@ -435,7 +435,7 @@ export class PaymentsService {
         }
         for (const child of children) await notifyShopMembers(this.prisma, child.shopId, PERMISSIONS.wallets.view_transactions, {
           type: 'PAYMENT_CONFIRMED', title: 'Paiement confirmé',
-          message: `Le paiement de la commande ${child.id.slice(0, 8)} a été confirmé.`, link: '/orders',
+          message: `Le paiement de la commande ${child.id.slice(0, 8)} a été confirmé.`, link: `/orders?orderId=${child.id}`,
         });
       }
     }

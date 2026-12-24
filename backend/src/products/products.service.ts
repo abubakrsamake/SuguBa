@@ -247,7 +247,7 @@ export class ProductsService {
       type: 'PRODUCT_CREATED',
       title: 'Nouveau produit',
       message: `Le produit « ${createdProduct.name} » a été ajouté au catalogue.`,
-      link: '/products',
+      link: `/products?productId=${createdProduct.id}`,
     });
     return createdProduct;
   }
@@ -290,7 +290,7 @@ export class ProductsService {
         message: dto.isPublished
           ? `Le produit « ${updatedProduct.name} » est maintenant publié.`
           : `Le produit « ${updatedProduct.name} » n’est plus publié.`,
-        link: '/products',
+        link: `/products?productId=${updatedProduct.id}`,
       });
     }
     return updatedProduct;

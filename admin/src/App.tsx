@@ -898,7 +898,26 @@ function App() {
             </label>
           )}
           <div className="topbar-actions">
-            {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); setDashboardRefresh((value) => value + 1); }} />}
+            {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => {
+              const url = new URL(target, window.location.origin);
+              const pathname = url.pathname.replace(/^\/+|\/+$/g, '');
+              const pathParts = pathname.split('/').filter(Boolean);
+              const basePath = pathParts[0] ?? '';
+              const sectionByPath: Record<string, Section> = {
+                orders: 'orders', claims: 'claims', products: 'products',
+                shops: 'shops', deliveries: 'deliveries', drivers: 'drivers',
+                users: 'users', customers: 'customers', finance: 'finance',
+                payments: 'payments', 'cash-collections': 'cash-collections',
+              };
+              const destination = sectionByPath[basePath] ?? (pathname === '' ? 'dashboard' : null);
+              if (!destination || !navItems.some((item) => item.id === destination)) {
+                setNotice('Cette destination de notification n’est pas disponible pour votre compte.');
+                return;
+              }
+              setSection(destination);
+              setSearch(url.searchParams.get('orderId') ?? url.searchParams.get('claimId') ?? url.searchParams.get('orderGroupId') ?? url.searchParams.get('paymentId') ?? url.searchParams.get('driverId') ?? url.searchParams.get('userId') ?? url.searchParams.get('productId') ?? url.searchParams.get('shopId') ?? pathParts[1] ?? '');
+              setDashboardRefresh((value) => value + 1);
+            }} />}
             <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
             {working ? 'Actualisation…' : 'Actualiser'}
             </button>

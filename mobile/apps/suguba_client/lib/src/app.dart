@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:suguba_shared/suguba_shared.dart';
 
 import 'screens/cart_screen.dart';
 import 'screens/catalog_screen.dart';
@@ -21,8 +24,10 @@ final routerProvider = Provider<GoRouter>(
       GoRoute(path: '/favorites', builder: (_, __) => const FavoritesScreen()),
       GoRoute(
         path: '/messages',
-        builder: (_, state) =>
-            MessagesScreen(shopId: state.uri.queryParameters['shopId']),
+        builder: (_, state) => MessagesScreen(
+          shopId: state.uri.queryParameters['shopId'],
+          conversationId: state.uri.queryParameters['conversationId'],
+        ),
       ),
       StatefulShellRoute.indexedStack(
         builder: (_, __, child) => Scaffold(
@@ -69,7 +74,9 @@ final routerProvider = Provider<GoRouter>(
             routes: [
               GoRoute(
                 path: '/orders',
-                builder: (_, __) => const OrdersScreen(),
+                builder: (_, state) => OrdersScreen(
+                  initialOrderId: state.uri.queryParameters['orderId'],
+                ),
               ),
             ],
           ),
@@ -79,11 +86,90 @@ final routerProvider = Provider<GoRouter>(
   ),
 );
 
-class SugubaClientApp extends ConsumerWidget {
+class SugubaClientApp extends ConsumerStatefulWidget {
   const SugubaClientApp({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<SugubaClientApp> createState() => _SugubaClientAppState();
+}
+
+class _SugubaClientAppState extends ConsumerState<SugubaClientApp> {
+  StreamSubscription<Map<String, String>>? _notificationSubscription;
+  Map<String, String>? _pendingNotification;
+
+  @override
+  void initState() {
+    super.initState();
+    _notificationSubscription =
+        PushNotificationsService.notificationTaps.listen(_handleNotificationTap);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _handleNotificationTap(
+        PushNotificationsService.takeInitialTap() ?? const {},
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _notificationSubscription?.cancel();
+    super.dispose();
+  }
+
+  void _handleNotificationTap(Map<String, String> data) {
+    if (data.isEmpty) return;
+    _pendingNotification = data;
+    _openPendingNotification();
+  }
+
+  void _openPendingNotification() {
+    final data = _pendingNotification;
+    if (data == null || !mounted) return;
+    final link = data['link'];
+    if (link == null || link.isEmpty) return;
+
+    final uri = Uri.tryParse('https://suguba.local$link');
+    if (uri == null) return;
+    final path = uri.path.replaceAll(RegExp(r'^/+|/+$'), '');
+    final router = ref.read(routerProvider);
+    _pendingNotification = null;
+
+    final conversationId = uri.queryParameters['conversationId'];
+    final orderId = uri.queryParameters['orderId'] ??
+        (conversationId != null && conversationId.startsWith('order:')
+            ? conversationId.substring('order:'.length)
+            : null);
+    if (path == 'orders' ||
+        uri.queryParameters['view'] == 'orders' ||
+        orderId != null) {
+      router.go(Uri(path: '/orders', queryParameters: orderId == null ? null : {'orderId': orderId}).toString());
+    } else if (path == 'messages') {
+      final shopId = uri.queryParameters['shopId'];
+      final query = <String, String>{
+        'shopId': ?shopId,
+        'conversationId': ?conversationId,
+      };
+      router.go(Uri(path: '/messages', queryParameters: query.isEmpty ? null : query).toString());
+    } else if (path == 'products' || path.startsWith('products/')) {
+      final productId = uri.queryParameters['productId'] ??
+          (path.startsWith('products/') ? path.split('/').last : null);
+      router.go(
+        productId == null ? '/' : '/products/${Uri.encodeComponent(productId)}',
+      );
+    } else if (path == 'shops' || path.startsWith('shops/')) {
+      final shopId = uri.queryParameters['shopId'] ??
+          (path.startsWith('shops/') ? path.split('/').last : null);
+      router.go(
+        shopId == null ? '/shops' : '/shops/${Uri.encodeComponent(shopId)}',
+      );
+    } else if (path == 'account' || path == 'customers') {
+      router.go('/account');
+    } else {
+      router.go('/');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
     ref.watch(clientRealtimeMessagesProvider);
     return MaterialApp.router(
       title: 'SuguBa',
@@ -106,10 +192,10 @@ class _ClientNavigation extends StatelessWidget {
     final selected = location.startsWith('/shops')
         ? 1
         : location.startsWith('/cart')
-        ? 2
-        : location.startsWith('/orders')
-        ? 3
-        : 0;
+            ? 2
+            : location.startsWith('/orders')
+                ? 3
+                : 0;
     return NavigationBar(
       selectedIndex: selected,
       onDestinationSelected: (index) {

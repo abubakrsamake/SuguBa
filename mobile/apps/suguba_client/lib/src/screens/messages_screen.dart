@@ -7,8 +7,9 @@ import '../providers.dart';
 import '../session.dart';
 
 class MessagesScreen extends ConsumerStatefulWidget {
-  const MessagesScreen({this.shopId, super.key});
+  const MessagesScreen({this.shopId, this.conversationId, super.key});
   final String? shopId;
+  final String? conversationId;
   @override
   ConsumerState<MessagesScreen> createState() => _MessagesScreenState();
 }
@@ -32,6 +33,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   @override
   void initState() {
     super.initState();
+    _selected = widget.conversationId;
     _realtimeSubscription = ref.read(clientRealtimeMessagesProvider).messages.listen((_) {
       if (mounted) _load();
     });

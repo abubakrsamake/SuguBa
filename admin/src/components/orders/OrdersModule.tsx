@@ -82,11 +82,18 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
       .catch(() => setDrivers([]));
   }, [canAssignDriver]);
 
-  const open = async (order: Order) => {
+  const open = useCallback(async (order: Order) => {
     setSelected(order);
     try { setSelected(await apiRequest<Order>(`/orders/${order.id}`)); }
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Détails indisponibles.'); }
-  };
+  }, []);
+
+  useEffect(() => {
+    const targetId = search.trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(targetId)) return;
+    const target = items.find((order) => order.id === targetId || order.orderGroup?.id === targetId);
+    if (target && selectedRef.current?.id !== target.id) void open(target);
+  }, [items, search, open]);
 
   const assign = async (driverId: string) => {
     if (!selected) return;

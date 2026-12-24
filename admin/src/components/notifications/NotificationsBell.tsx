@@ -48,9 +48,13 @@ export default function NotificationsBell({ onNavigate }: { onNavigate: (section
 
   const markRead = async (item: NotificationItem) => {
     if (!item.readAt) {
-      await apiRequest('/notifications/' + item.id + '/read', { method: 'PATCH' });
-      setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
-      setUnreadCount((count) => Math.max(0, count - 1));
+      try {
+        await apiRequest('/notifications/' + item.id + '/read', { method: 'PATCH' });
+        setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
+        setUnreadCount((count) => Math.max(0, count - 1));
+      } catch {
+        // Une erreur de marquage ne doit jamais empêcher l'ouverture de la destination.
+      }
     }
     setOpen(false);
     if (item.link) onNavigate(item.link.replace(/^\//, ''));

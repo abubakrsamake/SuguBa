@@ -9,8 +9,9 @@ import 'package:suguba_shared/suguba_shared.dart';
 import '../providers.dart';
 
 class MerchantOrdersScreen extends ConsumerStatefulWidget {
-  const MerchantOrdersScreen({required this.shopId, super.key});
+  const MerchantOrdersScreen({required this.shopId, this.initialOrderId, super.key});
   final String shopId;
+  final String? initialOrderId;
   @override
   ConsumerState<MerchantOrdersScreen> createState() =>
       _MerchantOrdersScreenState();
@@ -28,7 +29,11 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_load);
+    Future.microtask(() async {
+      await _load();
+      final orderId = widget.initialOrderId;
+      if (orderId != null && orderId.isNotEmpty && mounted) await _detail(orderId);
+    });
   }
 
   @override

@@ -73,20 +73,48 @@ export default function CustomerNotificationsBell({ token, onNavigate }: {
       } catch { /* La navigation reste possible même si le marquage échoue. */ }
     }
     setOpen(false);
-    const target = new URL(item.link ?? '/orders', window.location.origin);
-    if (target.pathname.replace(/^\//, '') === 'messages') {
-      onNavigate('messages');
-      const conversationId = target.searchParams.get('conversationId');
-      if (conversationId) window.dispatchEvent(new CustomEvent('suguba:open-conversation', { detail: { conversationId } }));
+    const target = new URL(item.link ?? '/', window.location.origin);
+    const path = target.pathname.replace(/^\/+|\/+$/g, '');
+    const view = target.searchParams.get('view');
+    if (path === 'claims' || view === 'my-claims' || view === 'claims') {
+      onNavigate('claims');
       return;
     }
-    onNavigate('orders');
-    const orderId = target.searchParams.get('orderId');
-    if (orderId) {
-      window.dispatchEvent(new CustomEvent('suguba:open-order', {
-        detail: { orderId, focus: target.searchParams.get('focus') },
-      }));
+    if (path === 'messages' || view === 'messages') {
+      onNavigate('messages');
+      const conversationId = target.searchParams.get('conversationId');
+      if (conversationId) window.setTimeout(() => window.dispatchEvent(new CustomEvent('suguba:open-conversation', { detail: { conversationId } })), 0);
+      return;
     }
+    if (path === 'orders' || view === 'orders') {
+      onNavigate('orders');
+      const orderId = target.searchParams.get('orderId');
+      if (orderId) window.setTimeout(() => window.dispatchEvent(new CustomEvent('suguba:open-order', {
+        detail: { orderId, focus: target.searchParams.get('focus') },
+      })), 0);
+      return;
+    }
+    if (view === 'merchant-space' || path === 'merchant-space') {
+      onNavigate('merchant-space');
+      return;
+    }
+    if (path === 'shops' || path.startsWith('shops/')) {
+      onNavigate('shops');
+      const shopId = target.searchParams.get('shopId') ?? path.split('/')[1];
+      if (shopId) window.dispatchEvent(new CustomEvent('suguba:open-shop', { detail: { shopId } }));
+      return;
+    }
+    if (path === 'products' || path.startsWith('products/')) {
+      onNavigate('catalog');
+      const productId = target.searchParams.get('productId') ?? path.split('/')[1];
+      if (productId) window.dispatchEvent(new CustomEvent('suguba:open-product', { detail: { productId } }));
+      return;
+    }
+    if (path === 'account' || path === 'customers') {
+      onNavigate('account');
+      return;
+    }
+    onNavigate('home');
   };
 
   return (

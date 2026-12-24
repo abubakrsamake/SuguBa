@@ -24,6 +24,8 @@ describe('order driver conversations authorization', () => {
       orderConversation: {
         upsert: jest.fn().mockResolvedValue({ ...conversation, driverId: currentOrder.driverId }),
         findUniqueOrThrow: jest.fn().mockResolvedValue({ ...conversation, driverId: currentOrder.driverId, order: { ...conversation.order, status: currentOrder.status } }),
+        findMany: jest.fn().mockResolvedValue([{ ...conversation, orders: [{ order: { ...order, shop: order.shop } }] }]),
+        count: jest.fn().mockResolvedValue(1),
         update: jest.fn().mockResolvedValue(conversation),
       },
       orderConversationOrder: { upsert: jest.fn().mockResolvedValue({}) },
@@ -40,6 +42,22 @@ describe('order driver conversations authorization', () => {
     };
     return { prisma, service: new ConversationsService(prisma as PrismaService) };
   }
+
+  it('lists a single conversation with all orders for the same customer and driver', async () => {
+    const { prisma, service } = setup();
+    prisma.orderConversation.findMany.mockResolvedValue([{
+      ...conversation,
+      orders: [
+        { order: { id: 'order-2', status: OrderStatus.DELIVERING, createdAt: new Date(), shop: { name: 'Boutique B' } } },
+        { order: { id: 'order-1', status: OrderStatus.DELIVERING, createdAt: new Date(), shop: { name: 'Boutique A' } } },
+      ],
+    }]);
+    prisma.orderMessage.findFirst.mockResolvedValue({ body: 'Dernier message', createdAt: new Date(), orderId: 'order-2' });
+    await expect(service.listOrderConversations(client, 1, 20)).resolves.toMatchObject({
+      total: 1,
+      items: [{ id: conversation.id, orders: [{ id: 'order-2' }, { id: 'order-1' }], orderId: 'order-1', lastMessage: 'Dernier message' }],
+    });
+  });
 
   it('allows the order owner to read the assigned-driver conversation', async () => {
     const { prisma, service } = setup();

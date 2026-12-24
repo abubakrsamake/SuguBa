@@ -29,3 +29,17 @@
 @media(max-width:760px){
   .storefront-shell .customer-claims-page{padding:10px 0 32px!important}
 }
+
+
+/* Use the shared .storefront-shell container exactly like Orders.
+   Do not nest another centered/narrow container inside the global shell. */
+.storefront-shell .customer-claims-page{
+  width:100%!important;
+  max-width:none!important;
+  margin:18px 0 64px!important;
+  padding:0!important;
+  box-sizing:border-box!important;
+}
+@media(max-width:560px){
+  .storefront-shell .customer-claims-page{margin:14px 0 40px!important;padding:0!important}
+}

@@ -18,9 +18,9 @@ import OrderCancelDialog from './OrderCancelDialog';
 import OrderActionButtons from './OrderActionButtons';
 import CodRefundPanel from './CodRefundPanel';
 
-type Props = { search: string; canAssignDriver: boolean; canChangeStatus: boolean; canCancel: boolean };
+type Props = { search: string; targetOrderGroupId?: string; canAssignDriver: boolean; canChangeStatus: boolean; canCancel: boolean };
 
-export default function OrdersModule({ search, canAssignDriver, canChangeStatus, canCancel }: Props) {
+export default function OrdersModule({ search, targetOrderGroupId = '', canAssignDriver, canChangeStatus, canCancel }: Props) {
   const [items, setItems] = useState<Order[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -42,7 +42,8 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
     setLoading(true); setError('');
     const params = new URLSearchParams({ page: String(page), limit: '20' });
     if (status) params.set('status', status);
-    if (search.trim()) params.set('q', search.trim());
+    if (targetOrderGroupId) params.set('q', targetOrderGroupId);
+    else if (search.trim()) params.set('q', search.trim());
     try {
       const result = await apiRequest<OrdersPageResult>(`/orders?${params.toString()}`);
       setItems(result.items); setTotal(result.total);
@@ -50,7 +51,7 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
       setItems([]); setTotal(0);
       setError(reason instanceof Error ? reason.message : 'Chargement des commandes impossible.');
     } finally { setLoading(false); }
-  }, [page, status, search]);
+  }, [page, status, search, targetOrderGroupId]);
 
   const refreshVisibleOrders = useCallback(async () => {
     if (document.visibilityState !== 'visible') return;
@@ -71,7 +72,7 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
     window.addEventListener('focus', refreshVisibleOrders);
     return () => { window.clearInterval(timer); window.removeEventListener('focus', refreshVisibleOrders); };
   }, [refreshVisibleOrders]);
-  useEffect(() => { setPage(1); }, [search, status]);
+  useEffect(() => { setPage(1); }, [search, status, targetOrderGroupId]);
   useEffect(() => {
     apiRequest<OrdersDashboardData>('/orders/dashboard').then(setDashboard).catch(() => setDashboard(null));
   }, []);
@@ -89,11 +90,11 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
   }, []);
 
   useEffect(() => {
-    const targetId = search.trim();
+    const targetId = targetOrderGroupId || search.trim();
     if (!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(targetId)) return;
     const target = items.find((order) => order.id === targetId || order.orderGroup?.id === targetId);
     if (target && selectedRef.current?.id !== target.id) void open(target);
-  }, [items, search, open]);
+  }, [items, search, targetOrderGroupId, open]);
 
   const assign = async (driverId: string) => {
     if (!selected) return;

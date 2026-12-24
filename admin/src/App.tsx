@@ -108,6 +108,7 @@ function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
+  const [notificationOrderGroupId, setNotificationOrderGroupId] = useState('');
   const [login, setLogin] = useState({ identifier: '', password: '' });
   const [authMode, setAuthMode] = useState<'login' | 'forgot' | 'reset' | 'mfa-verify' | 'mfa-setup' | 'mfa-recovery'>(() =>
     new URLSearchParams(window.location.search).has('resetToken') ? 'reset' : 'login',
@@ -864,6 +865,7 @@ function App() {
               onClick={() => {
                 setSection(item.id);
                 setSearch('');
+                setNotificationOrderGroupId('');
               }}
             >
               <span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-label">{item.label}</span>
@@ -915,7 +917,9 @@ function App() {
                 return;
               }
               setSection(destination);
-              setSearch(url.searchParams.get('orderId') ?? url.searchParams.get('claimId') ?? url.searchParams.get('orderGroupId') ?? url.searchParams.get('paymentId') ?? url.searchParams.get('driverId') ?? url.searchParams.get('userId') ?? url.searchParams.get('productId') ?? url.searchParams.get('shopId') ?? pathParts[1] ?? '');
+              const groupId = url.searchParams.get('orderGroupId') ?? '';
+              setNotificationOrderGroupId(destination === 'orders' ? groupId : '');
+              setSearch(url.searchParams.get('orderId') ?? url.searchParams.get('claimId') ?? url.searchParams.get('paymentId') ?? url.searchParams.get('driverId') ?? url.searchParams.get('userId') ?? url.searchParams.get('productId') ?? url.searchParams.get('shopId') ?? pathParts[1] ?? '');
               setDashboardRefresh((value) => value + 1);
             }} />}
             <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
@@ -1209,6 +1213,7 @@ function App() {
           <OrdersModule
             key={dashboardRefresh}
             search={search}
+            targetOrderGroupId={notificationOrderGroupId}
             canAssignDriver={currentUser.permissions.includes('orders.assign_driver') && currentUser.role === 'ADMIN'}
             canChangeStatus={currentUser.permissions.includes('orders.change_order_status')}
             canCancel={currentUser.permissions.includes('orders.cancel_order')}

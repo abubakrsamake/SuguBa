@@ -146,32 +146,51 @@ export class ConversationsService {
     if (user.role !== Role.CLIENT && user.role !== Role.DRIVER) throw new ForbiddenException('Messagerie réservée au client et au livreur.');
     const where = user.role === Role.CLIENT ? { customerId: user.id } : { driverId: user.id };
     const [items, total] = await Promise.all([
-      this.prisma.orderConversation.findMany({ where, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * limit, take: limit,
-        select: { id: true, orderId: true, customerId: true, driverId: true, updatedAt: true,
-          order: { select: { id: true, status: true, shop: { select: { name: true } } } },
-          customer: { select: { name: true } }, driver: { select: { id: true, name: true, phone: true, photoUrl: true } } } }),
+      this.prisma.orderConversation.findMany({
+        where, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * limit, take: limit,
+        select: {
+          id: true, customerId: true, driverId: true, updatedAt: true,
+          orders: { orderBy: { createdAt: 'desc' }, select: { order: { select: { id: true, status: true, createdAt: true, shop: { select: { name: true } } } } } },
+          customer: { select: { name: true } },
+          driver: { select: { id: true, name: true, phone: true, photoUrl: true } },
+        },
+      }),
       this.prisma.orderConversation.count({ where }),
     ]);
     const enriched = await Promise.all(items.map(async (item) => {
       const [last, unreadCount] = await Promise.all([
-        this.prisma.orderMessage.findFirst({ where: { conversationId: item.id }, orderBy: { createdAt: 'desc' }, select: { body: true, createdAt: true } }),
-        this.prisma.notification.count({ where: { userId: user.id, type: 'MESSAGE', link: `/messages?conversationId=order:${item.orderId}`, readAt: null } }),
+        this.prisma.orderMessage.findFirst({ where: { conversationId: item.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { body: true, createdAt: true, orderId: true } }),
+        this.prisma.notification.count({ where: { userId: user.id, type: 'MESSAGE', link: { in: item.orders.map(({ order }) => `/messages?conversationId=order:${order.id}`) }, readAt: null } }),
       ]);
-      return { ...item, lastMessage: last?.body ?? '', updatedAt: last?.createdAt ?? item.updatedAt, unreadCount };
+      const orders = item.orders.map(({ order }) => order);
+      const latestOrder = orders[0];
+      return {
+        ...item,
+        orderId: last?.orderId ?? latestOrder?.id ?? null,
+        order: latestOrder ?? null,
+        orders,
+        lastMessage: last?.body ?? '',
+        updatedAt: last?.createdAt ?? item.updatedAt,
+        unreadCount,
+      };
     }));
     return { items: enriched, total, page, limit };
   }
 
   async orderMessages(user: RequestUser, orderId: string, page: number, limit: number) {
     const conversation = await this.getAuthorizedOrderConversation(user, orderId);
-    await this.prisma.notification.updateMany({ where: { userId: user.id, type: 'MESSAGE', link: `/messages?conversationId=order:${orderId}`, readAt: null }, data: { readAt: new Date() } });
+    const orderLinks = conversation.orders.map(({ order }) => `/messages?conversationId=order:${order.id}`);
+    await this.prisma.notification.updateMany({ where: { userId: user.id, type: 'MESSAGE', link: { in: orderLinks }, readAt: null }, data: { readAt: new Date() } });
     const readAt = new Date();
     const readRecipientId = user.id === conversation.customerId ? conversation.driverId : conversation.customerId;
-    this.realtime.publishToUsers([readRecipientId], 'conversation:read', { kind: 'ORDER', orderId, readerId: user.id, readAt });
+    this.realtime.publishToUsers([readRecipientId], 'conversation:read', { kind: 'ORDER', conversationId: conversation.id, orderId, readerId: user.id, readAt });
     const where = { conversationId: conversation.id };
     const [items, total] = await Promise.all([
-      this.prisma.orderMessage.findMany({ where, select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } }, attachments: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true } } },
-        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit }),
+      this.prisma.orderMessage.findMany({
+        where,
+        select: { id: true, senderId: true, body: true, orderId: true, createdAt: true, sender: { select: { name: true, role: true } }, attachments: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], skip: (page - 1) * limit, take: limit,
+      }),
       this.prisma.orderMessage.count({ where }),
     ]);
     return { conversation, items: items.reverse(), total, page, limit };
@@ -183,15 +202,18 @@ export class ConversationsService {
       throw new ForbiddenException('Cette discussion est en lecture seule car la livraison est terminée.');
     }
     const message = await this.prisma.$transaction(async tx => {
-      const created = await tx.orderMessage.create({ data: { conversationId: conversation.id, senderId: user.id, body },
-        select: { id: true, senderId: true, body: true, createdAt: true, sender: { select: { name: true, role: true } } } });
+      const created = await tx.orderMessage.create({
+        data: { conversationId: conversation.id, orderId, senderId: user.id, body },
+        select: { id: true, senderId: true, body: true, orderId: true, createdAt: true, sender: { select: { name: true, role: true } } },
+      });
       await tx.orderConversation.update({ where: { id: conversation.id }, data: { updatedAt: created.createdAt } });
       return created;
     });
     const recipientId = user.id === conversation.customerId ? conversation.driverId : conversation.customerId;
-    await this.prisma.notification.create({ data: { userId: recipientId, type: 'MESSAGE', title: 'Nouveau message de livraison', message: 'Vous avez reçu un nouveau message concernant une livraison.', link: `/messages?conversationId=order:${orderId}` } });
-    this.realtime.publishToUsers([recipientId], 'message:new', { kind: 'ORDER', orderId, message });
-    await this.notifyOfflineUsers([recipientId], { title: 'Nouveau message de livraison', body: 'Vous avez reçu un nouveau message concernant une livraison.', link: `/messages?conversationId=order:${orderId}` });
+    const link = `/messages?conversationId=order:${orderId}`;
+    await this.prisma.notification.create({ data: { userId: recipientId, type: 'MESSAGE', title: 'Nouveau message de livraison', message: 'Vous avez reçu un nouveau message concernant une livraison.', link } });
+    this.realtime.publishToUsers([recipientId], 'message:new', { kind: 'ORDER', conversationId: conversation.id, orderId, message });
+    await this.notifyOfflineUsers([recipientId], { title: 'Nouveau message de livraison', body: 'Vous avez reçu un nouveau message concernant une livraison.', link });
     return message;
   }
 
@@ -329,17 +351,32 @@ export class ConversationsService {
 
   private async getAuthorizedOrderConversation(user: RequestUser, orderId: string) {
     if (user.role !== Role.CLIENT && user.role !== Role.DRIVER) throw new ForbiddenException('Accès réservé au client et au livreur.');
-    const order = await this.prisma.order.findUnique({ where: { id: orderId },
-      select: { id: true, customerId: true, driverId: true, status: true, shop: { select: { name: true } } } });
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, customerId: true, driverId: true, status: true, shop: { select: { name: true } } },
+    });
     if (!order) throw new NotFoundException('Commande introuvable.');
     const allowed = user.role === Role.CLIENT ? order.customerId === user.id : order.driverId === user.id;
     if (!allowed || !order.driverId) throw new NotFoundException('Discussion de livraison introuvable.');
-    return this.prisma.orderConversation.upsert({
-      where: { orderId }, create: { orderId, customerId: order.customerId, driverId: order.driverId },
-      update: { customerId: order.customerId, driverId: order.driverId },
-      include: { order: { select: { id: true, status: true, shop: { select: { name: true } } } },
-        customer: { select: { name: true } }, driver: { select: { name: true } } },
+    const conversation = await this.prisma.orderConversation.upsert({
+      where: { customerId_driverId: { customerId: order.customerId, driverId: order.driverId } },
+      create: { customerId: order.customerId, driverId: order.driverId },
+      update: {},
     });
+    await this.prisma.orderConversationOrder.upsert({
+      where: { orderId },
+      create: { orderId, conversationId: conversation.id },
+      update: { conversationId: conversation.id },
+    });
+    return this.prisma.orderConversation.findUniqueOrThrow({
+      where: { id: conversation.id },
+      include: {
+        orders: { orderBy: { createdAt: 'desc' }, include: { order: { select: { id: true, status: true, shop: { select: { name: true } } } } } },
+        order: { select: { id: true, status: true, shop: { select: { name: true } } } },
+        customer: { select: { name: true } },
+        driver: { select: { name: true } },
+      },
+    }).then((result) => ({ ...result, order }));
   }
 
   private async authorize(user: RequestUser, id: string, permission: string) {

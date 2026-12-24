@@ -340,12 +340,22 @@ export class ConversationsService {
   async getAttachmentFile(user: RequestUser, attachmentId: string) {
     const attachment = await this.prisma.messageAttachment.findUnique({
       where: { id: attachmentId },
-      include: { shopMessage: { select: { conversationId: true } }, orderMessage: { select: { conversation: { select: { orderId: true } } } } },
+      include: {
+        shopMessage: { select: { conversationId: true } },
+        orderMessage: { select: { conversationId: true, orderId: true } },
+      },
     });
     if (!attachment) throw new NotFoundException('Pièce jointe introuvable.');
-    if (attachment.shopMessage) await this.authorize(user, attachment.shopMessage.conversationId, PERMISSIONS.messages.view_message);
-    else if (attachment.orderMessage?.conversation?.orderId) await this.getAuthorizedOrderConversation(user, attachment.orderMessage.conversation.orderId);
-    else throw new NotFoundException('Pièce jointe introuvable.');
+    if (attachment.shopMessage) {
+      await this.authorize(user, attachment.shopMessage.conversationId, PERMISSIONS.messages.view_message);
+    } else if (attachment.orderMessage?.orderId) {
+      const currentConversation = await this.getAuthorizedOrderConversation(user, attachment.orderMessage.orderId);
+      if (currentConversation.id !== attachment.orderMessage.conversationId) {
+        throw new NotFoundException('Pièce jointe introuvable.');
+      }
+    } else {
+      throw new NotFoundException('Pièce jointe introuvable.');
+    }
     return { storageKey: attachment.storageKey, originalName: attachment.originalName, mimeType: attachment.mimeType };
   }
 
@@ -372,7 +382,6 @@ export class ConversationsService {
       where: { id: conversation.id },
       include: {
         orders: { orderBy: { createdAt: 'desc' }, include: { order: { select: { id: true, status: true, shop: { select: { name: true } } } } } },
-        order: { select: { id: true, status: true, shop: { select: { name: true } } } },
         customer: { select: { name: true } },
         driver: { select: { name: true } },
       },

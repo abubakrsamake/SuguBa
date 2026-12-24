@@ -51,8 +51,8 @@ describe('order driver conversations authorization', () => {
     prisma.orderConversation.findMany.mockResolvedValue([{
       ...conversation,
       orders: [
-        { order: { id: 'order-2', status: OrderStatus.DELIVERING, createdAt: new Date(), shop: { name: 'Boutique B' } } },
-        { order: { id: 'order-1', status: OrderStatus.DELIVERING, createdAt: new Date(), shop: { name: 'Boutique A' } } },
+        { order: { id: 'order-2', status: OrderStatus.DELIVERING, createdAt: new Date(), shop: { name: 'Boutique B' }, items: [] } },
+        { order: { id: 'order-1', status: OrderStatus.DELIVERING, createdAt: new Date(), shop: { name: 'Boutique A' }, items: [] } },
       ],
     }]);
     prisma.orderMessage.findFirst.mockResolvedValue({ body: 'Dernier message', createdAt: new Date(), orderId: 'order-2' });

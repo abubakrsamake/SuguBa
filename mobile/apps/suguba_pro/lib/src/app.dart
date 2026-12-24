@@ -69,13 +69,20 @@ class _SugubaProAppState extends ConsumerState<SugubaProApp> {
           uri.queryParameters.containsKey('orderGroupId')) {
         navigator.push(
           MaterialPageRoute<void>(
-            builder: (_) => MerchantOrdersScreen(shopId: shopId),
+            builder: (_) => MerchantOrdersScreen(
+              shopId: shopId,
+              initialOrderId: uri.queryParameters['orderId'],
+            ),
           ),
         );
       } else if (path == 'messages') {
         navigator.push(
           MaterialPageRoute<void>(
-            builder: (_) => MessagesScreen(shopId: shopId, canReply: false),
+            builder: (_) => MessagesScreen(
+              shopId: shopId,
+              canReply: false,
+              initialConversationId: uri.queryParameters['conversationId'],
+            ),
           ),
         );
       } else if (path == 'products' || path.startsWith('products/')) {

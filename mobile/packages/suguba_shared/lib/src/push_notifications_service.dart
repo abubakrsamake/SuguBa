@@ -11,7 +11,6 @@ class PushNotificationsService {
   PushNotificationsService._();
 
   static StreamSubscription<String>? _refreshSubscription;
-  static StreamSubscription<RemoteMessage>? _openedSubscription;
   static final StreamController<Map<String, String>> _tapController =
       StreamController<Map<String, String>>.broadcast();
   static Map<String, String>? _initialTap;
@@ -25,7 +24,7 @@ class PushNotificationsService {
     final messaging = FirebaseMessaging.instance;
     final initial = await messaging.getInitialMessage();
     if (initial != null) _publishTap(initial);
-    _openedSubscription = FirebaseMessaging.onMessageOpenedApp.listen(_publishTap);
+    FirebaseMessaging.onMessageOpenedApp.listen(_publishTap);
   }
 
   static Map<String, String>? takeInitialTap() {

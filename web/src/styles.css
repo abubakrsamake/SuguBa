@@ -2892,3 +2892,62 @@ body { background: #f8f9f6; }
     overflow-x: hidden;
   }
 }
+
+
+/* Ouverture d'une commande liée depuis la messagerie, sans quitter la conversation. */
+.storefront-shell .orders-modal-host{
+  position:fixed!important;
+  inset:0!important;
+  z-index:1600!important;
+  display:flex!important;
+  align-items:center!important;
+  justify-content:center!important;
+  width:100vw!important;
+  max-width:none!important;
+  height:100dvh!important;
+  max-height:100dvh!important;
+  margin:0!important;
+  padding:24px!important;
+  overflow-y:auto!important;
+  background:rgba(15,27,20,.58)!important;
+  box-sizing:border-box!important;
+}
+.storefront-shell .orders-modal-layout{
+  display:block!important;
+  width:min(900px,100%)!important;
+  max-width:900px!important;
+  max-height:calc(100dvh - 48px)!important;
+  margin:0!important;
+}
+.storefront-shell .order-detail-modal{
+  width:100%!important;
+  max-height:calc(100dvh - 48px)!important;
+  overflow-x:hidden!important;
+  overflow-y:auto!important;
+  border:1px solid var(--line)!important;
+  border-radius:16px!important;
+  box-shadow:0 24px 80px rgba(0,0,0,.24)!important;
+  overscroll-behavior:contain;
+}
+.order-detail-header-actions{display:flex;flex:none;align-items:center;gap:8px}
+.order-modal-close{
+  display:grid;
+  flex:none;
+  width:34px;
+  height:34px;
+  place-items:center;
+  border:1px solid var(--line);
+  border-radius:50%;
+  background:#fff;
+  color:var(--ink);
+  font-size:22px;
+  line-height:1;
+  cursor:pointer;
+}
+.order-modal-close:hover{border-color:#c9a92b;background:#fff9df}
+@media(max-width:560px){
+  .storefront-shell .orders-modal-host{align-items:flex-start;padding:10px!important}
+  .storefront-shell .orders-modal-layout,
+  .storefront-shell .order-detail-modal{max-height:calc(100dvh - 20px)!important}
+  .storefront-shell .order-detail-modal{border-radius:12px!important}
+}

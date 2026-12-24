@@ -74,11 +74,38 @@ export class ConversationsService {
       this.prisma.shopConversation.count({ where }),
     ]);
     const enriched = await Promise.all(items.map(async (item) => {
-      const [last, unreadCount] = await Promise.all([
+      const [last, unreadCount, linkedOrders] = await Promise.all([
         this.prisma.shopMessage.findFirst({ where: { conversationId: item.id }, orderBy: { createdAt: 'desc' }, select: { body: true, createdAt: true } }),
         this.prisma.notification.count({ where: { userId: user.id, type: 'MESSAGE', link: `/messages?conversationId=${item.id}`, readAt: null } }),
+        this.prisma.order.findMany({
+          where: { customerId: item.customerId, shopId: item.shopId },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: {
+            id: true, status: true, totalAmount: true, createdAt: true,
+            items: { select: { quantity: true, totalPrice: true, product: { select: { name: true } } } },
+          },
+        }),
       ]);
-      return { ...item, lastMessage: last?.body ?? '', updatedAt: last?.createdAt ?? item.lastMessageAt, unreadCount };
+      const orders = linkedOrders.map((order) => ({
+        id: order.id,
+        status: order.status,
+        totalAmount: order.totalAmount,
+        createdAt: order.createdAt,
+        items: order.items.map((orderItem) => ({
+          name: orderItem.product.name,
+          quantity: orderItem.quantity,
+          totalPrice: orderItem.totalPrice,
+        })),
+      }));
+      const activeOrder = orders.find(({ status }) => !['DELIVERED', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(status)) ?? orders[0] ?? null;
+      return {
+        ...item,
+        order: activeOrder,
+        orders,
+        lastMessage: last?.body ?? '',
+        updatedAt: last?.createdAt ?? item.lastMessageAt,
+        unreadCount,
+      };
     }));
     return { items: enriched, total, page, limit };
   }

@@ -15,3 +15,17 @@
 .claims-form-card{padding:20px 22px}
 .claims-sidebar{min-width:0}
 @media(max-width:760px){.customer-claims-page{padding:10px 12px 32px}.customer-claims-layout{grid-template-columns:minmax(0,1fr)}.claims-form-card{padding:16px}}
+
+
+/* Claims page inherits the exact same content width and gutters as Catalogue
+   and Boutiques from .page-shell.storefront-shell. */
+.storefront-shell .customer-claims-page{
+  width:100%!important;
+  max-width:none!important;
+  margin:0!important;
+  padding:12px 0 48px!important;
+  box-sizing:border-box;
+}
+@media(max-width:760px){
+  .storefront-shell .customer-claims-page{padding:10px 0 32px!important}
+}

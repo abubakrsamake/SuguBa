@@ -395,13 +395,13 @@ export class OrdersService {
       await notifyAdmins(this.prisma, {
         type: 'NEW_ORDER', title: 'Nouveau checkout',
         message: `Un checkout multi-boutiques vient d’être créé (${group.id.slice(0, 8)}).`,
-        link: '/orders',
+        link: `/orders?orderGroupId=${group.id}`,
       });
-      for (const shopId of shopIds) {
-        await notifyShopMembers(this.prisma, shopId, PERMISSIONS.orders.view_order, {
+      for (const shopOrder of group.orders) {
+        await notifyShopMembers(this.prisma, shopOrder.shopId, PERMISSIONS.orders.view_order, {
           type: 'NEW_ORDER', title: 'Nouvelle commande',
-          message: `Une nouvelle commande vient d’être reçue (${group.id.slice(0, 8)}).`,
-          link: '/orders',
+          message: `Une nouvelle commande vient d’être reçue (${shopOrder.id.slice(0, 8)}).`,
+          link: `/orders?orderId=${shopOrder.id}`,
         });
       }
       return group;
@@ -621,7 +621,7 @@ export class OrdersService {
       type: 'NEW_ORDER',
       title: 'Nouvelle commande',
       message: `Une nouvelle commande vient d’être créée (${createdOrder.id.slice(0, 8)}).`,
-      link: '/orders',
+      link: `/orders?orderId=${createdOrder.id}`,
     });
     await notifyShopMembers(this.prisma, dto.shopId, PERMISSIONS.orders.view_order, { type: 'NEW_ORDER', title: 'Nouvelle commande', message: `Une nouvelle commande vient d’être reçue (${createdOrder.id.slice(0, 8)}).`, link: `/orders?orderId=${createdOrder.id}` });
     return createdOrder;
@@ -1274,7 +1274,7 @@ export class OrdersService {
           link: '/orders',
         },
       }),
-      notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.change_order_status, { type: 'ORDER_STATUS_CHANGED', title: 'Mise à jour de commande', message: `La commande ${order.id.slice(0, 8)} est maintenant ${labels[status]}.`, link: '/orders' }),
+      notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.change_order_status, { type: 'ORDER_STATUS_CHANGED', title: 'Mise à jour de commande', message: `La commande ${order.id.slice(0, 8)} est maintenant ${labels[status]}.`, link: `/orders?orderId=${order.id}` }),
     ]);
     return updatedOrder;
   }

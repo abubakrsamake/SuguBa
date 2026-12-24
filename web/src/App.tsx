@@ -23,7 +23,8 @@ import { useGoogleSignIn } from './hooks/useGoogleSignIn';
 import { useCheckout } from './hooks/useCheckout';
 import { useCartData } from './hooks/useCartData';
 import { useCustomerSession } from './hooks/useCustomerSession';
-import type { View } from './types/marketplace';
+import type { Product, View } from './types/marketplace';
+import { request } from './services/api/client';
 import { useStorefrontActions } from './hooks/useStorefrontActions';
 import { useDeliveryData } from './hooks/useDeliveryData';
 import { useRestoreCustomerSession } from './hooks/useRestoreCustomerSession';
@@ -96,6 +97,30 @@ export default function App() {
     window.addEventListener('suguba:open-conversation', openConversation);
     return () => window.removeEventListener('suguba:open-conversation', openConversation);
   }, [setConversationId, setMessages, setMessagePage, setView]);
+
+  useEffect(() => {
+    const openShopFromNotification = (event: Event) => {
+      const shopId = (event as CustomEvent<{ shopId?: string }>).detail?.shopId;
+      if (!shopId) return;
+      navigateToShop(shopId, setShopPage);
+    };
+    const openProductFromNotification = (event: Event) => {
+      const productId = (event as CustomEvent<{ productId?: string }>).detail?.productId;
+      if (!productId) return;
+      void request<Product>(`/products/${productId}`, {
+        headers: token ? { Authorization: `Bearer ${token}` } : {},
+      }).then(openProduct).catch(() => {
+        setCatalogSearch(productId);
+        setView('catalog');
+      });
+    };
+    window.addEventListener('suguba:open-shop', openShopFromNotification);
+    window.addEventListener('suguba:open-product', openProductFromNotification);
+    return () => {
+      window.removeEventListener('suguba:open-shop', openShopFromNotification);
+      window.removeEventListener('suguba:open-product', openProductFromNotification);
+    };
+  }, [navigateToShop, setShopPage, openProduct, token, setCatalogSearch, setView]);
   const googleClientId = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID;
 
   const {

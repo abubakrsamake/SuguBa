@@ -61,7 +61,8 @@ export class ConversationsController {
     limits: { fileSize: 8 * 1024 * 1024 },
     fileFilter: (_req, file, callback) => {
       const allowed = ['image/jpeg', 'image/png', 'image/webp', 'audio/webm', 'audio/ogg', 'audio/mp4'];
-      callback(allowed.includes(file.mimetype) ? null : new BadRequestException('Formats acceptés : JPG, PNG, WebP et audio WebM/Ogg/MP4.'), allowed.includes(file.mimetype));
+      const mime = file.mimetype.split(';')[0].trim().toLowerCase();
+      callback(allowed.includes(mime) ? null : new BadRequestException('Formats acceptés : JPG, PNG, WebP et audio WebM/Ogg/MP4.'), allowed.includes(mime));
     },
   }))
   async attachShopMessage(
@@ -96,7 +97,8 @@ export class ConversationsController {
     limits: { fileSize: 8 * 1024 * 1024 },
     fileFilter: (_req, file, callback) => {
       const allowed = ['image/jpeg', 'image/png', 'image/webp', 'audio/webm', 'audio/ogg', 'audio/mp4'];
-      callback(allowed.includes(file.mimetype) ? null : new BadRequestException('Formats acceptés : JPG, PNG et WebP.'), allowed.includes(file.mimetype));
+      const mime = file.mimetype.split(';')[0].trim().toLowerCase();
+      callback(allowed.includes(mime) ? null : new BadRequestException('Formats acceptés : JPG, PNG, WebP et audio WebM/Ogg/MP4.'), allowed.includes(mime));
     },
   }))
   async attachOrderMessage(

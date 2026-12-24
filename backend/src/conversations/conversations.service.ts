@@ -179,7 +179,11 @@ export class ConversationsService {
         where, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * limit, take: limit,
         select: {
           id: true, customerId: true, driverId: true, updatedAt: true,
-          orders: { orderBy: { createdAt: 'desc' }, select: { order: { select: { id: true, status: true, createdAt: true, shop: { select: { name: true } } } } } },
+          orders: { orderBy: { createdAt: 'desc' }, select: { order: { select: {
+            id: true, status: true, createdAt: true, totalAmount: true,
+            shop: { select: { name: true } },
+            items: { select: { quantity: true, totalPrice: true, product: { select: { name: true } } } },
+          } } } },
           customer: { select: { name: true } },
           driver: { select: { id: true, name: true, phone: true, photoUrl: true } },
         },
@@ -191,7 +195,14 @@ export class ConversationsService {
         this.prisma.orderMessage.findFirst({ where: { conversationId: item.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { body: true, createdAt: true, orderId: true } }),
         this.prisma.notification.count({ where: { userId: user.id, type: 'MESSAGE', link: { in: item.orders.map(({ order }) => `/messages?conversationId=order:${order.id}`) }, readAt: null } }),
       ]);
-      const orders = item.orders.map(({ order }) => order);
+      const orders = item.orders.map(({ order }) => ({
+        ...order,
+        items: order.items.map((orderItem) => ({
+          name: orderItem.product.name,
+          quantity: orderItem.quantity,
+          totalPrice: orderItem.totalPrice,
+        })),
+      }));
       const latestOrder = orders[0];
       const activeOrder = orders.find(({ status }) => !['DELIVERED', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(status)) ?? latestOrder;
       return {

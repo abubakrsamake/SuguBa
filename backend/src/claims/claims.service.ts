@@ -58,7 +58,7 @@ export class ClaimsService {
       type: 'NEW_CLAIM',
       title: 'Nouvelle réclamation',
       message: input.subject,
-      link: '/customers',
+      link: `/claims?claimId=${createdClaim.id}`,
     });
     return createdClaim;
   }
@@ -139,7 +139,7 @@ export class ClaimsService {
           type: 'CLAIM_ASSIGNED',
           title: 'Réclamation affectée',
           message: `La réclamation « ${claim.subject} » vous a été affectée.`,
-          link: '/claims',
+          link: `/claims?claimId=${id}`,
         },
       });
     }
@@ -194,7 +194,7 @@ export class ClaimsService {
         message: status === ClaimStatus.RESOLVED || status === ClaimStatus.REJECTED
           ? `Votre réclamation « ${current.subject} » a été traitée : ${resolution?.trim()}.`
           : `Le statut de votre réclamation « ${current.subject} » a changé : ${status}.`,
-        link: '/?view=my-claims',
+        link: `/?view=my-claims&claimId=${id}`,
       },
     });
     if (current.assignedToId && current.assignedToId !== actor.id) {
@@ -204,7 +204,7 @@ export class ClaimsService {
           type: 'CLAIM_STATUS_CHANGED',
           title: 'Réclamation mise à jour',
           message: `La réclamation « ${current.subject} » est maintenant au statut ${status}.`,
-          link: '/claims',
+          link: `/claims?claimId=${id}`,
         },
       });
     }

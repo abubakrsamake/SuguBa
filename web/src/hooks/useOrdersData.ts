@@ -27,7 +27,7 @@ export function useOrdersData(view: View, token: string, user: User | null) {
   }, [ordersPage, token, user]);
 
   useEffect(() => {
-    if (view !== 'orders') return;
+    if (view !== 'orders' && view !== 'claims') return;
     void loadOrders();
   }, [view, loadOrders]);
 

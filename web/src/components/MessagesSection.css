@@ -50,3 +50,30 @@
   .messages-context{max-height:none!important;overflow:visible!important}
   .messages-context .messages-order-linked{max-height:none!important;overflow:visible!important}
 }
+
+
+/* Exception volontaire : seul le panneau « Commande liée » conserve son scroll. */
+.messages-context .messages-order-linked{
+  max-height:340px!important;
+  min-height:120px;
+  overflow-y:auto!important;
+  overflow-x:hidden!important;
+  overscroll-behavior:contain;
+  scrollbar-width:thin!important;
+  scrollbar-color:#cbd9ce transparent;
+}
+.messages-context .messages-order-linked::-webkit-scrollbar{
+  display:block!important;
+  width:6px!important;
+  height:auto!important;
+}
+.messages-context .messages-order-linked::-webkit-scrollbar-thumb{
+  border-radius:8px;
+  background:#cbd9ce;
+}
+@media(max-width:1120px){
+  .messages-context .messages-order-linked{max-height:300px!important;overflow-y:auto!important}
+}
+@media(max-width:760px){
+  .messages-context .messages-order-linked{max-height:300px!important;overflow-y:auto!important}
+}

@@ -15,6 +15,7 @@ type CreateClaimInput = {
   priority?: ClaimPriority;
   subject: string;
   description: string;
+  preferredResolution?: string;
 };
 type ClaimListInput = {
   page: number;
@@ -48,6 +49,7 @@ export class ClaimsService {
           priority: input.priority ?? ClaimPriority.NORMAL,
           subject: input.subject,
           description: input.description,
+          preferredResolution: input.preferredResolution,
           audits: { create: { actorId: actor.id, action: 'CREATED', note: actor.role === Role.CLIENT ? 'Réclamation déposée par le client.' : 'Réclamation créée depuis l’administration.' } },
         },
         include: this.detailInclude(),

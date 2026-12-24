@@ -209,7 +209,15 @@ export default function MessagesSection({
           </section>
           <section className="messages-context-card messages-order-linked">
             <h2>Commande liée</h2>
-            {selected?.kind === 'DRIVER' && selected.orders?.length ? selected.orders.map((order) => <div className="messages-order-summary" key={order.id}><strong>#{shortReference(order.id)}</strong><span>{order.status}</span><button type="button" className="messages-context-action" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: order.id } }))}>Voir →</button></div>) : selected?.order ? <div className="messages-order-summary"><strong>#{selected.order.reference ?? shortReference(selected.order.id)}</strong><span>{selected.order.status}</span></div> : <p className="messages-context-empty">Aucune commande liée à cette discussion.</p>}
+            {selected?.kind === 'DRIVER' && selected.orders?.length ? selected.orders.map((order) => <div className="messages-order-detail" key={order.id}>
+              <div className="messages-order-summary"><strong>Commande #{shortReference(order.id)}</strong><span>{order.status}</span></div>
+              <button type="button" className="messages-context-action" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: order.id } }))}>Consulter la commande <span>→</span></button>
+            </div>) : selected?.order ? <div className="messages-order-detail">
+              <div className="messages-order-summary"><strong>Commande #{selected.order.reference ?? shortReference(selected.order.id)}</strong><span>{selected.order.status}</span></div>
+              {selected.order.items?.length ? <div className="messages-order-items">{selected.order.items.map((item, index) => <div className="messages-order-item" key={index}><span>{item.name ?? 'Article'} <small>× {item.quantity ?? 1}</small></span>{item.totalPrice != null && <strong>{Number(item.totalPrice).toLocaleString('fr-FR')} FCFA</strong>}</div>)}</div> : null}
+              {selected.order.totalAmount != null ? <div className="messages-order-total"><span>Total commande</span><strong>{Number(selected.order.totalAmount).toLocaleString('fr-FR')} FCFA</strong></div> : null}
+              <button type="button" className="messages-context-action" onClick={() => selected.order?.id && window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: selected.order.id } }))}>Consulter la commande <span>→</span></button>
+            </div> : <p className="messages-context-empty">Aucune commande liée à cette discussion.</p>}
           </section>
           <section className="messages-context-card">
             <h2>Médias partagés</h2>{messages?.items.flatMap((message) => message.attachments ?? []).length ? <div className="messages-shared-media">{messages?.items.flatMap((message) => message.attachments ?? []).map((attachment) => <button type="button" key={attachment.id} onClick={() => void openPrivateFile(`/conversations/attachments/${attachment.id}/file`, token)}>▧ <span>{attachment.originalName}</span></button>)}</div> : <p className="messages-context-empty">Aucun média partagé dans cette page de discussion.</p>}

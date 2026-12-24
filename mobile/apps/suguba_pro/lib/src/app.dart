@@ -1,8 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:suguba_shared/suguba_shared.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:suguba_shared/suguba_shared.dart';
 
 import 'providers.dart';
 import 'screens/dashboard_screen.dart';
@@ -26,9 +26,12 @@ class _SugubaProAppState extends ConsumerState<SugubaProApp> {
   @override
   void initState() {
     super.initState();
-    _notificationSubscription = PushNotificationsService.notificationTaps.listen(_handleNotificationTap);
+    _notificationSubscription =
+        PushNotificationsService.notificationTaps.listen(_handleNotificationTap);
     Future.microtask(() {
-      _handleNotificationTap(PushNotificationsService.takeInitialTap() ?? const {});
+      _handleNotificationTap(
+        PushNotificationsService.takeInitialTap() ?? const {},
+      );
       ref.read(authControllerProvider.notifier).restore();
     });
   }
@@ -50,49 +53,35 @@ class _SugubaProAppState extends ConsumerState<SugubaProApp> {
     final session = ref.read(authControllerProvider).valueOrNull;
     final shopId = ref.read(activeShopIdProvider) ?? session?.activeShopId;
     if (data == null || session == null || shopId == null) return;
+
     final link = data['link'];
     if (link == null || link.isEmpty) return;
     final uri = Uri.tryParse('https://suguba.local$link');
     if (uri == null) return;
-    final path = uri.path.replaceAll(RegExp(r'^/+|/+
-    final auth = ref.watch(authControllerProvider);
-    ref.watch(realtimeMessagesClientProvider);
-    ref.listen(authControllerProvider, (_, next) {
-      if (next.valueOrNull != null) _openPendingNotification();
-      final me = next.valueOrNull;
-      if (me != null && ref.read(activeShopIdProvider) == null) {
-        ref.read(activeShopIdProvider.notifier).state = me.activeShopId;
-      }
-    });
-    return MaterialApp(
-      navigatorKey: _navigatorKey,
-      title: 'SuguBa Pro',
-      debugShowCheckedModeBanner: false,
-      theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B6E5A)),
-        useMaterial3: true,
-      ),
-      home: auth.when(
-        loading: () =>
-            const Scaffold(body: Center(child: CircularProgressIndicator())),
-        error: (error, __) => LoginScreen(initialError: error.toString()),
-        data: (me) =>
-            me == null ? const LoginScreen() : const DashboardScreen(),
-      ),
-    );
-  }
-}
-), '');
+
+    final path = uri.path.replaceAll(RegExp(r'^/+|/+$'), '');
     _pendingNotification = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final navigator = _navigatorKey.currentState;
       if (navigator == null) return;
-      if (path == 'orders' || uri.queryParameters.containsKey('orderId') || uri.queryParameters.containsKey('orderGroupId')) {
-        navigator.push(MaterialPageRoute<void>(builder: (_) => MerchantOrdersScreen(shopId: shopId)));
+      if (path == 'orders' ||
+          uri.queryParameters.containsKey('orderId') ||
+          uri.queryParameters.containsKey('orderGroupId')) {
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => MerchantOrdersScreen(shopId: shopId),
+          ),
+        );
       } else if (path == 'messages') {
-        navigator.push(MaterialPageRoute<void>(builder: (_) => MessagesScreen(shopId: shopId, canReply: false)));
+        navigator.push(
+          MaterialPageRoute<void>(
+            builder: (_) => MessagesScreen(shopId: shopId, canReply: false),
+          ),
+        );
       } else if (path == 'products' || path.startsWith('products/')) {
-        navigator.push(MaterialPageRoute<void>(builder: (_) => const ProductsScreen()));
+        navigator.push(
+          MaterialPageRoute<void>(builder: (_) => const ProductsScreen()),
+        );
       }
     });
   }
@@ -106,8 +95,11 @@ class _SugubaProAppState extends ConsumerState<SugubaProApp> {
       if (me != null && ref.read(activeShopIdProvider) == null) {
         ref.read(activeShopIdProvider.notifier).state = me.activeShopId;
       }
+      if (me != null) _openPendingNotification();
     });
+
     return MaterialApp(
+      navigatorKey: _navigatorKey,
       title: 'SuguBa Pro',
       debugShowCheckedModeBanner: false,
       theme: ThemeData(

@@ -47,9 +47,10 @@ class _SugubaDriverAppState extends ConsumerState<SugubaDriverApp> {
     if (link == null) return;
     final uri = Uri.tryParse('https://suguba.local$link');
     final conversation = uri?.queryParameters['conversationId'];
-    if (conversation == null || !conversation.startsWith('order:')) return;
-    final orderId = conversation.substring('order:'.length);
-    if (orderId.isEmpty) return;
+    final orderId = conversation != null && conversation.startsWith('order:')
+        ? conversation.substring('order:'.length)
+        : uri?.queryParameters['orderId'];
+    if (orderId == null || orderId.isEmpty) return;
     _pendingNotification = null;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _navigatorKey.currentState?.push(MaterialPageRoute<void>(

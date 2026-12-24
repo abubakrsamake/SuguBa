@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { request } from '../services/api/client';
-import type { Order, User, View } from '../types/marketplace';
+import type { Order, View } from '../types/marketplace';
 import './CustomerClaimsSection.css';
 
 type Claim = {
@@ -8,7 +8,7 @@ type Claim = {
   subject: string; description: string; resolution?: string | null; createdAt: string;
   order?: { id: string; status: string; totalAmount: string | number; createdAt?: string } | null;
 };
-type Props = { view: View; token: string; user: User | null; orders: Order[]; onLogin: () => void };
+type Props = { view: View; token: string; orders: Order[]; onLogin: () => void; onHome: () => void };
 
 const reasons = [
   { value: 'PRODUCT', label: 'Produit non conforme / défectueux' },
@@ -25,7 +25,7 @@ const statusLabel: Record<string, string> = {
 const dateLabel = (value: string) => new Date(value).toLocaleDateString('fr-FR', { day: '2-digit', month: 'short', year: 'numeric' });
 const ref = (id: string) => id.length > 12 ? id.slice(0, 8).toUpperCase() : id.toUpperCase();
 
-export default function CustomerClaimsSection({ view, token, user, orders, onLogin }: Props) {
+export default function CustomerClaimsSection({ view, token, orders, onLogin, onHome }: Props) {
   const [claims, setClaims] = useState<Claim[]>([]);
   const [selectedOrderId, setSelectedOrderId] = useState('');
   const [category, setCategory] = useState('PRODUCT');
@@ -95,7 +95,7 @@ export default function CustomerClaimsSection({ view, token, user, orders, onLog
 
   return (
     <main className="customer-claims-page">
-      <div className="claims-breadcrumb"><button type="button" onClick={() => window.dispatchEvent(new CustomEvent('suguba:navigate-home'))}>Accueil</button><span>›</span><span>Centre de Support</span><span>›</span><strong>Déposer une réclamation</strong></div>
+      <div className="claims-breadcrumb"><button type="button" onClick={onHome}>Accueil</button><span>›</span><span>Centre de Support</span><span>›</span><strong>Déposer une réclamation</strong></div>
       {!token ? <section className="claims-login"><h1>Centre de Support & Litiges</h1><p>Connectez-vous pour déposer et suivre vos réclamations.</p><button type="button" onClick={onLogin}>Se connecter</button></section> : (
         <div className="customer-claims-layout">
           <section className="claims-form-card">

@@ -110,7 +110,19 @@ export class DeliveryService {
         order: { select: { id: true, customerId: true, driverId: true } },
       },
     });
-    if (!confirmation) throw new NotFoundException('Aucune confirmation de livraison trouvée.');
+    if (!confirmation) {
+      // Absence de preuve/confirmation is a normal state while a delivery is in progress.
+      // Check the order and participant access before returning an empty result.
+      const order = await this.prisma.order.findUnique({
+        where: { id: orderId },
+        select: { id: true, customerId: true, driverId: true },
+      });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (user.role !== Role.ADMIN && user.id !== order.customerId && user.id !== order.driverId) {
+        throw new ForbiddenException('Vous ne pouvez pas consulter cette confirmation.');
+      }
+      return null;
+    }
     if (user.role !== Role.ADMIN && user.id !== confirmation.order.customerId && user.id !== confirmation.order.driverId) {
       throw new ForbiddenException('Vous ne pouvez pas consulter cette confirmation.');
     }

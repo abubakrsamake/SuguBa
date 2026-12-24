@@ -145,8 +145,8 @@ class _SugubaClientAppState extends ConsumerState<SugubaClientApp> {
     } else if (path == 'messages') {
       final shopId = uri.queryParameters['shopId'];
       final query = <String, String>{
-        if (shopId != null) 'shopId': shopId,
-        if (conversationId != null) 'conversationId': conversationId,
+        'shopId': ?shopId,
+        'conversationId': ?conversationId,
       };
       router.go(Uri(path: '/messages', queryParameters: query.isEmpty ? null : query).toString());
     } else if (path == 'products' || path.startsWith('products/')) {

@@ -169,3 +169,17 @@
 @media(max-width:760px){
   .storefront-shell .messages-page{margin-top:12px!important;padding:0 0 30px!important}
 }
+
+
+/* Use the shared .storefront-shell container exactly like Orders.
+   This page must not introduce its own max-width or horizontal gutters. */
+.storefront-shell .messages-page{
+  width:100%!important;
+  max-width:none!important;
+  margin:18px 0 64px!important;
+  padding:0!important;
+  box-sizing:border-box!important;
+}
+@media(max-width:560px){
+  .storefront-shell .messages-page{margin:14px 0 40px!important;padding:0!important}
+}

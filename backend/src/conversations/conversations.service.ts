@@ -164,10 +164,11 @@ export class ConversationsService {
       ]);
       const orders = item.orders.map(({ order }) => order);
       const latestOrder = orders[0];
+      const activeOrder = orders.find(({ status }) => !['DELIVERED', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(status)) ?? latestOrder;
       return {
         ...item,
-        orderId: last?.orderId ?? latestOrder?.id ?? null,
-        order: latestOrder ?? null,
+        orderId: activeOrder?.id ?? latestOrder?.id ?? null,
+        order: activeOrder ?? null,
         orders,
         lastMessage: last?.body ?? '',
         updatedAt: last?.createdAt ?? item.updatedAt,

@@ -211,12 +211,12 @@ export default function MessagesSection({
             <h2>Commande liée</h2>
             {selected?.kind === 'DRIVER' && selected.orders?.length ? selected.orders.map((order) => <div className="messages-order-detail" key={order.id}>
               <div className="messages-order-summary"><strong>Commande #{shortReference(order.id)}</strong><span>{order.status}</span></div>
-              <button type="button" className="messages-context-action" onClick={() => window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: order.id } }))}>Consulter la commande <span>→</span></button>
+              <a href="#" className="messages-context-action" onClick={(event) => { event.preventDefault(); window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: order.id } })); }}>Consulter la commande <span>→</span></a>
             </div>) : selected?.order ? <div className="messages-order-detail">
               <div className="messages-order-summary"><strong>Commande #{selected.order.reference ?? shortReference(selected.order.id)}</strong><span>{selected.order.status}</span></div>
               {selected.order.items?.length ? <div className="messages-order-items">{selected.order.items.map((item, index) => <div className="messages-order-item" key={index}><span>{item.name ?? 'Article'} <small>× {item.quantity ?? 1}</small></span>{item.totalPrice != null && <strong>{Number(item.totalPrice).toLocaleString('fr-FR')} FCFA</strong>}</div>)}</div> : null}
               {selected.order.totalAmount != null ? <div className="messages-order-total"><span>Total commande</span><strong>{Number(selected.order.totalAmount).toLocaleString('fr-FR')} FCFA</strong></div> : null}
-              <button type="button" className="messages-context-action" onClick={() => selected.order?.id && window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: selected.order.id } }))}>Consulter la commande <span>→</span></button>
+              <a href="#" className="messages-context-action" onClick={(event) => { event.preventDefault(); if (selected.order?.id) window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: selected.order.id } })); }}>Consulter la commande <span>→</span></a>
             </div> : <p className="messages-context-empty">Aucune commande liée à cette discussion.</p>}
           </section>
           <section className="messages-context-card">

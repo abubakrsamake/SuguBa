@@ -5,6 +5,7 @@ import AccountSection from './components/AccountSection';
 import FavoritesSection from './components/FavoritesSection';
 import MessagesSection from './components/MessagesSection';
 import OrdersSection from './components/OrdersSection';
+import CustomerClaimsSection from './components/CustomerClaimsSection';
 import CartSection from './components/CartSection';
 import CheckoutSection from './components/CheckoutSection';
 import ManualPaymentSection from './components/ManualPaymentSection';
@@ -370,6 +371,8 @@ export default function App() {
         submitting={paymentSubmitting}
         onSubmit={(input) => void submitManualPayment(input)}
       />}
+
+      <CustomerClaimsSection view={view} token={token} orders={orders} onLogin={() => setView('account')} onHome={() => setView('home')} />
 
       <OrdersSection
         view={view}

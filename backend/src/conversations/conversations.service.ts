@@ -1,4 +1,4 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { Role } from '@prisma/client';
 import { publicShopWhere } from '../common/shop-availability';
 import { RequestUser } from '../common/types/request-user.type';
@@ -6,6 +6,7 @@ import { PERMISSIONS, assertShopPermission, getEffectiveShopPermissions, getUser
 import { ConversationsRealtimeService } from './conversations-realtime.service';
 import { PrismaService } from '../prisma/prisma.service';
 import { notifyShopMembers } from '../notifications/notifications.service';
+import { FirebasePushService } from '../notifications/firebase-push.service';
 
 const conversationSelect = {
   id: true,
@@ -18,7 +19,24 @@ const conversationSelect = {
 
 @Injectable()
 export class ConversationsService {
-  constructor(private readonly prisma: PrismaService, private readonly realtime: ConversationsRealtimeService = new ConversationsRealtimeService()) {}
+  private readonly logger = new Logger(ConversationsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly realtime: ConversationsRealtimeService = new ConversationsRealtimeService(),
+    @Optional() private readonly push?: FirebasePushService,
+  ) {}
+
+  private async notifyOfflineUsers(userIds: string[], notification: { title: string; body: string; link?: string }) {
+    if (!this.push) return;
+    const offlineUsers = [...new Set(userIds)].filter((id) => !this.realtime.isOnline(id));
+    if (!offlineUsers.length) return;
+    try {
+      await this.push.sendToUsers(offlineUsers, notification);
+    } catch (error) {
+      this.logger.error('Échec de livraison push ; le message reste enregistré.', error instanceof Error ? error.stack : undefined);
+    }
+  }
 
   async open(user: RequestUser, shopId: string) {
     if (user.role !== Role.CLIENT && user.role !== Role.MERCHANT) {
@@ -118,6 +136,7 @@ export class ConversationsService {
         recipients = [conversation.customerId];
       }
       this.realtime.publishToUsers(recipients, 'message:new', { kind: 'SHOP', conversationId: id, message });
+      await this.notifyOfflineUsers(recipients, { title: 'Nouveau message', body: message.body, link });
     }
     return message;
   }
@@ -172,6 +191,7 @@ export class ConversationsService {
     const recipientId = user.id === conversation.customerId ? conversation.driverId : conversation.customerId;
     await this.prisma.notification.create({ data: { userId: recipientId, type: 'MESSAGE', title: 'Nouveau message de livraison', message: 'Vous avez reçu un nouveau message concernant une livraison.', link: `/messages?conversationId=order:${orderId}` } });
     this.realtime.publishToUsers([recipientId], 'message:new', { kind: 'ORDER', orderId, message });
+    await this.notifyOfflineUsers([recipientId], { title: 'Nouveau message de livraison', body: message.body, link: `/messages?conversationId=order:${orderId}` });
     return message;
   }
 

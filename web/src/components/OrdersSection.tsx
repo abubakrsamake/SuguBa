@@ -76,7 +76,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
     let active = true;
     setDetailLoading(true);
     request('/orders/' + selectedOrder.id, { headers: { Authorization: 'Bearer ' + token } })
-      .then((detail) => { if (active) setOrderDetail(detail); })
+      .then((detail) => { if (active) { setOrderDetail(detail); setNotificationOrder(detail); } })
       .catch(() => { if (active) setOrderDetail(null); })
       .finally(() => { if (active) setDetailLoading(false); });
     return () => { active = false; };

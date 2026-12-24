@@ -10,8 +10,8 @@ type OrderConversationResponse = {
   updatedAt: string;
   lastMessage?: string;
   unreadCount?: number;
-  order: { id: string; status: string; shop: { name: string } | null } | null;
-  orders: Array<{ id: string; status: string; createdAt: string; shop: { name: string } | null }>;
+  order: { id: string; status: string; shop: { name: string } | null; totalAmount?: number | string; items?: Array<{ name?: string; quantity?: number; totalPrice?: number | string }> } | null;
+  orders: Array<{ id: string; status: string; createdAt: string; shop: { name: string } | null; totalAmount?: number | string; items?: Array<{ name?: string; quantity?: number; totalPrice?: number | string }> }>;
   customer: { name: string };
   driver: { id: string; name: string; phone?: string | null; photoUrl?: string | null };
 };

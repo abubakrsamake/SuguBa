@@ -66,18 +66,24 @@ export default function MessagesSection({
   const fileInput = useRef<HTMLInputElement>(null);
   const uploadVoiceMessage = async (blob: Blob) => {
     if (!selected || !messages) return;
-    const customerId = (selected.customer as { id?: string } | undefined)?.id;
-    const ownMessages = messages.items.filter((item) => item.senderId === customerId);
-    const lastOwnMessage = ownMessages[ownMessages.length - 1];
-    if (!lastOwnMessage) { setUploadError('Envoyez d’abord un message texte pour démarrer la discussion avant le vocal.'); return; }
     const form = new FormData();
     const extension = blob.type.includes('ogg') ? 'ogg' : blob.type.includes('mp4') ? 'm4a' : 'webm';
     form.append('file', blob, 'message-vocal.' + extension);
     setVoiceBusy(true); setUploadError('');
     try {
       const isOrder = selected.id.startsWith('order:');
-      const endpoint = isOrder ? '/conversations/orders/' + selected.id.slice(6) + '/messages/' + lastOwnMessage.id + '/attachments' : '/conversations/' + selected.id + '/messages/' + lastOwnMessage.id + '/attachments';
-      await request(endpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form });
+      const messageEndpoint = isOrder
+        ? '/conversations/orders/' + selected.id.slice(6) + '/messages'
+        : '/conversations/' + selected.id + '/messages';
+      const createdMessage = await request<{ id: string }>(messageEndpoint, {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token },
+        body: JSON.stringify({ body: '🎙️ Message vocal' }),
+      });
+      const attachmentEndpoint = isOrder
+        ? '/conversations/orders/' + selected.id.slice(6) + '/messages/' + createdMessage.id + '/attachments'
+        : '/conversations/' + selected.id + '/messages/' + createdMessage.id + '/attachments';
+      await request(attachmentEndpoint, { method: 'POST', headers: { Authorization: 'Bearer ' + token }, body: form });
       onMessagePageChange(1);
     } catch (err) { setUploadError(err instanceof Error ? err.message : 'Envoi du vocal impossible.'); }
     finally { setVoiceBusy(false); }

@@ -73,6 +73,12 @@ export default function OrdersModule({ search, canAssignDriver, canChangeStatus,
   }, [refreshVisibleOrders]);
   useEffect(() => { setPage(1); }, [search, status]);
   useEffect(() => {
+    const targetId = search.trim();
+    if (!/^[0-9a-f]{8}-[0-9a-f-]{27,}$/i.test(targetId)) return;
+    const target = items.find((order) => order.id === targetId || order.orderGroup?.id === targetId);
+    if (target && selectedRef.current?.id !== target.id) void open(target);
+  }, [items, search]);
+  useEffect(() => {
     apiRequest<OrdersDashboardData>('/orders/dashboard').then(setDashboard).catch(() => setDashboard(null));
   }, []);
   useEffect(() => {

@@ -287,3 +287,43 @@
     box-sizing:border-box!important;
   }
 }
+
+
+/* Le bouton emoji reste strictement contenu dans sa colonne du composeur. */
+.messages-chat .messages-emoji-wrap{
+  box-sizing:border-box!important;
+  min-width:0!important;
+  overflow:visible;
+}
+.messages-chat .messages-emoji-wrap > .messages-tool-button{
+  display:grid!important;
+  flex:0 0 34px!important;
+  width:34px!important;
+  min-width:34px!important;
+  max-width:34px!important;
+  height:34px!important;
+  min-height:34px!important;
+  max-height:34px!important;
+  padding:0!important;
+  margin:0!important;
+  box-sizing:border-box!important;
+  line-height:1!important;
+  overflow:hidden!important;
+}
+@media(max-width:560px){
+  .messages-chat .messages-composer > .messages-emoji-wrap{
+    width:32px!important;
+    min-width:32px!important;
+    max-width:32px!important;
+    overflow:hidden!important;
+  }
+  .messages-chat .messages-emoji-wrap > .messages-tool-button{
+    flex:0 0 30px!important;
+    width:30px!important;
+    min-width:30px!important;
+    max-width:30px!important;
+    height:30px!important;
+    min-height:30px!important;
+    max-height:30px!important;
+  }
+}

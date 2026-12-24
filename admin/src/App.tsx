@@ -913,7 +913,7 @@ function App() {
                 return;
               }
               setSection(destination);
-              setSearch(url.searchParams.get('orderId') ?? url.searchParams.get('claimId') ?? url.searchParams.get('orderGroupId') ?? '');
+              setSearch(url.searchParams.get('orderId') ?? url.searchParams.get('claimId') ?? url.searchParams.get('orderGroupId') ?? url.searchParams.get('paymentId') ?? url.searchParams.get('driverId') ?? url.searchParams.get('userId') ?? url.searchParams.get('productId') ?? url.searchParams.get('shopId') ?? '');
               setDashboardRefresh((value) => value + 1);
             }} />}
             <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>

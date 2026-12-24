@@ -47,6 +47,21 @@ JOIN (
     FROM "order_conversations"
 ) AS ranked ON ranked."id" = conversation."id";
 
+WITH ranked AS (
+    SELECT
+        "id",
+        FIRST_VALUE("id") OVER (
+            PARTITION BY "customerId", "driverId"
+            ORDER BY "createdAt" ASC, "id" ASC
+        ) AS canonical_id
+    FROM "order_conversations"
+)
+UPDATE "order_conversation_orders" AS link
+SET "conversationId" = ranked.canonical_id
+FROM ranked
+WHERE link."conversationId" = ranked."id"
+  AND ranked."id" <> ranked.canonical_id;
+
 WITH latest AS (
     SELECT "customerId", "driverId", MAX("updatedAt") AS latest_updated_at
     FROM "order_conversations"

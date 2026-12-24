@@ -13,6 +13,32 @@ describe('Hybrid delivery confirmation security', () => {
     paidAt: null,
   };
 
+  it('returns null when no delivery confirmation exists for an authorized order participant', async () => {
+    const prisma = {
+      deliveryConfirmation: { findUnique: jest.fn().mockResolvedValue(null) },
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+    };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.getDeliveryConfirmation(
+      { id: 'customer-1', role: Role.CLIENT } as any,
+      'order-1',
+    )).resolves.toBeNull();
+  });
+
+  it('does not reveal whether a confirmation exists to an unrelated user', async () => {
+    const prisma = {
+      deliveryConfirmation: { findUnique: jest.fn().mockResolvedValue(null) },
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+    };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.getDeliveryConfirmation(
+      { id: 'customer-2', role: Role.CLIENT } as any,
+      'order-1',
+    )).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
   it('accepts a private proof only from the currently assigned driver and records GPS plus attestation', async () => {
     const confirmation = { id: 'confirmation-1', status: 'AWAITING_CUSTOMER', method: 'UNATTENDED_DEPOSIT' };
     const proof = { id: 'proof-1', type: 'DEPOSIT_PHOTO', createdAt: new Date(), capturedAt: new Date() };

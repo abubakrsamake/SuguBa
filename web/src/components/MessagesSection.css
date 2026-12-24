@@ -195,3 +195,37 @@
 .messages-voice-button{width:36px;height:36px;border-color:#d8e6d8;background:#fff;color:var(--green-dark);font-size:17px;transition:background .15s,border-color .15s}.messages-voice-button:hover:not(:disabled){border-color:#c9a92b;background:#fff9df}.messages-voice-button:disabled{opacity:.5;cursor:wait}.messages-voice-button.recording{border-color:#d94b3d;background:#fff0ed;color:#c6372b;animation:messages-record-pulse 1.2s ease-in-out infinite}
 @keyframes messages-record-pulse{50%{box-shadow:0 0 0 5px rgba(217,75,61,.13)}}
 @media(max-width:560px){.messages-tool-button{width:31px;height:31px}.messages-composer-actions{gap:5px}.messages-composer-actions .messages-voice-button,.messages-composer-actions .messages-send{width:33px;height:33px}.messages-emoji-picker{grid-template-columns:repeat(5,31px);width:174px}}
+
+/* Keep voice/send controls strictly inside the composer on every viewport. */
+.messages-composer,
+.messages-composer-actions,
+.messages-composer-actions .messages-tool-button,
+.messages-composer-actions .messages-send {
+  box-sizing: border-box!important;
+}
+.messages-composer-actions {
+  flex: 0 0 auto!important;
+  min-width: 0!important;
+}
+.messages-composer-actions .messages-voice-button,
+.messages-composer-actions .messages-send {
+  flex: 0 0 36px!important;
+  width: 36px!important;
+  min-width: 36px!important;
+  height: 36px!important;
+  min-height: 36px!important;
+  padding: 0!important;
+  margin: 0!important;
+  line-height: 1!important;
+}
+@media(max-width:560px) {
+  .messages-composer-actions .messages-voice-button,
+  .messages-composer-actions .messages-send {
+    flex-basis: 33px!important;
+    width: 33px!important;
+    min-width: 33px!important;
+    height: 33px!important;
+    min-height: 33px!important;
+    padding: 0!important;
+  }
+}

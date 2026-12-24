@@ -1214,6 +1214,7 @@ function App() {
             key={dashboardRefresh}
             search={search}
             targetOrderGroupId={notificationOrderGroupId}
+            onTargetOrderGroupHandled={() => setNotificationOrderGroupId('')}
             canAssignDriver={currentUser.permissions.includes('orders.assign_driver') && currentUser.role === 'ADMIN'}
             canChangeStatus={currentUser.permissions.includes('orders.change_order_status')}
             canCancel={currentUser.permissions.includes('orders.cancel_order')}

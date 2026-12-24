@@ -1443,6 +1443,7 @@ model Claim {
   status       ClaimStatus   @default(OPEN)
   subject      String
   description  String
+  preferredResolution String?
   resolution   String?
   resolvedAt   DateTime?
   closedAt     DateTime?

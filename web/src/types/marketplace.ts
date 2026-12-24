@@ -71,7 +71,7 @@ export type Order = {
   totalAmount: number | string;
   createdAt?: string;
   items?: Array<{ id: string; variantId: string; quantity: number; totalPrice: number | string }>;
-  shop: { name: string } | null;
+  shop: { id?: string; name: string } | null;
   orderGroup?: { id: string; deliveryZone: string; deliveryRegion?: string | null; deliveryCity?: string | null; deliveryCountry?: string | null; deliveryQuoteStatus: string; transportCompany?: string | null; transportQuoteNote?: string | null; transportQuoteAmount?: number | string | null } | null;
 };
 export type View = 'home' | 'catalog' | 'shops' | 'cart' | 'checkout' | 'orders' | 'product' | 'shop' | 'account' | 'favorites' | 'messages' | 'claims' | 'merchant-register' | 'merchant-space' | 'payment-orange-money' | 'payment-moov-money' | 'payment-wave';

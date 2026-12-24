@@ -384,7 +384,24 @@ export default function App() {
         total={ordersTotal}
         onRefresh={() => void loadOrders()}
         onPageChange={setOrdersPage}
-        onOpenMessages={(orderId) => {
+        onOpenShopMessages={(shopId) => void contactShop(shopId)}
+        onOpenMessages={(orderId, shopId) => {
+          if (shopId) {
+            void request<{ id: string }>('/conversations', {
+              method: 'POST',
+              headers: { Authorization: `Bearer ${token}` },
+              body: JSON.stringify({ shopId }),
+            }).then((conversation) => {
+              setConversationId(conversation.id);
+              setMessages(null);
+              setMessagePage(1);
+              setConversationPage(1);
+              setView('messages');
+            }).catch((reason: unknown) => {
+              setError(reason instanceof Error ? reason.message : 'Ouverture de la discussion boutique impossible.');
+            });
+            return;
+          }
           if (orderId) {
             setConversationId(`order:${orderId}`);
             setMessages(null);

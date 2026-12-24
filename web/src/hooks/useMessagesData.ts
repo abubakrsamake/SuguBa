@@ -4,7 +4,7 @@ import type { ApiPage, Conversation, Message, View } from '../types/marketplace'
 
 type OrderConversationResponse = {
   id: string;
-  orderId: string;
+  orderId: string | null;
   customerId: string;
   driverId: string;
   updatedAt: string;
@@ -52,19 +52,23 @@ export function useMessagesData(
     ]).then(([shopPage, orderPage]) => {
       if (controller.signal.aborted) return;
       const shopItems = shopPage.items.map((item) => ({ ...item, kind: 'SHOP' as const }));
-      const driverItems: Conversation[] = orderPage.items.map((item) => ({
-        id: `order:${item.orderId}`,
-        kind: 'DRIVER',
-        orderId: item.orderId,
-        customer: { id: item.customerId, name: item.customer.name },
-        driver: { id: item.driverId, name: item.driver.name },
-        shop: item.order.shop ?? undefined,
-        order: item.order ? { id: item.order.id, status: item.order.status } : undefined,
-        orders: item.orders,
-        updatedAt: item.updatedAt,
-        lastMessage: item.lastMessage,
-        unreadCount: item.unreadCount,
-      }));
+      const driverItems: Conversation[] = orderPage.items.flatMap((item) => {
+        const orderId = item.orderId ?? item.orders[0]?.id;
+        if (!orderId) return [];
+        return [{
+          id: `order:${orderId}`,
+          kind: 'DRIVER' as const,
+          orderId,
+          customer: { id: item.customerId, name: item.customer.name },
+          driver: { id: item.driverId, name: item.driver.name },
+          shop: item.order?.shop ?? item.orders[0]?.shop ?? undefined,
+          order: item.order ? { id: item.order.id, status: item.order.status } : undefined,
+          orders: item.orders,
+          updatedAt: item.updatedAt,
+          lastMessage: item.lastMessage,
+          unreadCount: item.unreadCount,
+        }];
+      });
       const combined = [...shopItems, ...driverItems].sort((a, b) =>
         new Date(b.updatedAt ?? b.lastMessageAt ?? 0).getTime()
         - new Date(a.updatedAt ?? a.lastMessageAt ?? 0).getTime()

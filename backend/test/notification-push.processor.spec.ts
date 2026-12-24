@@ -20,7 +20,11 @@ describe('NotificationPushProcessor', () => {
 
   it('rejects unknown notification job types so they are not silently discarded', async () => {
     const processor = new NotificationPushProcessor({ sendToUsers: jest.fn() } as any);
-    const job = { id: 'bad-job', name: 'unknown', data: { userIds: [], notification: { title: '', body: '' } } } as Job<NotificationPushJob>;
+    const job = {
+      id: 'bad-job',
+      name: 'unknown',
+      data: { userIds: [], notification: { title: '', body: '' } },
+    } as unknown as Job<NotificationPushJob>;
     await expect(processor.process(job)).rejects.toThrow('Type de tâche de notification non pris en charge');
   });
 });

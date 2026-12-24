@@ -100,7 +100,7 @@ describe('order driver conversations authorization', () => {
       id: 'message-1', senderId: client.id, body: 'Je suis disponible.',
     });
     expect(create).toHaveBeenCalledWith(expect.objectContaining({
-      data: { conversationId: conversation.id, senderId: client.id, body: 'Je suis disponible.' },
+      data: { conversationId: conversation.id, orderId: order.id, senderId: client.id, body: 'Je suis disponible.' },
     }));
     expect(update).toHaveBeenCalledWith({
       where: { id: conversation.id }, data: { updatedAt: createdAt },

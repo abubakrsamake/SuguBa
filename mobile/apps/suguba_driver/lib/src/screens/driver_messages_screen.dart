@@ -149,9 +149,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
           title: Text((c['customer'] as Map?)?['name']?.toString() ?? 'Client'),
           subtitle: Text(_onlineUserIds.contains(((c['customer'] as Map?)?['id'])?.toString())
               ? 'Client en ligne'
-              : (c['lastMessage']?.toString().isNotEmpty == true
-                  ? c['lastMessage'].toString()
-                  : 'Commande ${c['orderId']}')),
+              : '${(c['orders'] as List? ?? const []).length} commande(s) · ${c['lastMessage']?.toString().isNotEmpty == true ? c['lastMessage'] : 'Ouvrir la discussion'}'),
           trailing: ((c['unreadCount'] as num?)?.toInt() ?? 0) > 0
               ? CircleAvatar(
                   radius: 12,
@@ -173,7 +171,10 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
           ListTile(
             dense: true,
             title: Text((m['sender'] as Map?)?['name']?.toString() ?? 'Utilisateur'),
-            subtitle: Text(m['body']?.toString() ?? ''),
+            subtitle: Text([
+              if (m['orderId'] != null) 'Commande #${m['orderId'].toString().substring(m['orderId'].toString().length > 8 ? m['orderId'].toString().length - 8 : 0)}',
+              m['body']?.toString() ?? '',
+            ].where((part) => part.isNotEmpty).join(' · ')),
             trailing: m['senderId'] == ref.read(driverAuthProvider).valueOrNull?.id
                 ? const Icon(Icons.done_all, size: 16) : null,
           ),

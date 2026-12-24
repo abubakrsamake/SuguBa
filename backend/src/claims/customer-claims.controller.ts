@@ -13,6 +13,7 @@ const createCustomerClaimSchema = z.object({
   priority: z.nativeEnum(ClaimPriority).optional(),
   subject: z.string().trim().min(4).max(160),
   description: z.string().trim().min(10).max(5000),
+  preferredResolution: z.enum(['EXCHANGE', 'REFUND', 'VOUCHER']).optional(),
 });
 
 @Controller('customer/claims')

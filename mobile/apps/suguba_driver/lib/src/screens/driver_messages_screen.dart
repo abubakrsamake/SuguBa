@@ -101,6 +101,61 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
     }
   }
 
+  Future<void> _selectConversation(Map<String, dynamic> conversation) async {
+    final orders = (conversation['orders'] as List? ?? const [])
+        .map((raw) => Map<String, dynamic>.from(raw as Map))
+        .where((order) => order['id'] != null)
+        .toList();
+    final fallbackOrderId = conversation['orderId']?.toString();
+
+    String? selectedId;
+    if (orders.length <= 1) {
+      selectedId = orders.isNotEmpty ? orders.first['id'].toString() : fallbackOrderId;
+    } else {
+      selectedId = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        builder: (sheetContext) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: [
+              Text('Choisir la commande', style: Theme.of(sheetContext).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              for (final order in orders)
+                ListTile(
+                  leading: const Icon(Icons.receipt_long_outlined),
+                  title: Text('Commande #${order['id'].toString().substring(order['id'].toString().length > 8 ? order['id'].toString().length - 8 : 0)}'),
+                  subtitle: Text('${order['shop'] is Map ? (order['shop'] as Map)['name'] ?? 'Boutique' : 'Boutique'} · ${_orderStatusLabel(order['status']?.toString())}'),
+                  onTap: () => Navigator.of(sheetContext).pop(order['id'].toString()),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (!mounted || selectedId == null || selectedId.isEmpty) return;
+    setState(() {
+      _selectedOrderId = selectedId;
+      _messages = [];
+      _error = null;
+    });
+    await _load();
+  }
+
+  String _orderStatusLabel(String? status) {
+    switch (status) {
+      case 'CONFIRMED': return 'À démarrer';
+      case 'DELIVERING': return 'En cours de livraison';
+      case 'DELIVERED': return 'Livrée';
+      case 'CANCELLED': return 'Annulée';
+      case 'PARTIALLY_REFUNDED': return 'Partiellement remboursée';
+      case 'REFUNDED': return 'Remboursée';
+      default: return status ?? 'Statut inconnu';
+    }
+  }
+
   void _onMessageChanged(String value) {
     final referenceId = _selectedOrderId;
     if (referenceId == null) return;
@@ -162,10 +217,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
                 )
               : null,
           selected: _selectedOrderId == c['orderId'],
-          onTap: () {
-            setState(() { _selectedOrderId = c['orderId'] as String; _messages = []; });
-            _load();
-          },
+          onTap: () => _selectConversation(c),
         ),
       if (_selectedOrderId != null) ...[
         const Divider(),

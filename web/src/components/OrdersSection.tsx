@@ -415,14 +415,17 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                       <div className="order-proof-summary">
                         {deliveryConfirmation.proofs.map((proof: any) => (
                           <p key={proof.id}>
-                            <strong>Preuve de remise</strong> · {proof.capturedAt ? new Date(proof.capturedAt).toLocaleString('fr-FR') : 'Date non renseignée'}
+                            <strong>{proof.type === 'HANDOVER_SIGNATURE' ? 'Signature électronique du livreur' : proof.type === 'DEPOSIT_PHOTO' ? 'Photo du dépôt sans présence' : 'Preuve de remise'}</strong> · {proof.capturedAt ? new Date(proof.capturedAt).toLocaleString('fr-FR') : 'Date non renseignée'}
                             {proof.latitude != null && proof.longitude != null ? ` · GPS ${Number(proof.latitude).toFixed(5)}, ${Number(proof.longitude).toFixed(5)}` : ''}
-                            {proof.attestationText && <span> · Attestation du livreur : {proof.attestationText}</span>}{' '}<button type="button" onClick={() => void openPrivateFile('/delivery/orders/' + selectedOrder.id + '/proofs/' + proof.id + '/file', token).catch((reason) => setActionError(reason instanceof Error ? reason.message : 'Ouverture de la preuve impossible.'))}>Voir la photo</button>
+                            {proof.attestationText && <span> · Attestation du livreur : {proof.attestationText}</span>}{' '}<button type="button" onClick={() => void openPrivateFile('/delivery/orders/' + selectedOrder.id + '/proofs/' + proof.id + '/file', token).catch((reason) => setActionError(reason instanceof Error ? reason.message : 'Ouverture de la preuve impossible.'))}>{proof.type === 'HANDOVER_SIGNATURE' ? 'Voir la signature' : 'Voir la photo'}</button>
                           </p>
                         ))}
                       </div>
                     )}
-                    {deliveryConfirmation?.status !== 'DISPUTED' && deliveryConfirmation?.status !== 'APPROVED' && (
+                    {deliveryConfirmation?.status === 'AWAITING_CUSTOMER' && !deliveryConfirmation?.proofs?.some((proof: any) => proof.type === 'HANDOVER_SIGNATURE' || proof.type === 'DEPOSIT_PHOTO') && (
+                      <p>En attente de la preuve de remise du livreur.</p>
+                    )}
+                    {deliveryConfirmation?.status === 'AWAITING_CUSTOMER' && deliveryConfirmation?.proofs?.some((proof: any) => proof.type === 'HANDOVER_SIGNATURE' || proof.type === 'DEPOSIT_PHOTO') && (
                       <div className="order-confirmation-actions">
                         <button type="button" disabled={deliveryActionBusy} onClick={() => void confirmReceipt()}>
                           {deliveryActionBusy ? 'Traitement…' : 'Confirmer la réception'}

@@ -601,6 +601,7 @@ model DeliveryProof {
   uploadedById   String
   type           DeliveryProofType
   storageKey     String           @unique
+  idempotencyKey String?          @unique
   mimeType       String
   fileSize       Int
   attestationText String?          @db.Text

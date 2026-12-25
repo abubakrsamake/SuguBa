@@ -229,6 +229,12 @@ class DeliveryProofQueue {
 
   Future<List<DeliveryProofQueueItem>> readAll() async {
     final file = await _queueFile();
+    final temporary = File('${file.path}.tmp');
+    if (!await file.exists() && await temporary.exists()) {
+      await temporary.rename(file.path);
+    } else if (await file.exists() && await temporary.exists()) {
+      await temporary.delete();
+    }
     if (!await file.exists()) return [];
     final decoded = jsonDecode(await file.readAsString());
     if (decoded is! List) {

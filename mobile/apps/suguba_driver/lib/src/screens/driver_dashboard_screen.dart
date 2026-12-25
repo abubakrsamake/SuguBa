@@ -689,7 +689,8 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
       return;
     }
     if (photo == null) return; // Le livreur a annulé la prise de photo.
-    final capturedAt = DateTime.now().toUtc();    final photoPath = photo.path;
+    final capturedAt = DateTime.now().toUtc();
+    final photoPath = photo.path;
     final photoSize = await photo.length();
     if (photoPath.isEmpty) {
       if (mounted) {

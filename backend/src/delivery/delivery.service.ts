@@ -180,7 +180,7 @@ export class DeliveryService {
         include: { confirmation: { select: { id: true, orderId: true, status: true, method: true } } },
       });
       if (previousProof) {
-        if (previousProof.uploadedById !== user.id || previousProof.confirmation.orderId !== orderId) {
+        if (previousProof.uploadedById !== user.id || previousProof.confirmation.orderId !== orderId || previousProof.type !== 'DEPOSIT_PHOTO') {
           throw new ConflictException('Cette clé de transmission est déjà utilisée.');
         }
         return {
@@ -283,7 +283,7 @@ export class DeliveryService {
         include: { confirmation: { select: { id: true, orderId: true, status: true, method: true } } },
       });
       if (previousProof) {
-        if (previousProof.uploadedById !== user.id || previousProof.confirmation.orderId !== orderId) {
+        if (previousProof.uploadedById !== user.id || previousProof.confirmation.orderId !== orderId || previousProof.type !== 'HANDOVER_SIGNATURE') {
           throw new ConflictException('Cette clé de transmission est déjà utilisée.');
         }
         return {

@@ -3021,3 +3021,9 @@ body { background: #f8f9f6; }
 .authorization-feedback,.authorization-success{margin:9px 0 0;font-size:.72rem}
 .authorization-success{color:#176b45}
 @media(max-width:560px){.order-deposit-authorization{margin:0 10px 12px;padding:11px}.order-deposit-heading{flex-direction:column}.authorization-coordinate-fields{grid-template-columns:1fr}}
+
+
+.authorization-current-actions,.authorization-form-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:4px}
+.authorization-edit,.authorization-cancel-edit{width:max-content;max-width:100%;padding:8px 11px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--brand-deep);font-size:.72rem;font-weight:650}
+.authorization-cancel-edit{color:var(--muted-ink)}
+.authorization-current-actions .authorization-revoke{margin-top:0}

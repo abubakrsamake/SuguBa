@@ -200,7 +200,7 @@ export default function MessagesSection({
             {filtered.map((item) => {
               const name = item.kind === 'DRIVER' ? (item.driver?.name ?? 'Livreur') : (item.shop?.name ?? item.customer?.name ?? 'Discussion SuguBa');
               const unread = Number(item.unreadCount ?? 0);
-              return <button type="button" key={item.id} className={'messages-conversation' + (item.id === conversationId ? ' selected' : '')} onClick={() => onConversationSelect(item.id)}>
+              return <button type="button" key={item.id} className={'messages-conversation' + (item.id === conversationId || item.id === selectedBase?.id ? ' selected' : '')} onClick={() => onConversationSelect(item.id)}>
                 <span className="messages-avatar">{(item.kind === 'DRIVER' ? item.driver?.photoUrl : item.shop?.logoUrl) ? <img src={(item.kind === 'DRIVER' ? item.driver?.photoUrl : item.shop?.logoUrl) ?? undefined} alt="" /> : name.slice(0, 1).toLocaleUpperCase('fr')}</span>
                 <span className="messages-conversation-copy"><span className="messages-conversation-top"><strong>{name}{item.shop?.isVerified && <span className="messages-verified" aria-label="Vérifiée">✓</span>}</strong><time>{formatTime(item.updatedAt)}</time></span><span className="messages-last-message">{item.lastMessage || (item.kind === 'DRIVER' ? 'Discussion liée à la livraison' : 'Ouvrir la conversation')}{item.kind === 'DRIVER' && item.orders?.length ? ` · ${item.orders.length} commande(s)` : ''}</span></span>
                 {unread > 0 && <span className="messages-unread">{unread}</span>}

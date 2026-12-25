@@ -45,6 +45,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   const [deliveryConfirmation, setDeliveryConfirmation] = useState<any>(null);
   const [deliveryActionBusy, setDeliveryActionBusy] = useState(false);
   const [depositAuthorization, setDepositAuthorization] = useState<any>(null);
+  const [authorizationEditing, setAuthorizationEditing] = useState(false);
   const [authorizationLoading, setAuthorizationLoading] = useState(false);
   const [authorizationBusy, setAuthorizationBusy] = useState(false);
   const [depositAddress, setDepositAddress] = useState('');
@@ -168,6 +169,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
     }).then((value) => {
       if (!active) return;
       setDepositAuthorization(value);
+      setAuthorizationEditing(false);
       if (value) {
         setDepositAddress(value.depositAddress ?? '');
         setDepositInstructions(value.depositInstructions ?? '');
@@ -216,6 +218,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
         }),
       });
       setDepositAuthorization(value);
+      setAuthorizationEditing(false);
       setAuthorizationMessage('Votre autorisation de dépôt sans présence est enregistrée.');
       onRefresh();
     } catch (reason) {
@@ -232,6 +235,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
         method: 'DELETE', headers: { Authorization: 'Bearer ' + token },
       });
       setDepositAuthorization(null);
+      setAuthorizationEditing(false);
       setAuthorizationMessage('L’autorisation a été retirée. Le livreur ne peut plus effectuer de dépôt sans présence.');
       onRefresh();
     } catch (reason) {
@@ -367,11 +371,14 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                         {depositAuthorization.depositInstructions && <p>Consignes : {depositAuthorization.depositInstructions}</p>}
                         {(depositAuthorization.latitude != null && depositAuthorization.longitude != null) && <small>GPS : {Number(depositAuthorization.latitude).toFixed(5)}, {Number(depositAuthorization.longitude).toFixed(5)}</small>}
                         {(depositAuthorization.recipientName || depositAuthorization.recipientPhone) && <small>Tiers désigné : {[depositAuthorization.recipientName, depositAuthorization.recipientPhone].filter(Boolean).join(' · ')}</small>}
-                        <button type="button" className="authorization-revoke" disabled={authorizationBusy || authorizationLoading || !!deliveryConfirmation?.proofs?.length} onClick={() => void revokeDepositAuthorization()}>{authorizationBusy ? 'Traitement…' : 'Retirer l’autorisation'}</button>
+                        <div className="authorization-current-actions">
+                          <button type="button" className="authorization-edit" disabled={authorizationBusy || authorizationLoading || !!deliveryConfirmation?.proofs?.length} onClick={() => { setAuthorizationEditing(true); setAuthorizationMessage(''); setAuthorizationError(''); }}>{'Modifier les consignes'}</button>
+                          <button type="button" className="authorization-revoke" disabled={authorizationBusy || authorizationLoading || !!deliveryConfirmation?.proofs?.length} onClick={() => void revokeDepositAuthorization()}>{authorizationBusy ? 'Traitement…' : 'Retirer l’autorisation'}</button>
+                        </div>
                         {deliveryConfirmation?.proofs?.length > 0 && <small>Une preuve a déjà été soumise : le retrait doit être demandé au support.</small>}
                       </div>
                     )}
-                    {!authorizationLoading && !depositAuthorization && (
+                    {!authorizationLoading && (!depositAuthorization || authorizationEditing) && (
                       <div className="authorization-form">
                         <label>Adresse précise du dépôt<input value={depositAddress} onChange={(event) => setDepositAddress(event.target.value)} placeholder="Ex. : chez le gardien, entrée B, immeuble…" maxLength={500} /></label>
                         <label>Consignes complémentaires<textarea value={depositInstructions} onChange={(event) => setDepositInstructions(event.target.value)} placeholder="Précisez où et comment laisser le colis en sécurité." maxLength={2000} rows={2} /></label>
@@ -384,7 +391,7 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                           <label>Téléphone du tiers (facultatif)<input value={recipientPhone} onChange={(event) => setRecipientPhone(event.target.value)} placeholder="+223…" maxLength={32} /></label>
                         </div>
                         <p className="authorization-disclaimer">En enregistrant, vous autorisez explicitement le dépôt à cette adresse même en votre absence. Le livreur devra fournir une photo, sa position GPS et l’heure du dépôt. La commande ne sera pas clôturée automatiquement.</p>
-                        <button type="button" className="authorization-save" disabled={authorizationBusy || authorizationLoading || !depositAddress.trim()} onClick={() => void saveDepositAuthorization()}>{authorizationBusy ? 'Enregistrement…' : 'Autoriser le dépôt sans présence'}</button>
+                        <button type="button" className="authorization-save" disabled={authorizationBusy || authorizationLoading || !depositAddress.trim()} onClick={() => void saveDepositAuthorization()}>{authorizationBusy ? 'Enregistrement…' : depositAuthorization ? 'Enregistrer les modifications' : 'Autoriser le dépôt sans présence'}</button>
                       </div>
                     )}
                   </section>

@@ -91,7 +91,20 @@ export function useMessagesData(
       request<ApiPage<Message>>(`${target}?page=${messagePage}&limit=20`, {
         headers, signal: controller.signal,
       }).then((result) => {
-        if (!controller.signal.aborted) setMessages(result);
+        if (!controller.signal.aborted) {
+          setMessages(result);
+          if (isOrderConversation) {
+            const readOrderId = conversationId.slice(6);
+            setConversations((current) => current ? {
+              ...current,
+              items: current.items.map((item) => {
+                if (item.kind !== 'DRIVER' || !item.orders?.some((order) => order.id === readOrderId)) return item;
+                const orders = item.orders.map((order) => order.id === readOrderId ? { ...order, unreadCount: 0 } : order);
+                return { ...item, orders, unreadCount: orders.reduce((total, order) => total + Number(order.unreadCount ?? 0), 0) };
+              }),
+            } : current);
+          }
+        }
       }).catch((err: unknown) => {
         if (!controller.signal.aborted) setSectionError(err instanceof Error ? err.message : 'Messages indisponibles.');
       });

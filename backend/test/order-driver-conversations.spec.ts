@@ -67,6 +67,15 @@ describe('order driver conversations authorization', () => {
   it('allows the order owner to read the assigned-driver conversation', async () => {
     const { prisma, service } = setup();
     await expect(service.orderMessages(client, order.id, 1, 20)).resolves.toMatchObject({ conversation });
+    expect(prisma.orderMessage.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { conversationId: conversation.id, orderId: order.id },
+    }));
+    expect(prisma.orderMessage.count).toHaveBeenCalledWith({
+      where: { conversationId: conversation.id, orderId: order.id },
+    });
+    expect(prisma.notification.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { userId: client.id, type: 'MESSAGE', link: `/messages?conversationId=order:${order.id}`, readAt: null },
+    }));
     expect(prisma.orderConversation.upsert).toHaveBeenCalledWith(expect.objectContaining({
       where: { customerId_driverId: { customerId: 'client-1', driverId: 'driver-current' } },
       create: { customerId: 'client-1', driverId: 'driver-current' },

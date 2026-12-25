@@ -50,15 +50,17 @@ describe('order driver conversations authorization', () => {
     const { prisma, service } = setup();
     prisma.orderConversation.findMany.mockResolvedValue([{
       ...conversation,
+      // Deliberately return links in the opposite order: the selection must use
+      // Order.createdAt, not OrderConversationOrder.createdAt / relation order.
       orders: [
-        { order: { id: 'order-2', status: OrderStatus.DELIVERING, createdAt: new Date(), shop: { name: 'Boutique B' }, items: [] } },
-        { order: { id: 'order-1', status: OrderStatus.DELIVERING, createdAt: new Date(), shop: { name: 'Boutique A' }, items: [] } },
+        { order: { id: 'order-2', status: OrderStatus.DELIVERING, createdAt: new Date('2026-12-22T10:00:00.000Z'), shop: { name: 'Boutique B' }, items: [] } },
+        { order: { id: 'order-1', status: OrderStatus.DELIVERING, createdAt: new Date('2026-12-24T10:00:00.000Z'), shop: { name: 'Boutique A' }, items: [] } },
       ],
     }]);
     prisma.orderMessage.findFirst.mockResolvedValue({ body: 'Dernier message', createdAt: new Date(), orderId: 'order-2' });
     await expect(service.listOrderConversations(client, 1, 20)).resolves.toMatchObject({
       total: 1,
-      items: [{ id: conversation.id, orders: [{ id: 'order-2' }, { id: 'order-1' }], orderId: 'order-2', lastMessage: 'Dernier message' }],
+      items: [{ id: conversation.id, orders: [{ id: 'order-1' }, { id: 'order-2' }], orderId: 'order-1', lastMessage: 'Dernier message' }],
     });
   });
 

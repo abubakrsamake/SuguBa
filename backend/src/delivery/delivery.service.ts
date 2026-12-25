@@ -381,15 +381,21 @@ export class DeliveryService {
       if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('Cette commande n’est pas en cours de livraison.');
       if (!order.driverId) throw new ConflictException('Aucun livreur n’est affecté à cette commande.');
       const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
-      if (!existing || existing.method !== DeliveryConfirmationMode.CUSTOMER_PRESENT || existing.status !== 'AWAITING_CUSTOMER') {
-        throw new ConflictException('La signature électronique du livreur est obligatoire avant votre confirmation.');
+      if (!existing || existing.status !== 'AWAITING_CUSTOMER') {
+        throw new ConflictException('Aucune preuve de remise en attente de votre confirmation.');
       }
-      const handoverSignature = await tx.deliveryProof.findFirst({
-        where: { confirmationId: existing.id, type: 'HANDOVER_SIGNATURE' },
+      const requiredProofType = existing.method === DeliveryConfirmationMode.CUSTOMER_PRESENT
+        ? 'HANDOVER_SIGNATURE'
+        : 'DEPOSIT_PHOTO';
+      const handoverProof = await tx.deliveryProof.findFirst({
+        where: { confirmationId: existing.id, type: requiredProofType },
         select: { id: true },
       });
-      if (!handoverSignature) throw new ConflictException('La signature électronique du livreur est introuvable.');
-      if (existing?.status === 'DISPUTED') throw new ConflictException('Un litige bloque la confirmation. Contactez le support.');
+      if (!handoverProof) {
+        throw new ConflictException(requiredProofType === 'HANDOVER_SIGNATURE'
+          ? 'La signature électronique du livreur est obligatoire avant votre confirmation.'
+          : 'La photo de dépôt autorisée est obligatoire avant votre confirmation.');
+      }
       if (existing?.status === 'APPROVED') {
         throw new ConflictException('La livraison est déjà confirmée.');
       }

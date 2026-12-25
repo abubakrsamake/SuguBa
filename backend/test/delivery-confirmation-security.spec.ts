@@ -48,6 +48,10 @@ describe('Hybrid delivery confirmation security', () => {
         findUnique: jest.fn().mockResolvedValue(null),
         upsert: jest.fn().mockResolvedValue(confirmation),
       },
+      deliveryAuthorization: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'authorization-1', version: 1, latitude: 12.6392, longitude: -8.0029 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
       deliveryProof: { create: jest.fn().mockResolvedValue(proof) },
       notification: { create: jest.fn().mockResolvedValue({}) },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
@@ -84,6 +88,93 @@ describe('Hybrid delivery confirmation security', () => {
     }));
     expect(tx.notification.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({ userId: 'customer-1', type: 'DELIVERY_PROOF_SUBMITTED' }),
+    }));
+  });
+
+  it('refuses an unattended deposit when the customer has not authorized it', async () => {
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+      deliveryAuthorization: { findFirst: jest.fn().mockResolvedValue(null), updateMany: jest.fn() },
+      deliveryConfirmation: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn() },
+      deliveryProof: { create: jest.fn() },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    await expect(service.submitUnattendedDeliveryProof(
+      { id: 'driver-1', role: Role.DRIVER } as any,
+      'order-1',
+      { filename: 'proof-file-key', mimetype: 'image/jpeg', size: 1234 },
+      { latitude: 12, longitude: -8, capturedAt: new Date(), attestation: 'Colis déposé à la réception comme convenu avec le client.' },
+    )).rejects.toBeInstanceOf(ConflictException);
+
+    expect(tx.deliveryProof.create).not.toHaveBeenCalled();
+    expect(tx.deliveryAuthorization.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('creates a versioned authorization only for the owning customer', async () => {
+    const authorization = { id: 'authorization-1', orderId: 'order-1', customerId: 'customer-1', version: 1, status: 'ACTIVE' };
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+      deliveryConfirmation: { findUnique: jest.fn().mockResolvedValue(null) },
+      deliveryAuthorization: {
+        findFirst: jest.fn().mockResolvedValue(null),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        create: jest.fn().mockResolvedValue(authorization),
+      },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+      notification: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    await expect(service.authorizeUnattendedDeposit(
+      { id: 'customer-1', role: Role.CLIENT } as any,
+      'order-1',
+      { depositAddress: 'Réception de l’immeuble', latitude: 12, longitude: -8 },
+    )).resolves.toEqual(authorization);
+    expect(tx.deliveryAuthorization.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ customerId: 'customer-1', version: 1, status: 'ACTIVE' }),
+    }));
+  });
+
+  it('rejects authorization attempts from a different customer', async () => {
+    const tx = { order: { findUnique: jest.fn().mockResolvedValue(order) } };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    await expect(service.authorizeUnattendedDeposit(
+      { id: 'customer-2', role: Role.CLIENT } as any,
+      'order-1',
+      { depositAddress: 'Réception de l’immeuble' },
+    )).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('revokes an active authorization before proof submission', async () => {
+    const authorization = { id: 'authorization-1', version: 1, status: 'ACTIVE' };
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+      deliveryConfirmation: { findUnique: jest.fn().mockResolvedValue(null) },
+      deliveryAuthorization: {
+        findFirst: jest.fn().mockResolvedValue(authorization),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    const result = await service.revokeUnattendedDepositAuthorization(
+      { id: 'customer-1', role: Role.CLIENT } as any,
+      'order-1',
+    );
+    expect(result.status).toBe('REVOKED');
+    expect(tx.deliveryAuthorization.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'authorization-1', status: 'ACTIVE' },
     }));
   });
 
@@ -206,6 +297,10 @@ describe('Hybrid delivery confirmation security', () => {
       deliveryConfirmation: {
         findUnique: jest.fn().mockResolvedValue({ id: 'confirmation-1', status: 'CLOSED' }),
         upsert: jest.fn().mockResolvedValue({ id: 'confirmation-1', status: 'AWAITING_CUSTOMER' }),
+      },
+      deliveryAuthorization: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'authorization-2', version: 2, latitude: 12, longitude: -8 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       deliveryProof: { create: jest.fn().mockResolvedValue({ id: 'proof-new', createdAt: new Date(), capturedAt: new Date() }) },
       notification: { create: jest.fn().mockResolvedValue({}) },

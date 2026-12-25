@@ -2997,3 +2997,27 @@ body { background: #f8f9f6; }
     right:10px!important;
   }
 }
+
+
+/* Customer-controlled authorization for unattended delivery deposits. */
+.order-deposit-authorization{margin:0 16px 15px;padding:14px;border:1px solid #dfe9df;border-radius:12px;background:#fbfdf9}
+.order-deposit-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.order-deposit-heading>div{min-width:0}
+.order-deposit-heading strong{font-size:.84rem;color:var(--ink)}
+.order-deposit-heading p,.authorization-disclaimer{margin-top:5px;color:var(--muted-ink);font-size:.72rem;line-height:1.5}
+.authorization-status{flex:0 0 auto;padding:5px 8px;border-radius:999px;background:#f0f1ed;color:#66736b;font-size:.66rem;font-weight:700}
+.authorization-status.active{background:#e5f5e9;color:#176b45}
+.authorization-form{display:grid;gap:10px;margin-top:12px}
+.authorization-form label{display:grid;gap:5px;color:var(--ink);font-size:.72rem;font-weight:650}
+.authorization-form input,.authorization-form textarea{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff;color:var(--ink);font:inherit;font-size:.76rem;font-weight:400}
+.authorization-form textarea{resize:vertical}
+.authorization-coordinate-fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.authorization-disclaimer{padding:9px 10px;border-radius:8px;background:#f1f5ed}
+.authorization-save,.authorization-revoke{width:max-content;max-width:100%;padding:9px 12px;border-radius:8px;background:var(--brand);color:#fff;font-size:.73rem;font-weight:700}
+.authorization-save:disabled,.authorization-revoke:disabled{opacity:.55;cursor:not-allowed}
+.authorization-current{display:grid;gap:6px;margin-top:12px;padding:11px;border-radius:9px;background:#fff;border:1px solid var(--line);font-size:.74rem}
+.authorization-current p,.authorization-current small{color:var(--muted-ink);font-size:.7rem;line-height:1.45}
+.authorization-revoke{margin-top:4px;background:#fff;border:1px solid #e6c9c3;color:#a33e38}
+.authorization-feedback,.authorization-success{margin:9px 0 0;font-size:.72rem}
+.authorization-success{color:#176b45}
+@media(max-width:560px){.order-deposit-authorization{margin:0 10px 12px;padding:11px}.order-deposit-heading{flex-direction:column}.authorization-coordinate-fields{grid-template-columns:1fr}}

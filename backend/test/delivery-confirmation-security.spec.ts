@@ -91,6 +91,46 @@ describe('Hybrid delivery confirmation security', () => {
     }));
   });
 
+  it('stores the assigned courier electronic signature and notifies the customer', async () => {
+    const confirmation = { id: 'confirmation-1', status: 'AWAITING_CUSTOMER', method: 'CUSTOMER_PRESENT' };
+    const proof = { id: 'signature-proof-1', type: 'HANDOVER_SIGNATURE', capturedAt: new Date(), createdAt: new Date() };
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+      deliveryAuthorization: { findFirst: jest.fn().mockResolvedValue(null) },
+      deliveryConfirmation: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        upsert: jest.fn().mockResolvedValue(confirmation),
+      },
+      deliveryProof: { create: jest.fn().mockResolvedValue(proof) },
+      notification: { create: jest.fn().mockResolvedValue({}) },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+    const capturedAt = new Date();
+
+    const result = await service.submitHandoverSignature(
+      { id: 'driver-1', role: Role.DRIVER } as any,
+      'order-1',
+      { filename: 'signature-file-key', mimetype: 'image/png', size: 2048 },
+      capturedAt,
+    );
+
+    expect(result.confirmation).toEqual(confirmation);
+    expect(tx.deliveryProof.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        uploadedById: 'driver-1',
+        type: 'HANDOVER_SIGNATURE',
+        storageKey: 'signature-file-key',
+        mimeType: 'image/png',
+      }),
+    }));
+    expect(tx.notification.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ userId: 'customer-1', type: 'DELIVERY_HANDOVER_SIGNATURE_SUBMITTED' }),
+    }));
+  });
+
   it('refuses an unattended deposit when the customer has not authorized it', async () => {
     const tx = {
       order: { findUnique: jest.fn().mockResolvedValue(order) },

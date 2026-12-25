@@ -1,9 +1,12 @@
 
 import 'dart:async';
+import 'dart:convert';
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:signature/signature.dart';
 import 'package:geolocator/geolocator.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -392,6 +395,7 @@ class DriverDeliveryDetailScreen extends ConsumerStatefulWidget {
 
 class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetailScreen> {
   Map<String, dynamic>? _depositAuthorization;
+  bool _handoverSignatureSubmitted = false;
   bool _loading = true;
   bool _busy = false;
   String? _error;
@@ -475,8 +479,22 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
       } catch (error) {
         debugPrint('Lecture de l’autorisation de dépôt impossible : $error');
       }
+      var handoverSignatureSubmitted = false;
+      try {
+        final rawConfirmation = await ref.read(driverApiClientProvider).request<dynamic>(
+          path: '/delivery/orders/${widget.orderId}/confirmation',
+          parser: (data) => data,
+        );
+        if (rawConfirmation is Map) {
+          final proofs = (rawConfirmation['proofs'] as List? ?? const []);
+          handoverSignatureSubmitted = proofs.any((proof) =>
+            proof is Map && proof['type'] == 'HANDOVER_SIGNATURE');
+        }
+      } catch (error) {
+        debugPrint('Lecture de la confirmation de livraison impossible : $error');
+      }
       if (mounted) {
-        setState(() { _order = result; _depositAuthorization = authorization; _error = null; });
+        setState(() { _order = result; _depositAuthorization = authorization; _handoverSignatureSubmitted = handoverSignatureSubmitted; _error = null; });
         if (result['status'] == 'DELIVERING') {
           await _startDeliveryLocationSharing();
         } else {
@@ -539,6 +557,74 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Livraison démarrée.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submitHandoverSignature() async {
+    final controller = SignatureController(
+      penStrokeWidth: 3,
+      penColor: Colors.black,
+      exportBackgroundColor: Colors.white,
+    );
+    Uint8List? signatureBytes;
+    try {
+      signatureBytes = await showDialog<Uint8List>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Signature électronique du livreur'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 220,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: Colors.black26),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Signature(controller: controller, backgroundColor: Colors.white),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: controller.clear, child: const Text('Effacer')),
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Annuler')),
+            FilledButton(
+              onPressed: controller.isEmpty
+                ? null
+                : () async {
+                    final bytes = await controller.toPngBytes();
+                    if (bytes != null && dialogContext.mounted) Navigator.of(dialogContext).pop(bytes);
+                  },
+              child: const Text('Valider la signature'),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+    if (signatureBytes == null || signatureBytes.isEmpty || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
+        method: 'POST',
+        path: '/delivery/orders/${widget.orderId}/handover-signature',
+        data: {
+          'signaturePngBase64': base64Encode(signatureBytes),
+          'capturedAt': DateTime.now().toUtc().toIso8601String(),
+        },
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      await _load();
+      await widget.onChanged();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Signature transmise. Le client doit confirmer la réception.')),
         );
       }
     } catch (error) {
@@ -770,6 +856,18 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
                   onPressed: _busy ? null : _startDelivery,
                   icon: const Icon(Icons.play_arrow),
                   label: Text(_busy ? 'Mise à jour…' : 'Démarrer la livraison'),
+                ),
+              if (status == 'DELIVERING' && _depositAuthorization?['status'] != 'ACTIVE' && !_handoverSignatureSubmitted)
+                FilledButton.icon(
+                  onPressed: _busy ? null : _submitHandoverSignature,
+                  icon: const Icon(Icons.draw_outlined),
+                  label: Text(_busy ? 'Envoi de la signature…' : 'Signer la remise en main propre'),
+                ),
+              if (status == 'DELIVERING' && _handoverSignatureSubmitted)
+                const ListTile(
+                  leading: Icon(Icons.draw_outlined, color: Colors.green),
+                  title: Text('Signature transmise'),
+                  subtitle: Text('En attente de la confirmation du client.'),
                 ),
               if (status == 'DELIVERING' && _depositAuthorization?['status'] == 'ACTIVE')
                 FilledButton.icon(

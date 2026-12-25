@@ -235,7 +235,7 @@ describe('Hybrid delivery confirmation security', () => {
       { id: 'driver-former', role: Role.DRIVER } as any,
       'order-1',
       { filename: 'proof-file-key', mimetype: 'image/jpeg', size: 1234 },
-      { latitude: 12, longitude: -8, capturedAt: new Date(), attestation: 'Le colis a été déposé à la réception.' },
+      { latitude: 12, longitude: -8, capturedAt: new Date(), attestation: 'Le colis a été déposé à la réception.', idempotencyKey: 'proof-order1-key-0004' },
     )).rejects.toBeInstanceOf(ForbiddenException);
 
     expect(tx.deliveryProof.create).not.toHaveBeenCalled();

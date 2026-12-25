@@ -40,6 +40,7 @@ model User {
   processedOrders     Order[]            @relation("ProcessedOrders")
   assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
   reviewedDeliveryConfirmations DeliveryConfirmation[] @relation("DeliveryConfirmationReviewer")
+  customerDeliveryAuthorizations DeliveryAuthorization[] @relation("DeliveryAuthorizationCustomer")
   closedDeliveryConfirmations DeliveryConfirmation[] @relation("DeliveryConfirmationCloser")
   uploadedDeliveryProofs DeliveryProof[] @relation("DeliveryProofUploader")
   customerOrderConversations OrderConversation[] @relation("OrderConversationCustomer")
@@ -524,6 +525,7 @@ model Order {
   conversationLinks          OrderConversationOrder[]
   orderMessages              OrderMessage[]
   deliveryConfirmation       DeliveryConfirmation?
+  deliveryAuthorizations     DeliveryAuthorization[]
   customer                   User                        @relation("CustomerOrders", fields: [customerId], references: [id])
   orderGroup                 OrderGroup?                 @relation(fields: [orderGroupId], references: [id], onDelete: Restrict)
   processedBy                User?                       @relation("ProcessedOrders", fields: [processedById], references: [id])
@@ -539,6 +541,33 @@ model Order {
   @@index([createdAt])
   @@index([shopId, createdAt])
   @@map("orders")
+}
+
+model DeliveryAuthorization {
+  id                  String @id @default(uuid())
+  orderId             String
+  customerId          String
+  version             Int
+  status              DeliveryAuthorizationStatus @default(ACTIVE)
+  depositAddress      String @db.VarChar(500)
+  depositInstructions String? @db.Text
+  latitude            Float?
+  longitude           Float?
+  recipientName       String? @db.VarChar(160)
+  recipientPhone      String? @db.VarChar(32)
+  authorizedAt        DateTime @default(now())
+  revokedAt           DateTime?
+  consumedAt          DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customer User  @relation("DeliveryAuthorizationCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, version])
+  @@index([orderId, status])
+  @@index([customerId, createdAt])
+  @@map("delivery_authorizations")
 }
 
 model DeliveryConfirmation {
@@ -943,6 +972,12 @@ enum LedgerAccount {
 enum LedgerDirection {
   DEBIT
   CREDIT
+}
+
+enum DeliveryAuthorizationStatus {
+  ACTIVE
+  REVOKED
+  CONSUMED
 }
 
 enum DeliveryConfirmationStatus {

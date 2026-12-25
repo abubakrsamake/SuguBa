@@ -209,9 +209,10 @@ describe('Hybrid delivery confirmation security', () => {
         count: jest.fn().mockResolvedValue(0),
       },
       deliveryConfirmation: {
-        findUnique: jest.fn().mockResolvedValue(null),
+        findUnique: jest.fn().mockResolvedValue({ id: 'confirmation-1', status: 'AWAITING_CUSTOMER', method: 'CUSTOMER_PRESENT' }),
         upsert: jest.fn().mockResolvedValue({ id: 'confirmation-1', status: 'APPROVED', method: 'CUSTOMER_PRESENT' }),
       },
+      deliveryProof: { findFirst: jest.fn().mockResolvedValue({ id: 'signature-proof-1' }) },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
       notification: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
       user: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
@@ -232,6 +233,25 @@ describe('Hybrid delivery confirmation security', () => {
       data: expect.objectContaining({ status: OrderStatus.DELIVERED }),
     }));
     expect(tx.notification.createMany).toHaveBeenCalled();
+  });
+
+  it('refuses customer confirmation until the assigned courier submits an electronic signature', async () => {
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+      deliveryConfirmation: {
+        findUnique: jest.fn().mockResolvedValue(null),
+      },
+      deliveryProof: { findFirst: jest.fn() },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    await expect(service.confirmDeliveryByCustomer(
+      { id: 'customer-1', role: Role.CLIENT } as any,
+      'order-1',
+    )).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.deliveryProof.findFirst).not.toHaveBeenCalled();
   });
 
   it('keeps a customer dispute open and never settles the order', async () => {

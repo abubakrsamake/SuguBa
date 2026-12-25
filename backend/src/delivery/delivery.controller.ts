@@ -253,7 +253,8 @@ export class DeliveryController {
       longitude: z.coerce.number().finite().min(-180).max(180),
       capturedAt: z.coerce.date(),
       attestation: z.string().trim().min(20).max(2000),
-    }))) body: { latitude: number; longitude: number; capturedAt: Date; attestation: string },
+      idempotencyKey: z.string().trim().min(16).max(128),
+    }))) body: { latitude: number; longitude: number; capturedAt: Date; attestation: string; idempotencyKey: string },
   ) {
     if (!file) throw new BadRequestException('La photo de remise est obligatoire.');
     const bytes = readFileSync(file.path);
@@ -264,9 +265,11 @@ export class DeliveryController {
       throw new BadRequestException('Le contenu du fichier ne correspond pas à une image JPG ou PNG valide.');
     }
     try {
-      return await this.deliveryService.submitUnattendedDeliveryProof(
+      const result = await this.deliveryService.submitUnattendedDeliveryProof(
         user, id, { filename: file.filename, mimetype: file.mimetype, size: file.size }, body,
       );
+      if (result.alreadyProcessed && existsSync(file.path)) unlinkSync(file.path);
+      return result;
     } catch (error) {
       if (existsSync(file.path)) unlinkSync(file.path);
       throw error;
@@ -296,7 +299,8 @@ export class DeliveryController {
     @Body(new ZodValidationPipe(z.object({
       signaturePngBase64: z.string().min(100).max(1_500_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
       capturedAt: z.coerce.date(),
-    }))) body: { signaturePngBase64: string; capturedAt: Date },
+      idempotencyKey: z.string().trim().min(16).max(128),
+    }))) body: { signaturePngBase64: string; capturedAt: Date; idempotencyKey: string },
   ) {
     const bytes = Buffer.from(body.signaturePngBase64, 'base64');
     const validPng = bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
@@ -307,8 +311,11 @@ export class DeliveryController {
     const filePath = join(directory, filename);
     writeFileSync(filePath, bytes, { flag: 'wx' });
     return this.deliveryService.submitHandoverSignature(
-      user, id, { filename, mimetype: 'image/png', size: bytes.length }, body.capturedAt,
-    ).catch((error) => {
+      user, id, { filename, mimetype: 'image/png', size: bytes.length }, body.capturedAt, body.idempotencyKey,
+    ).then((result) => {
+      if (result.alreadyProcessed && existsSync(filePath)) unlinkSync(filePath);
+      return result;
+    }).catch((error) => {
       if (existsSync(filePath)) unlinkSync(filePath);
       throw error;
     });

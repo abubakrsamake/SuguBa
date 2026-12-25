@@ -396,9 +396,6 @@ export class DeliveryService {
           ? 'La signature électronique du livreur est obligatoire avant votre confirmation.'
           : 'La photo de dépôt autorisée est obligatoire avant votre confirmation.');
       }
-      if (existing?.status === 'APPROVED') {
-        throw new ConflictException('La livraison est déjà confirmée.');
-      }
       const now = new Date();
       const confirmation = await tx.deliveryConfirmation.upsert({
         where: { orderId },

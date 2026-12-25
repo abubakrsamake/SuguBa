@@ -210,7 +210,7 @@ export class ConversationsService {
         where, orderBy: { updatedAt: 'desc' }, skip: (page - 1) * limit, take: limit,
         select: {
           id: true, customerId: true, driverId: true, updatedAt: true,
-          orders: { orderBy: { createdAt: 'desc' }, select: { order: { select: {
+          orders: { select: { order: { select: {
             id: true, status: true, createdAt: true, totalAmount: true,
             shop: { select: { name: true } },
             items: { select: { quantity: true, totalPrice: true, product: { select: { name: true } } } },
@@ -234,6 +234,12 @@ export class ConversationsService {
           totalPrice: orderItem.totalPrice,
         })),
       }));
+      // Sort by the real order creation date, not OrderConversationOrder.createdAt
+      // (which only records when the order was linked to this conversation).
+      orders.sort((a, b) =>
+        new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime() ||
+        b.id.localeCompare(a.id),
+      );
       const latestOrder = orders[0];
       const activeOrder = orders.find(({ status }) => !['DELIVERED', 'CANCELLED', 'PARTIALLY_REFUNDED', 'REFUNDED'].includes(status)) ?? latestOrder;
       return {

@@ -52,7 +52,7 @@ describe('Hybrid delivery confirmation security', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 'authorization-1', version: 1, latitude: 12.6392, longitude: -8.0029 }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
-      deliveryProof: { create: jest.fn().mockResolvedValue(proof) },
+      deliveryProof: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(proof) },
       notification: { create: jest.fn().mockResolvedValue({}) },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
     };
@@ -64,7 +64,7 @@ describe('Hybrid delivery confirmation security', () => {
       { id: 'driver-1', role: Role.DRIVER } as any,
       'order-1',
       { filename: 'proof-file-key', mimetype: 'image/jpeg', size: 1234 },
-      { latitude: 12.6392, longitude: -8.0029, capturedAt: new Date(), attestation: 'Colis déposé à la réception comme convenu avec le client.' },
+      { latitude: 12.6392, longitude: -8.0029, capturedAt: new Date(), attestation: 'Colis déposé à la réception comme convenu avec le client.', idempotencyKey: 'proof-order1-key-0002' },
     );
 
     expect(result.confirmation).toEqual(confirmation);
@@ -101,7 +101,7 @@ describe('Hybrid delivery confirmation security', () => {
         findUnique: jest.fn().mockResolvedValue(null),
         upsert: jest.fn().mockResolvedValue(confirmation),
       },
-      deliveryProof: { create: jest.fn().mockResolvedValue(proof) },
+      deliveryProof: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue(proof) },
       notification: { create: jest.fn().mockResolvedValue({}) },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
     };
@@ -115,6 +115,7 @@ describe('Hybrid delivery confirmation security', () => {
       'order-1',
       { filename: 'signature-file-key', mimetype: 'image/png', size: 2048 },
       capturedAt,
+      'signature-order1-key-0001',
     );
 
     expect(result.confirmation).toEqual(confirmation);
@@ -136,7 +137,7 @@ describe('Hybrid delivery confirmation security', () => {
       order: { findUnique: jest.fn().mockResolvedValue(order) },
       deliveryAuthorization: { findFirst: jest.fn().mockResolvedValue(null), updateMany: jest.fn() },
       deliveryConfirmation: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn() },
-      deliveryProof: { create: jest.fn() },
+      deliveryProof: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() },
     };
     const service = new DeliveryService({
       $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
@@ -146,7 +147,7 @@ describe('Hybrid delivery confirmation security', () => {
       { id: 'driver-1', role: Role.DRIVER } as any,
       'order-1',
       { filename: 'proof-file-key', mimetype: 'image/jpeg', size: 1234 },
-      { latitude: 12, longitude: -8, capturedAt: new Date(), attestation: 'Colis déposé à la réception comme convenu avec le client.' },
+      { latitude: 12, longitude: -8, capturedAt: new Date(), attestation: 'Colis déposé à la réception comme convenu avec le client.', idempotencyKey: 'proof-order1-key-0001' },
     )).rejects.toBeInstanceOf(ConflictException);
 
     expect(tx.deliveryProof.create).not.toHaveBeenCalled();
@@ -223,7 +224,7 @@ describe('Hybrid delivery confirmation security', () => {
     const tx = {
       order: { findUnique: jest.fn().mockResolvedValue({ ...order, driverId: 'driver-current' }) },
       deliveryConfirmation: { findUnique: jest.fn(), upsert: jest.fn() },
-      deliveryProof: { create: jest.fn() },
+      deliveryProof: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn() },
       orderAudit: { create: jest.fn() },
     };
     const service = new DeliveryService({
@@ -363,7 +364,7 @@ describe('Hybrid delivery confirmation security', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 'authorization-2', version: 2, latitude: 12, longitude: -8 }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
-      deliveryProof: { create: jest.fn().mockResolvedValue({ id: 'proof-new', createdAt: new Date(), capturedAt: new Date() }) },
+      deliveryProof: { findUnique: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({ id: 'proof-new', createdAt: new Date(), capturedAt: new Date() }) },
       notification: { create: jest.fn().mockResolvedValue({}) },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
     };
@@ -375,7 +376,7 @@ describe('Hybrid delivery confirmation security', () => {
       { id: 'driver-1', role: Role.DRIVER } as any,
       'order-1',
       { filename: 'new-proof-key', mimetype: 'image/jpeg', size: 1234 },
-      { latitude: 12, longitude: -8, capturedAt: new Date(), attestation: 'Nouvelle preuve de dépôt vérifiable à la réception.' },
+      { latitude: 12, longitude: -8, capturedAt: new Date(), attestation: 'Nouvelle preuve de dépôt vérifiable à la réception.', idempotencyKey: 'proof-order1-key-0003' },
     );
 
     expect(tx.deliveryConfirmation.upsert).toHaveBeenCalledWith(expect.objectContaining({

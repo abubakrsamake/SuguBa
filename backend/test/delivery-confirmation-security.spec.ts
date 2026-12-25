@@ -172,7 +172,8 @@ describe('Hybrid delivery confirmation security', () => {
       { id: 'customer-1', role: Role.CLIENT } as any,
       'order-1',
     );
-    expect(result.status).toBe('REVOKED');
+    expect(result).not.toBeNull();
+    expect(result?.status).toBe('REVOKED');
     expect(tx.deliveryAuthorization.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'authorization-1', status: 'ACTIVE' },
     }));

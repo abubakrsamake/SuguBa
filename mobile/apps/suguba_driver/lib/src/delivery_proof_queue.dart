@@ -172,7 +172,7 @@ class DeliveryProofQueue {
     required double longitude,
     required String attestation,
   }) async {
-    if (!File(sourcePath).existsSync()) {
+    if (!await File(sourcePath).exists()) {
       throw FileSystemException('La photo capturée est introuvable.', sourcePath);
     }
     if (latitude < -90 || latitude > 90 ||

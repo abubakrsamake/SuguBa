@@ -1,8 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:suguba_shared/suguba_shared.dart';
 import 'package:suguba_driver/src/delivery_proof_queue.dart';
+import 'package:suguba_shared/suguba_shared.dart';
 
 void main() {
   late Directory temporaryDirectory;

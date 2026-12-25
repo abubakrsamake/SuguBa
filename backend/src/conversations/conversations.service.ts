@@ -15,7 +15,7 @@ const conversationSelect = {
   shopId: true,
   customerId: true,
   lastMessageAt: true,
-  shop: { select: { id: true, userId: true, name: true, logoUrl: true, neighborhood: true, region: true, isVerified: true } },
+  shop: { select: { id: true, userId: true, name: true, logoUrl: true, neighborhood: true, region: true, isVerified: true, user: { select: { phone: true } } } },
   customer: { select: { id: true, name: true } },
 } as const;
 

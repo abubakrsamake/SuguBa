@@ -633,14 +633,19 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
           actions: [
             TextButton(onPressed: controller.clear, child: const Text('Effacer')),
             TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Annuler')),
-            FilledButton(
-              onPressed: controller.isEmpty
-                ? null
-                : () async {
-                    final bytes = await controller.toPngBytes();
-                    if (bytes != null && dialogContext.mounted) Navigator.of(dialogContext).pop(bytes);
-                  },
-              child: const Text('Valider la signature'),
+            ValueListenableBuilder(
+              valueListenable: controller,
+              builder: (context, points, _) => FilledButton(
+                onPressed: points.isEmpty
+                  ? null
+                  : () async {
+                      final bytes = await controller.toPngBytes();
+                      if (bytes != null && dialogContext.mounted) {
+                        Navigator.of(dialogContext).pop(bytes);
+                      }
+                    },
+                child: const Text('Valider la signature'),
+              ),
             ),
           ],
         ),

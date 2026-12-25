@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:dio/dio.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:geolocator/geolocator.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -548,19 +549,34 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
   }
 
   Future<void> _submitUnattendedProof() async {
-    final selection = await FilePicker.platform.pickFiles(type: FileType.custom, allowedExtensions: const ['jpg', 'jpeg', 'png']);
-    if (selection == null || selection.files.isEmpty) return;
-    final photo = selection.files.single;
-    final photoPath = photo.path;
-    if (photoPath == null) {
+    // La preuve de dépôt doit être capturée sur le moment : aucune sélection galerie/fichier.
+    final XFile? photo;
+    try {
+      photo = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+        maxWidth: 2000,
+      );
+    } catch (error) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Impossible de lire cette photo sur le téléphone.')),
+          SnackBar(content: Text('Ouverture de la caméra impossible : $error')),
         );
       }
       return;
     }
-    if (photo.size > 8 * 1024 * 1024) {
+    if (photo == null) return; // Le livreur a annulé la prise de photo.
+    final photoPath = photo.path;
+    final photoSize = await photo.length();
+    if (photoPath.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible de lire la photo capturée.')),
+        );
+      }
+      return;
+    }
+    if (photoSize > 8 * 1024 * 1024) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('La photo dépasse la limite de 8 Mo.')),

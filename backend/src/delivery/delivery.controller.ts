@@ -17,7 +17,7 @@ import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { diskStorage } from 'multer';
 import { randomUUID } from 'crypto';
-import { mkdirSync, existsSync, createReadStream, readFileSync, unlinkSync } from 'fs';
+import { mkdirSync, existsSync, createReadStream, readFileSync, unlinkSync, writeFileSync } from 'fs';
 import { join } from 'path';
 import { z } from 'zod';
 import { CashCollectionStatus } from '@prisma/client';
@@ -284,6 +284,33 @@ export class DeliveryController {
     return new StreamableFile(createReadStream(filePath), {
       type: proof.mimeType,
       disposition: 'inline',
+    });
+  }
+
+  @Post(':id/handover-signature')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  submitHandoverSignature(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({
+      signaturePngBase64: z.string().min(100).max(1_500_000).regex(/^[A-Za-z0-9+/]+={0,2}$/),
+      capturedAt: z.coerce.date(),
+    }))) body: { signaturePngBase64: string; capturedAt: Date },
+  ) {
+    const bytes = Buffer.from(body.signaturePngBase64, 'base64');
+    const validPng = bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]));
+    if (!validPng) throw new BadRequestException('La signature doit être une image PNG valide.');
+    const directory = join(process.cwd(), 'private-uploads', 'delivery-proofs');
+    if (!existsSync(directory)) mkdirSync(directory, { recursive: true });
+    const filename = randomUUID();
+    const filePath = join(directory, filename);
+    writeFileSync(filePath, bytes, { flag: 'wx' });
+    return this.deliveryService.submitHandoverSignature(
+      user, id, { filename, mimetype: 'image/png', size: bytes.length }, body.capturedAt,
+    ).catch((error) => {
+      if (existsSync(filePath)) unlinkSync(filePath);
+      throw error;
     });
   }
 

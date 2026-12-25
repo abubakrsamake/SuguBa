@@ -10,8 +10,8 @@ import 'package:geolocator/geolocator.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../providers.dart';
 import '../delivery_proof_queue.dart';
+import '../providers.dart';
 import 'cash_collections_screen.dart';
 import 'driver_messages_screen.dart';
 

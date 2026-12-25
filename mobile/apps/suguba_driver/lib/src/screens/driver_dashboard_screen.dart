@@ -27,6 +27,7 @@ class DriverDashboardScreen extends ConsumerStatefulWidget {
 }
 class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> with WidgetsBindingObserver {
   Timer? _proofSyncTimer;
+  final Set<String> _reportedFailedProofIds = <String>{};
   String _selectedType = 'IDENTITY_CARD';
   bool _uploading = false;
   bool? _available;
@@ -79,9 +80,19 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
 
   Future<void> _syncQueuedDeliveryProofs() async {
     try {
-      final result = await ref.read(deliveryProofQueueProvider).flush();
+      final queue = ref.read(deliveryProofQueueProvider);
+      final result = await queue.flush();
       if (result.sent > 0) debugPrint('SuguBa: ${result.sent} preuve(s) de livraison synchronisée(s).');
-      if (result.failed > 0) debugPrint('SuguBa: ${result.failed} preuve(s) nécessitent une intervention.');
+      final failedItems = (await queue.readAll()).where((item) => item.isFailed);
+      for (final item in failedItems) {
+        if (_reportedFailedProofIds.add(item.id) && mounted) {
+          final orderLabel = item.orderId.length > 8 ? item.orderId.substring(0, 8) : item.orderId;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Preuve de la commande $orderLabel bloquée : ${item.lastError ?? 'vérification nécessaire'}.'),
+            duration: const Duration(seconds: 8),
+          ));
+        }
+      }
     } catch (error) {
       debugPrint('SuguBa delivery proof queue unavailable: $error');
     }

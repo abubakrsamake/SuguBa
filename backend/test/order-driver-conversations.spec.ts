@@ -58,9 +58,18 @@ describe('order driver conversations authorization', () => {
       ],
     }]);
     prisma.orderMessage.findFirst.mockResolvedValue({ body: 'Dernier message', createdAt: new Date(), orderId: 'order-2' });
+    prisma.notification.count.mockImplementation(({ where }: any) =>
+      Promise.resolve(where.link.endsWith('order:order-1') ? 1 : 2),
+    );
     await expect(service.listOrderConversations(client, 1, 20)).resolves.toMatchObject({
       total: 1,
-      items: [{ id: conversation.id, orders: [{ id: 'order-1' }, { id: 'order-2' }], orderId: 'order-1', lastMessage: 'Dernier message' }],
+      items: [{
+        id: conversation.id,
+        orders: [{ id: 'order-1', unreadCount: 1 }, { id: 'order-2', unreadCount: 2 }],
+        orderId: 'order-1',
+        lastMessage: 'Dernier message',
+        unreadCount: 3,
+      }],
     });
   });
 

@@ -167,7 +167,7 @@ export class DeliveryService {
     user: RequestUser,
     orderId: string,
     file: { filename: string; mimetype: string; size: number },
-    metadata: { latitude: number; longitude: number; capturedAt: Date; attestation: string },
+    metadata: { latitude: number; longitude: number; capturedAt: Date; attestation: string; idempotencyKey: string },
   ) {
     if (user.role !== Role.DRIVER) throw new ForbiddenException('Seul un livreur peut déposer une preuve de remise.');
     return this.prisma.$transaction(async (tx) => {
@@ -175,6 +175,20 @@ export class DeliveryService {
       if (!order) throw new NotFoundException('Commande introuvable.');
       if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
       if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+      const previousProof = await tx.deliveryProof.findUnique({
+        where: { idempotencyKey: metadata.idempotencyKey },
+        include: { confirmation: { select: { id: true, orderId: true, status: true, method: true } } },
+      });
+      if (previousProof) {
+        if (previousProof.uploadedById !== user.id || previousProof.confirmation.orderId !== orderId) {
+          throw new ConflictException('Cette clé de transmission est déjà utilisée.');
+        }
+        return {
+          confirmation: previousProof.confirmation,
+          proof: { id: previousProof.id, type: previousProof.type, capturedAt: previousProof.capturedAt, createdAt: previousProof.createdAt },
+          alreadyProcessed: true,
+        };
+      }
       const authorization = await tx.deliveryAuthorization.findFirst({
         where: { orderId, customerId: order.customerId, status: 'ACTIVE' },
         orderBy: { version: 'desc' },
@@ -216,6 +230,7 @@ export class DeliveryService {
           uploadedById: user.id,
           type: 'DEPOSIT_PHOTO',
           storageKey: file.filename,
+          idempotencyKey: metadata.idempotencyKey,
           mimeType: file.mimetype,
           fileSize: file.size,
           attestationText: metadata.attestation,
@@ -246,7 +261,7 @@ export class DeliveryService {
           },
         },
       });
-      return { confirmation, proof: { id: proof.id, type: proof.type, capturedAt: proof.capturedAt, createdAt: proof.createdAt } };
+      return { confirmation, proof: { id: proof.id, type: proof.type, capturedAt: proof.capturedAt, createdAt: proof.createdAt }, alreadyProcessed: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
@@ -255,6 +270,7 @@ export class DeliveryService {
     orderId: string,
     file: { filename: string; mimetype: string; size: number },
     capturedAt: Date,
+    idempotencyKey: string,
   ) {
     if (user.role !== Role.DRIVER) throw new ForbiddenException('Seul le livreur peut signer la remise en main propre.');
     return this.prisma.$transaction(async (tx) => {
@@ -262,6 +278,20 @@ export class DeliveryService {
       if (!order) throw new NotFoundException('Commande introuvable.');
       if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
       if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+      const previousProof = await tx.deliveryProof.findUnique({
+        where: { idempotencyKey },
+        include: { confirmation: { select: { id: true, orderId: true, status: true, method: true } } },
+      });
+      if (previousProof) {
+        if (previousProof.uploadedById !== user.id || previousProof.confirmation.orderId !== orderId) {
+          throw new ConflictException('Cette clé de transmission est déjà utilisée.');
+        }
+        return {
+          confirmation: previousProof.confirmation,
+          proof: { id: previousProof.id, type: previousProof.type, capturedAt: previousProof.capturedAt, createdAt: previousProof.createdAt },
+          alreadyProcessed: true,
+        };
+      }
       const authorization = await tx.deliveryAuthorization.findFirst({
         where: { orderId, customerId: order.customerId, status: 'ACTIVE' },
       });
@@ -290,6 +320,7 @@ export class DeliveryService {
           uploadedById: user.id,
           type: 'HANDOVER_SIGNATURE',
           storageKey: file.filename,
+          idempotencyKey,
           mimeType: file.mimetype,
           fileSize: file.size,
           capturedAt,
@@ -314,7 +345,7 @@ export class DeliveryService {
           details: { confirmationId: confirmation.id, proofId: proof.id, capturedAt: capturedAt.toISOString() },
         },
       });
-      return { confirmation, proof: { id: proof.id, type: proof.type, capturedAt: proof.capturedAt, createdAt: proof.createdAt } };
+      return { confirmation, proof: { id: proof.id, type: proof.type, capturedAt: proof.capturedAt, createdAt: proof.createdAt }, alreadyProcessed: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 

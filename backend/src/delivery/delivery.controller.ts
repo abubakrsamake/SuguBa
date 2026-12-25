@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Query,
   Param,
@@ -168,6 +169,53 @@ export class DeliveryController {
     }))) body: { amount: number; reference?: string },
   ) {
     return this.deliveryService.remitCashCollection(user, id, body.amount, body.reference);
+  }
+
+  @Post(':id/delivery-authorization')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  authorizeUnattendedDeposit(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({
+      depositAddress: z.string().trim().min(5).max(500),
+      depositInstructions: z.string().trim().max(2000).optional(),
+      latitude: z.number().finite().min(-90).max(90).optional(),
+      longitude: z.number().finite().min(-180).max(180).optional(),
+      recipientName: z.string().trim().min(2).max(160).optional(),
+      recipientPhone: z.string().trim().min(6).max(32).optional(),
+    }).refine((value) =>
+      (value.latitude === undefined) === (value.longitude === undefined), {
+      message: 'La latitude et la longitude doivent être renseignées ensemble.',
+      path: ['longitude'],
+    }))) body: {
+      depositAddress: string;
+      depositInstructions?: string;
+      latitude?: number;
+      longitude?: number;
+      recipientName?: string;
+      recipientPhone?: string;
+    },
+  ) {
+    return this.deliveryService.authorizeUnattendedDeposit(user, id, body);
+  }
+
+  @Get(':id/delivery-authorization')
+  getUnattendedDepositAuthorization(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.deliveryService.getUnattendedDepositAuthorization(user, id);
+  }
+
+  @Delete(':id/delivery-authorization')
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 10 } })
+  revokeUnattendedDepositAuthorization(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.deliveryService.revokeUnattendedDepositAuthorization(user, id);
   }
 
   @Get(':id/confirmation')

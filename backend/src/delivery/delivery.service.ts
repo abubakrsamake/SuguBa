@@ -41,7 +41,7 @@ export class DeliveryService {
       const order = await tx.order.findUnique({ where: { id: orderId } });
       if (!order) throw new NotFoundException('Commande introuvable.');
       if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
-      if (![OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.DELIVERING].includes(order.status)) {
+      if (![OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.DELIVERING].some((status) => status === order.status)) {
         throw new ConflictException('Cette commande ne peut plus recevoir d’autorisation de dépôt.');
       }
 
@@ -130,7 +130,7 @@ export class DeliveryService {
       const order = await tx.order.findUnique({ where: { id: orderId } });
       if (!order) throw new NotFoundException('Commande introuvable.');
       if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
-      if (![OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.DELIVERING].includes(order.status)) {
+      if (![OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.DELIVERING].some((status) => status === order.status)) {
         throw new ConflictException('Cette autorisation ne peut plus être retirée.');
       }
       const confirmation = await tx.deliveryConfirmation.findUnique({

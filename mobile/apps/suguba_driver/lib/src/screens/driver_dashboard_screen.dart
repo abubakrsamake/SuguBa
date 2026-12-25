@@ -671,9 +671,11 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Impossible d’enregistrer la signature : $error'),
-      ));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Impossible d’enregistrer la signature : $error'),
+        ));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -755,9 +757,11 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text('Impossible d’enregistrer la preuve : $error'),
-      ));
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Impossible d’enregistrer la preuve : $error'),
+        ));
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

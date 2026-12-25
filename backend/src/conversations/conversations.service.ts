@@ -119,6 +119,7 @@ export class ConversationsService {
       ]);
       const orders = linkedOrders.map((order) => ({
         id: order.id,
+        reference: order.reference,
         status: order.status,
         totalAmount: order.totalAmount,
         createdAt: order.createdAt,

@@ -407,7 +407,7 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
                       Chip(label: Text(active ? 'En cours' : 'À démarrer'),
                         visualDensity: VisualDensity.compact),
                     ]),
-                    Text('Commande ${order.id.substring(0, 8)} · ${order.customerName}'),
+                    Text('Commande #SB-${order.id.length > 16 ? order.id.substring(order.id.length - 8).toUpperCase() : order.id.toUpperCase()} · ${order.customerName}'),
                     const SizedBox(height: 6),
                     Text(_money(order.totalAmount), style: Theme.of(context).textTheme.titleSmall),
                     const SizedBox(height: 10),
@@ -796,7 +796,7 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
           ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(_error!, textAlign: TextAlign.center)))
           : ListView(padding: const EdgeInsets.all(16), children: [
               Card(child: ListTile(
-                title: Text('Commande ${widget.orderId.substring(0, 8)}'),
+                title: Text('Commande #SB-${widget.orderId.length > 16 ? widget.orderId.substring(widget.orderId.length - 8).toUpperCase() : widget.orderId.toUpperCase()}'),
                 subtitle: Text('Statut : $status'),
                 trailing: IconButton(tooltip: 'Actualiser', onPressed: _load, icon: const Icon(Icons.refresh)),
               )),

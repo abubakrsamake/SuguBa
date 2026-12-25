@@ -124,7 +124,7 @@ export default function MessagesSection({
     ? {
       ...selectedBase,
       id: conversationId,
-      orderId: selectedOrderId,
+      orderId: activeLinkedOrderId,
       order: selectedOrder,
       shop: selectedOrder?.shop
         ? { ...selectedBase.shop, name: selectedOrder.shop.name }

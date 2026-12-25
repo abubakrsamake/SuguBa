@@ -5,11 +5,26 @@ describe('createCheckoutSchema', () => {
   const valid = {
     idempotencyKey: 'checkout-2026-unique-0001',
     paymentMethod: PaymentMethod.MOBILE_MONEY,
+    deliveryZone: 'BAMAKO',
+    deliveryAddress: 'Rue 123, porte bleue, ACI 2000',
     items: [
       { variantId: 'variant-one', quantity: 2, expectedUnitPrice: 1000 },
       { variantId: 'variant-two', quantity: 1, expectedTotalPrice: 2500 },
     ],
   };
+
+  it('requires both region and city for destinations outside Bamako in Mali', () => {
+    expect(() => createCheckoutSchema.parse({ ...valid, deliveryZone: 'MALI_REGION' })).toThrow();
+    expect(() => createCheckoutSchema.parse({ ...valid, deliveryZone: 'MALI_REGION', deliveryRegion: 'Ségou' })).toThrow();
+    const parsed = createCheckoutSchema.parse({ ...valid, deliveryZone: 'MALI_REGION', deliveryRegion: 'Ségou', deliveryCity: 'San' });
+    expect(parsed.deliveryRegion).toBe('Ségou');
+    expect(parsed.deliveryCity).toBe('San');
+  });
+
+  it('requires a country for international destinations', () => {
+    expect(() => createCheckoutSchema.parse({ ...valid, deliveryZone: 'INTERNATIONAL' })).toThrow();
+    expect(createCheckoutSchema.parse({ ...valid, deliveryZone: 'INTERNATIONAL', deliveryCountry: 'Sénégal' }).deliveryCountry).toBe('Sénégal');
+  });
 
   it('accepts one checkout with items that may belong to different shops', () => {
     expect(createCheckoutSchema.parse(valid).items).toHaveLength(2);
@@ -37,6 +52,40 @@ describe('createCheckoutSchema', () => {
       variantId: `variant-${index}`, quantity: 1,
     }));
     expect(() => createCheckoutSchema.parse({ ...valid, items })).toThrow();
+  });
+
+  it('accepts an optional GPS destination when both coordinates are valid', () => {
+    const parsed = createCheckoutSchema.parse({
+      ...valid, deliveryLatitude: 12.6392, deliveryLongitude: -8.0029,
+    });
+    expect(parsed.deliveryLatitude).toBe(12.6392);
+    expect(parsed.deliveryLongitude).toBe(-8.0029);
+  });
+
+  it('rejects a partial GPS coordinate pair', () => {
+    expect(() => createCheckoutSchema.parse({
+      ...valid, deliveryLatitude: 12.6392,
+    })).toThrow();
+  });
+
+  it('rejects coordinates outside geographic bounds', () => {
+    expect(() => createCheckoutSchema.parse({
+      ...valid, deliveryLatitude: 95, deliveryLongitude: -8.0029,
+    })).toThrow();
+  });
+
+  it('accepts GPS coordinates without a manual delivery address', () => {
+    const parsed = createCheckoutSchema.parse({
+      ...valid, deliveryAddress: undefined, deliveryLatitude: 12.6392, deliveryLongitude: -8.0029,
+    });
+    expect(parsed.deliveryAddress).toBeUndefined();
+    expect(parsed.deliveryLatitude).toBe(12.6392);
+  });
+
+  it('requires an address when no GPS destination is supplied', () => {
+    expect(() => createCheckoutSchema.parse({
+      ...valid, deliveryAddress: undefined,
+    })).toThrow();
   });
 
   it('accepts cash on delivery for a multi-shop checkout', () => {

@@ -231,7 +231,8 @@ describe('client features', () => {
     const prisma = {
       shopConversation: { findUnique, findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
       shop: { findUnique: shopFind },
-      shopMessage: { findMany, count: jest.fn().mockResolvedValue(0) },
+      shopMessage: { findMany, findFirst: jest.fn().mockResolvedValue(null), count: jest.fn().mockResolvedValue(0) },
+      notification: { count: jest.fn().mockResolvedValue(0), updateMany: jest.fn().mockResolvedValue({ count: 0 }), create: jest.fn().mockResolvedValue({}) },
       $transaction: jest.fn((callback) => callback(tx)),
     };
     const service = new ConversationsService(prisma as unknown as PrismaService);

@@ -13,6 +13,17 @@ import { hasPermission, PERMISSIONS } from '../lib/permissions';
 export class DriversService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async listAvailableForAssignment(actor: RequestUser) {
+    this.assertAdminPermission(actor, PERMISSIONS.orders.assign_driver);
+    const items = await this.prisma.user.findMany({
+      where: { role: Role.DRIVER, status: UserStatus.ACTIVE, driverAvailable: true },
+      select: { id: true, name: true, phone: true, status: true, driverAvailable: true },
+      orderBy: { name: 'asc' },
+      take: 100,
+    });
+    return { items };
+  }
+
   async list(actor: RequestUser, query: { page: number; limit: number; q?: string; status?: UserStatus }) {
     this.assertAdminPermission(actor, PERMISSIONS.users.view_user);
     const where = {
@@ -143,6 +154,13 @@ export class DriversService {
     const user = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { id: true, role: true, status: true } });
     if (!user || user.role !== Role.DRIVER) throw new NotFoundException('Compte livreur introuvable.');
     if (user.status !== UserStatus.ACTIVE) throw new ForbiddenException('Un compte non actif ne peut pas transmettre sa position.');
+    const activeDelivery = await this.prisma.order.findFirst({
+      where: { driverId: actor.id, status: 'DELIVERING' },
+      select: { id: true },
+    });
+    if (!activeDelivery) {
+      throw new ForbiddenException('Le partage GPS est autorisé uniquement pendant une livraison en cours.');
+    }
     await this.prisma.user.update({
       where: { id: actor.id },
       data: { driverLastLatitude: latitude, driverLastLongitude: longitude, driverLocationUpdatedAt: new Date() },

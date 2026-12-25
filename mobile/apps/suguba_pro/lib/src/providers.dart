@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
@@ -33,7 +34,11 @@ class AuthController extends StateNotifier<AsyncValue<AuthMeResponse?>> {
   Future<void> restore() async {
     if (await _client.readToken() == null) return;
     state = const AsyncLoading();
-    state = await AsyncValue.guard(loadMe);
+    state = await AsyncValue.guard(() async {
+      final me = await loadMe();
+      try { await PushNotificationsService.register(_client); } catch (_) { /* Retry next session. */ }
+      return me;
+    });
   }
 
   Future<void> login({
@@ -56,6 +61,7 @@ class AuthController extends StateNotifier<AsyncValue<AuthMeResponse?>> {
       );
       await _client.saveToken(token);
       final me = await loadMe();
+      try { await PushNotificationsService.register(_client); } catch (_) { /* Push must not block sign-in. */ }
       if (me.accessibleShops.isEmpty) {
         await _client.clearToken();
         throw StateError(
@@ -87,6 +93,7 @@ class AuthController extends StateNotifier<AsyncValue<AuthMeResponse?>> {
   }
 
   Future<void> logout() async {
+    try { await PushNotificationsService.unregister(_client); } catch (_) { /* Logout must remain available offline. */ }
     await _client.clearToken();
     _ref.read(activeShopIdProvider.notifier).state = null;
     state = const AsyncData(null);
@@ -191,4 +198,19 @@ final teamProvider = FutureProvider.autoDispose<List<TeamMember>>((ref) {
             )
             .toList(),
       );
+});
+
+final realtimeMessagesClientProvider = Provider<RealtimeMessagesClient>((ref) {
+  final realtime = RealtimeMessagesClient(apiBaseUrl: apiBaseUrl);
+  ref.listen(authControllerProvider, (_, next) {
+    if (next.valueOrNull == null) {
+      realtime.disconnect();
+    } else {
+      unawaited(ref.read(apiClientProvider).readToken().then((token) {
+        if (token != null && token.isNotEmpty) realtime.connect(token);
+      }));
+    }
+  });
+  ref.onDispose(() => unawaited(realtime.dispose()));
+  return realtime;
 });

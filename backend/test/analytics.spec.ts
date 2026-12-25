@@ -68,7 +68,10 @@ describe('merchant analytics and operations', () => {
     await service.list(owner, { shopId: 'shop', q: 'client', page: 2, limit: 20 });
     const query = prisma.order.findMany.mock.calls[0][0];
     expect(query.where.shopId).toBe('shop');
-    expect(query.where.AND[0].OR).toEqual(expect.arrayContaining([{ customer: { name: { contains: 'client', mode: 'insensitive' } } }]));
+    expect(query.where.AND[0].OR).toEqual(expect.arrayContaining([
+      { orderGroupId: 'client' },
+      { customer: { name: { contains: 'client', mode: 'insensitive' } } },
+    ]));
     expect(query.skip).toBe(20);
   });
 

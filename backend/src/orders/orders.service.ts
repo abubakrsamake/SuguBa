@@ -114,6 +114,8 @@ export class OrdersService {
       where.AND = [{
         OR: [
           { id: { contains: query.q, mode: 'insensitive' } },
+          // Admin notifications can target a whole multi-shop checkout by its group ID.
+          { orderGroupId: query.q },
           { customer: { name: { contains: query.q, mode: 'insensitive' } } },
           { items: { some: { product: { name: { contains: query.q, mode: 'insensitive' } } } } },
         ],
@@ -123,7 +125,7 @@ export class OrdersService {
     const [items, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
-        include: { items: true, shop: { select: { id: true, name: true } }, customer: { select: { id: true, name: true } }, driver: { select: { id: true, name: true, phone: true, ...(user.role === Role.ADMIN && hasPermission(user, PERMISSIONS.users.view_user) ? { driverLastLatitude: true, driverLastLongitude: true, driverLocationUpdatedAt: true } : {}) } } },
+        include: { items: true, orderGroup: { include: { orders: { orderBy: { createdAt: 'asc' }, select: { id: true, status: true, totalAmount: true, shop: { select: { name: true } }, items: { select: { quantity: true, product: { select: { name: true } } } } } } } }, shop: { select: { id: true, name: true } }, customer: { select: { id: true, name: true } }, driver: { select: { id: true, name: true, phone: true, ...(user.role === Role.ADMIN && hasPermission(user, PERMISSIONS.users.view_user) ? { driverLastLatitude: true, driverLastLongitude: true, driverLocationUpdatedAt: true } : {}) } }, suggestedDriver: { select: { id: true, name: true, phone: true } } },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
@@ -138,6 +140,14 @@ export class OrdersService {
   async checkout(customerId: string, dto: CreateCheckoutDto) {
     const requestHash = createHash('sha256').update(JSON.stringify({
       paymentMethod: dto.paymentMethod,
+      deliveryAddress: dto.deliveryAddress?.trim() ?? '',
+      deliveryNeighborhood: dto.deliveryNeighborhood?.trim() ?? '',
+      deliveryZone: dto.deliveryZone,
+      deliveryRegion: dto.deliveryRegion?.trim() ?? '',
+      deliveryCity: dto.deliveryCity?.trim() ?? '',
+      deliveryCountry: dto.deliveryCountry?.trim() ?? '',
+      deliveryLatitude: dto.deliveryLatitude ?? null,
+      deliveryLongitude: dto.deliveryLongitude ?? null,
       notes: dto.notes?.trim() ?? '',
       promoCode: dto.promoCode?.trim().toUpperCase() ?? '',
       items: dto.items,
@@ -214,6 +224,12 @@ export class OrdersService {
       subtotalByShop.set(shopId, (subtotalByShop.get(shopId) ?? new Prisma.Decimal(0)).add(item.lineTotal));
     }
     const subtotal = [...subtotalByShop.values()].reduce((sum, value) => sum.add(value), new Prisma.Decimal(0));
+    // Bamako delivery is already included in product prices. Remote delivery is
+    // quoted separately; no amount is added until a customer accepts the quote.
+    const quoteRequired = dto.deliveryZone !== 'BAMAKO';
+    const deliveryFeeByShop = new Map<string, Prisma.Decimal>();
+    for (const shopId of shopIds) deliveryFeeByShop.set(shopId, new Prisma.Decimal(0));
+    const totalDeliveryFee = new Prisma.Decimal(0);
 
     let promotion: { id: string; code: string | null; discountAmount: number; usageLimit: number | null; eligibleShopId: string | null; eligibleProductIds: string[]; eligibleSubtotal: Prisma.Decimal } | null = null;
     if (dto.promoCode?.trim()) {
@@ -284,9 +300,20 @@ export class OrdersService {
         const createdGroup = await tx.orderGroup.create({
           data: {
             customerId, idempotencyKey: dto.idempotencyKey, requestHash,
-            paymentMethod: dto.paymentMethod, subtotalProducts: subtotal,
+            paymentMethod: dto.paymentMethod,
+            deliveryAddress: dto.deliveryAddress?.trim() || null,
+            deliveryNeighborhood: dto.deliveryNeighborhood?.trim() || null,
+            deliveryLatitude: dto.deliveryLatitude ?? null,
+            deliveryLongitude: dto.deliveryLongitude ?? null,
+            deliveryZone: dto.deliveryZone,
+            deliveryRegion: dto.deliveryRegion?.trim() || null,
+            deliveryCity: dto.deliveryCity?.trim() || null,
+            deliveryCountry: dto.deliveryCountry?.trim() || (dto.deliveryZone === 'INTERNATIONAL' ? null : 'Mali'),
+            deliveryQuoteStatus: quoteRequired ? 'QUOTE_REQUIRED' : 'NOT_REQUIRED',
+            subtotalProducts: subtotal,
             discountAmount: new Prisma.Decimal(promotion?.discountAmount ?? 0),
-            totalAmount: subtotal.sub(promotion?.discountAmount ?? 0),
+            deliveryFee: totalDeliveryFee,
+            totalAmount: subtotal.sub(promotion?.discountAmount ?? 0).add(totalDeliveryFee),
           },
         });
 
@@ -294,12 +321,18 @@ export class OrdersService {
           const shopItems = validatedItems.filter((item) => item.variant.product.shopId === shopId);
           const shopSubtotal = subtotalByShop.get(shopId) ?? new Prisma.Decimal(0);
           const shopDiscount = discountByShop.get(shopId) ?? new Prisma.Decimal(0);
+          const shopDeliveryFee = deliveryFeeByShop.get(shopId) ?? new Prisma.Decimal(0);
           const order = await tx.order.create({
             data: {
               customerId, orderGroupId: createdGroup.id, shopId,
-              paymentMethod: dto.paymentMethod, notes: dto.notes?.trim() || null,
+              paymentMethod: dto.paymentMethod,
+              deliveryAddress: dto.deliveryAddress?.trim() || null,
+              deliveryNeighborhood: dto.deliveryNeighborhood?.trim() || null,
+              deliveryLatitude: dto.deliveryLatitude ?? null,
+              deliveryLongitude: dto.deliveryLongitude ?? null,
+              notes: dto.notes?.trim() || null,
               subtotalProducts: shopSubtotal, discountAmount: shopDiscount,
-              deliveryFee: new Prisma.Decimal(0), totalAmount: shopSubtotal.sub(shopDiscount),
+              deliveryFee: shopDeliveryFee, totalAmount: shopSubtotal.sub(shopDiscount).add(shopDeliveryFee),
               status: OrderStatus.PENDING,
             },
           });
@@ -364,13 +397,13 @@ export class OrdersService {
       await notifyAdmins(this.prisma, {
         type: 'NEW_ORDER', title: 'Nouveau checkout',
         message: `Un checkout multi-boutiques vient d’être créé (${group.id.slice(0, 8)}).`,
-        link: '/orders',
+        link: `/orders?orderGroupId=${group.id}`,
       });
-      for (const shopId of shopIds) {
-        await notifyShopMembers(this.prisma, shopId, PERMISSIONS.orders.view_order, {
+      for (const shopOrder of group.orders) {
+        await notifyShopMembers(this.prisma, shopOrder.shopId, PERMISSIONS.orders.view_order, {
           type: 'NEW_ORDER', title: 'Nouvelle commande',
-          message: `Une nouvelle commande vient d’être reçue (${group.id.slice(0, 8)}).`,
-          link: '/orders',
+          message: `Une nouvelle commande vient d’être reçue (${shopOrder.id.slice(0, 8)}).`,
+          link: `/orders?orderId=${shopOrder.id}`,
         });
       }
       return group;
@@ -521,6 +554,10 @@ export class OrdersService {
           shopId: dto.shopId,
           paymentMethod: dto.paymentMethod,
           paymentReference: dto.paymentReference || null,
+          deliveryAddress: dto.deliveryAddress?.trim() || null,
+          deliveryNeighborhood: dto.deliveryNeighborhood?.trim() || null,
+          deliveryLatitude: dto.deliveryLatitude ?? null,
+          deliveryLongitude: dto.deliveryLongitude ?? null,
           notes: dto.notes || null,
           subtotalProducts: total,
           discountAmount: new Prisma.Decimal(promotion?.discountAmount ?? 0),
@@ -586,10 +623,56 @@ export class OrdersService {
       type: 'NEW_ORDER',
       title: 'Nouvelle commande',
       message: `Une nouvelle commande vient d’être créée (${createdOrder.id.slice(0, 8)}).`,
-      link: '/orders',
+      link: `/orders?orderId=${createdOrder.id}`,
     });
-    await notifyShopMembers(this.prisma, dto.shopId, PERMISSIONS.orders.view_order, { type: 'NEW_ORDER', title: 'Nouvelle commande', message: `Une nouvelle commande vient d’être reçue (${createdOrder.id.slice(0, 8)}).`, link: '/orders' });
+    await notifyShopMembers(this.prisma, dto.shopId, PERMISSIONS.orders.view_order, { type: 'NEW_ORDER', title: 'Nouvelle commande', message: `Une nouvelle commande vient d’être reçue (${createdOrder.id.slice(0, 8)}).`, link: `/orders?orderId=${createdOrder.id}` });
     return createdOrder;
+  }
+
+  async getCustomerTracking(user: RequestUser, orderId: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: {
+        id: true, customerId: true, status: true, driverId: true,
+        deliveryAddress: true, deliveryNeighborhood: true, deliveryLatitude: true, deliveryLongitude: true,
+        driver: {
+          select: {
+            id: true, name: true, phone: true,
+            driverLastLatitude: true, driverLastLongitude: true,
+            driverLocationUpdatedAt: true,
+          },
+        },
+      },
+    });
+    if (!order) throw new NotFoundException('Commande introuvable.');
+    if (order.customerId !== user.id || !hasPermission(user, PERMISSIONS.orders.view_order)) {
+      throw new ForbiddenException('Vous ne pouvez suivre que vos propres commandes.');
+    }
+    if (order.status !== OrderStatus.DELIVERING || !order.driverId || !order.driver) {
+      return { orderId, status: order.status, trackingAvailable: false, reason: 'NOT_IN_DELIVERY' };
+    }
+    const updatedAt = order.driver.driverLocationUpdatedAt;
+    const ageMs = updatedAt ? Date.now() - updatedAt.getTime() : Number.POSITIVE_INFINITY;
+    const fresh = ageMs >= 0 && ageMs <= 2 * 60 * 1000 &&
+      order.driver.driverLastLatitude !== null && order.driver.driverLastLongitude !== null;
+    return {
+      orderId,
+      status: order.status,
+      destination: {
+        address: order.deliveryAddress,
+        neighborhood: order.deliveryNeighborhood,
+        latitude: order.deliveryLatitude,
+        longitude: order.deliveryLongitude,
+      },
+      trackingAvailable: fresh,
+      driver: { id: order.driver.id, name: order.driver.name, phone: order.driver.phone },
+      position: fresh ? {
+        latitude: order.driver.driverLastLatitude,
+        longitude: order.driver.driverLastLongitude,
+        updatedAt,
+      } : null,
+      reason: fresh ? null : 'LOCATION_STALE',
+    };
   }
 
   async findOne(user: RequestUser, orderId: string) {
@@ -598,8 +681,10 @@ export class OrdersService {
       include: {
         items: { include: { product: { select: { name: true } }, variant: { select: { size: true, color: true, sku: true } } } },
         customer: { select: { name: true } },
-        shop: { select: { name: true } },
+        shop: { select: { name: true, neighborhood: true, region: true, shopPhone: true } },
+        orderGroup: { select: { id: true, deliveryZone: true, deliveryRegion: true, deliveryCity: true, deliveryCountry: true, deliveryQuoteStatus: true, transportCompany: true, transportQuoteNote: true, transportQuoteAmount: true, orders: { select: { id: true } } } },
         driver: { select: { id: true, name: true, phone: true } },
+        suggestedDriver: { select: { id: true, name: true, phone: true } },
         audits: { orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, name: true, role: true } } } },
         cashCollection: { select: { status: true, remittedAt: true, remittedAmount: true } },
         codRefunds: { orderBy: { confirmedAt: 'desc' }, take: 50, include: { recordedBy: { select: { id: true, name: true } } } },
@@ -627,10 +712,90 @@ export class OrdersService {
     return order;
   }
 
+  /**
+   * Hybrid dispatch: compute a recommendation, never assign a driver automatically.
+   * GPS positions older than 30 minutes are ignored. Distance is a straight-line
+   * estimate until SuguBa integrates a road-routing provider.
+   */
+  async suggestDriverForOrder(orderId: string, actorId?: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, status: true, driverId: true, deliveryLatitude: true, deliveryLongitude: true },
+    });
+    if (!order || order.status !== OrderStatus.CONFIRMED || order.driverId) return null;
+
+    const candidates = await this.prisma.user.findMany({
+      where: { role: Role.DRIVER, status: 'ACTIVE', driverAvailable: true },
+      select: {
+        id: true, name: true, driverLastLatitude: true, driverLastLongitude: true,
+        driverLocationUpdatedAt: true,
+        _count: { select: { assignedDeliveries: { where: { status: { in: [OrderStatus.CONFIRMED, OrderStatus.DELIVERING] } } } } },
+      },
+    });
+
+    const now = Date.now();
+    const ranked = candidates
+      .map((driver) => {
+        const workload = driver._count.assignedDeliveries;
+        if (workload >= 3) return null;
+        const locationAge = driver.driverLocationUpdatedAt ? now - driver.driverLocationUpdatedAt.getTime() : Number.POSITIVE_INFINITY;
+        const hasFreshLocation = locationAge >= 0 && locationAge <= 30 * 60 * 1000 &&
+          driver.driverLastLatitude !== null && driver.driverLastLongitude !== null &&
+          order.deliveryLatitude !== null && order.deliveryLongitude !== null;
+        let distanceKm: number | null = null;
+        if (hasFreshLocation) {
+          const radians = (value: number) => value * Math.PI / 180;
+          const dLat = radians(order.deliveryLatitude! - driver.driverLastLatitude!);
+          const dLon = radians(order.deliveryLongitude! - driver.driverLastLongitude!);
+          const a = Math.sin(dLat / 2) ** 2 +
+            Math.cos(radians(driver.driverLastLatitude!)) * Math.cos(radians(order.deliveryLatitude!)) *
+            Math.sin(dLon / 2) ** 2;
+          distanceKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+        // Fresh GPS proximity is the primary signal; active workload breaks ties.
+        const score = (distanceKm === null ? 100 : distanceKm) + workload * 8;
+        return { driver, workload, distanceKm, score };
+      })
+      .filter((candidate): candidate is NonNullable<typeof candidate> => candidate !== null)
+      .sort((a, b) => a.score - b.score);
+
+    const best = ranked[0];
+    if (!best) {
+      await this.prisma.order.updateMany({
+        where: { id: orderId, status: OrderStatus.CONFIRMED, driverId: null },
+        data: {
+          suggestedDriverId: null,
+          driverSuggestionReason: 'Aucun livreur actif et disponible avec une charge compatible. Une affectation manuelle est nécessaire.',
+          driverSuggestedAt: new Date(),
+        },
+      });
+      return null;
+    }
+    const reason = best.distanceKm === null
+      ? `Charge la plus faible : ${best.workload} livraison(s) active(s). Position GPS récente indisponible.`
+      : `Position GPS récente : environ ${best.distanceKm.toFixed(1)} km ; ${best.workload} livraison(s) active(s).`;
+
+    const saved = await this.prisma.order.updateMany({
+      where: { id: orderId, status: OrderStatus.CONFIRMED, driverId: null },
+      data: { suggestedDriverId: best.driver.id, driverSuggestionReason: reason, driverSuggestedAt: new Date() },
+    });
+    if (saved.count !== 1) return null;
+    if (actorId) {
+      await this.prisma.orderAudit.create({
+        data: {
+          orderId, actorId, action: 'DRIVER_SUGGESTED',
+          newDriverId: best.driver.id,
+          details: { reason, workload: best.workload, distanceKm: best.distanceKm, scoring: 'fresh_gps_then_workload' },
+        },
+      });
+    }
+    return { driverId: best.driver.id, driverName: best.driver.name, reason };
+  }
+
   async assignDriver(user: RequestUser, orderId: string, driverId: string | null) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, shopId: true, status: true, driverId: true, paymentMethod: true, totalAmount: true },
+      select: { id: true, customerId: true, shopId: true, status: true, driverId: true, paymentMethod: true, totalAmount: true },
     });
     if (!order) throw new NotFoundException('Commande introuvable.');
     await assertShopPermission(this.prisma, user, order.shopId, PERMISSIONS.orders.assign_driver);
@@ -661,15 +826,28 @@ export class OrdersService {
         where: { id: orderId, status: order.status, driverId: order.driverId },
         data: {
           driverId,
-          // A reassignment invalidates any code previously shared with the former driver.
-          deliveryOtpHash: null,
-          deliveryOtpExpiresAt: null,
-          deliveryOtpRequestedAt: null,
-          deliveryOtpAttempts: 0,
-          deliveryOtpVerifiedAt: null,
+          suggestedDriverId: null,
+          driverSuggestionReason: null,
+          driverSuggestedAt: null,
         },
       });
       if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
+      // Once the order leaves its former driver, clear stale GPS only if no other delivery remains active for them.
+      if (order.driverId && order.driverId !== driverId) {
+        const remainingDeliveries = await tx.order.count({
+          where: { driverId: order.driverId, status: OrderStatus.DELIVERING },
+        });
+        if (remainingDeliveries === 0) {
+          await tx.user.update({
+            where: { id: order.driverId },
+            data: {
+              driverLastLatitude: null,
+              driverLastLongitude: null,
+              driverLocationUpdatedAt: null,
+            },
+          });
+        }
+      }
       if (order.paymentMethod === 'CASH_ON_DELIVERY' && !driverId) {
         await tx.cashCollection.updateMany({
           where: { orderId, status: 'PENDING' },
@@ -715,9 +893,197 @@ export class OrdersService {
           },
         });
       }
-      return tx.order.findUnique({ where: { id: orderId }, include: { driver: { select: { id: true, name: true, phone: true } } } });
+      if (order.driverId !== driverId) {
+        const notificationRecipients = [
+          {
+            userId: order.customerId,
+            type: 'DELIVERY_ASSIGNMENT',
+            title: driverId ? 'Livreur affecté à votre commande' : 'Livreur désaffecté',
+            message: driverId
+              ? 'Un livreur a été affecté à votre commande. Le suivi GPS sera disponible dès le démarrage de la livraison.'
+              : 'Le livreur a été retiré de votre commande. Un nouveau livreur pourra être affecté.',
+            link: '/orders',
+          },
+          ...(driverId ? [{
+            userId: driverId,
+            type: 'DELIVERY_ASSIGNMENT',
+            title: 'Nouvelle livraison affectée',
+            message: 'Une commande vient de vous être affectée. Consultez vos livraisons dans l’application SuguBa Livreur.',
+            link: '/orders',
+          }] : []),
+        ];
+        await tx.notification.createMany({ data: notificationRecipients });
+      }
+      return tx.order.findUnique({ where: { id: orderId }, include: { driver: { select: { id: true, name: true, phone: true } }, suggestedDriver: { select: { id: true, name: true, phone: true } } } });
     });
   }
+  async setDeliveryQuote(user: RequestUser, groupId: string, input: { transportCompany: string; amount: number; note?: string }) {
+    if (user.role !== Role.ADMIN || !hasPermission(user, PERMISSIONS.orders.change_order_status)) {
+      throw new ForbiddenException('Permission administrateur requise pour établir un devis de transport.');
+    }
+    if (!Number.isSafeInteger(input.amount) || input.amount <= 0) {
+      throw new BadRequestException('Le devis doit être un montant entier positif en FCFA.');
+    }
+    const company = input.transportCompany.trim();
+    if (company.length < 2 || company.length > 120) throw new BadRequestException('Nom du transporteur invalide.');
+    const group = await this.prisma.orderGroup.findUnique({
+      where: { id: groupId }, include: { orders: true },
+    });
+    if (!group) throw new NotFoundException('Commande groupée introuvable.');
+    if (group.deliveryQuoteStatus !== 'QUOTE_REQUIRED' || group.status !== 'PENDING' ||
+        group.orders.some(order => order.paidAt || order.status !== OrderStatus.PENDING)) {
+      throw new ConflictException('Cette commande ne peut plus recevoir de devis de transport.');
+    }
+    const updated = await this.prisma.orderGroup.update({
+      where: { id: groupId },
+      data: {
+        transportCompany: company,
+        transportQuoteAmount: new Prisma.Decimal(input.amount),
+        transportQuoteNote: input.note?.trim() || null,
+        transportQuotedAt: new Date(),
+        deliveryQuoteStatus: 'QUOTED',
+      },
+    });
+    // Notifications are deliberately sent after the quote is committed.
+    await Promise.all([
+      this.prisma.notification.create({
+        data: {
+          userId: group.customerId,
+          type: 'DELIVERY_QUOTE_ISSUED',
+          title: 'Devis de transport disponible',
+          message: `Le transporteur ${company} a proposé ${input.amount.toLocaleString('fr-FR')} FCFA pour votre livraison. Consultez votre commande pour accepter le devis.`,
+          link: '/orders',
+        },
+      }),
+      notifyAdmins(this.prisma, {
+        type: 'DELIVERY_QUOTE_ISSUED',
+        title: 'Devis de transport émis',
+        message: `Un devis de ${input.amount.toLocaleString('fr-FR')} FCFA a été émis pour la commande groupée ${groupId.slice(0, 8)}.`,
+        link: '/orders',
+      }),
+    ]);
+    return updated;
+  }
+
+  async acceptDeliveryQuote(customerId: string, groupId: string) {
+    const accepted = await this.prisma.$transaction(async tx => {
+      const group = await tx.orderGroup.findUnique({
+        where: { id: groupId }, include: { orders: { orderBy: { id: 'asc' } } },
+      });
+      if (!group || group.customerId !== customerId) throw new NotFoundException('Commande groupée introuvable.');
+      if (group.deliveryQuoteStatus !== 'QUOTED' || !group.transportQuoteAmount ||
+          group.status !== 'PENDING' || !group.orders.length ||
+          group.orders.some(order => order.paidAt || order.status !== OrderStatus.PENDING)) {
+        throw new ConflictException('Aucun devis en attente d’acceptation pour cette commande.');
+      }
+      const fee = Number(group.transportQuoteAmount.toFixed(0));
+      if (!Number.isSafeInteger(fee) || fee <= 0) throw new ConflictException('Montant du devis invalide.');
+      const weights = group.orders.map(order => ({
+        id: order.id,
+        weight: Math.max(0, Number(order.subtotalProducts.sub(order.discountAmount).toFixed(0))),
+      }));
+      const totalWeight = weights.reduce((sum, item) => sum + item.weight, 0);
+      const allocations = weights.map(item => {
+        const exact = totalWeight > 0 ? fee * item.weight / totalWeight : fee / weights.length;
+        return { id: item.id, amount: Math.floor(exact), remainder: exact - Math.floor(exact) };
+      });
+      let remainder = fee - allocations.reduce((sum, item) => sum + item.amount, 0);
+      allocations.sort((a, b) => b.remainder - a.remainder || a.id.localeCompare(b.id));
+      for (let index = 0; index < remainder; index += 1) allocations[index].amount += 1;
+      for (const allocation of allocations) {
+        const order = group.orders.find(item => item.id === allocation.id)!;
+        await tx.order.update({
+          where: { id: order.id },
+          data: {
+            deliveryFee: new Prisma.Decimal(allocation.amount),
+            totalAmount: order.totalAmount.add(allocation.amount),
+          },
+        });
+      }
+      const updated = await tx.orderGroup.update({
+        where: { id: group.id },
+        data: {
+          deliveryFee: group.deliveryFee.add(fee),
+          totalAmount: group.totalAmount.add(fee),
+          deliveryQuoteStatus: 'ACCEPTED',
+          deliveryQuoteAcceptedAt: new Date(),
+        },
+      });
+      return { group: updated, fee, transportCompany: group.transportCompany };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    // Notify both sides only after the acceptance transaction has committed.
+    await Promise.all([
+      notifyAdmins(this.prisma, {
+        type: 'DELIVERY_QUOTE_ACCEPTED',
+        title: 'Devis de transport accepté',
+        message: `Le client a accepté le devis de ${accepted.fee.toLocaleString('fr-FR')} FCFA pour la commande groupée ${groupId.slice(0, 8)}.`,
+        link: '/orders',
+      }),
+      this.prisma.notification.create({
+        data: {
+          userId: customerId,
+          type: 'DELIVERY_QUOTE_ACCEPTED',
+          title: 'Devis accepté',
+          message: `Votre devis de transport de ${accepted.fee.toLocaleString('fr-FR')} FCFA est accepté. Vous pouvez poursuivre le paiement.`,
+          link: '/orders',
+        },
+      }),
+    ]);
+    return accepted.group;
+  }
+
+  async cancelOrderGroup(customerId: string, groupId: string, reason: string) {
+    const cleanReason = reason?.trim() ?? '';
+    if (cleanReason.length < 5 || cleanReason.length > 500) {
+      throw new BadRequestException('Le motif d’annulation doit contenir entre 5 et 500 caractères.');
+    }
+    const result = await this.prisma.$transaction(async tx => {
+      const group = await tx.orderGroup.findUnique({
+        where: { id: groupId },
+        include: { orders: { include: { items: true, payments: true } } },
+      });
+      if (!group || group.customerId !== customerId) throw new NotFoundException('Commande groupée introuvable.');
+      if (group.status !== 'PENDING' || !group.orders.length ||
+          group.orders.some(order => order.status !== OrderStatus.PENDING || order.paidAt ||
+            order.payments.some(payment => payment.status === 'PENDING' || payment.status === 'PROCESSING'))) {
+        throw new ConflictException('Cette commande ne peut plus être annulée directement. Contactez le support pour une demande de remboursement ou de retour.');
+      }
+      const submissions = await tx.manualPaymentSubmission.findMany({
+        where: { orderGroupId: groupId, status: 'PENDING_REVIEW' }, select: { id: true },
+      });
+      if (submissions.length) throw new ConflictException('Une preuve de paiement est en cours de vérification. Contactez le support avant toute annulation.');
+      const changed = await tx.orderGroup.updateMany({
+        where: { id: groupId, status: 'PENDING' }, data: { status: 'CANCELLED' },
+      });
+      if (changed.count !== 1) throw new ConflictException('La commande a changé. Actualisez puis réessayez.');
+      for (const order of group.orders) {
+        const transition = await tx.order.updateMany({
+          where: { id: order.id, status: OrderStatus.PENDING, paidAt: null },
+          data: { status: OrderStatus.CANCELLED, cancellationReason: cleanReason, processedById: customerId },
+        });
+        if (transition.count !== 1) throw new ConflictException('Une boutique a déjà commencé le traitement de la commande.');
+        for (const item of order.items) {
+          await tx.productVariant.update({ where: { id: item.variantId }, data: { stockQty: { increment: item.quantity } } });
+        }
+        await tx.cashCollection.updateMany({ where: { orderId: order.id, status: 'PENDING' }, data: { status: 'CANCELLED' } });
+        await tx.orderAudit.create({
+          data: { orderId: order.id, actorId: customerId, action: 'STATUS_CHANGED', fromStatus: OrderStatus.PENDING, toStatus: OrderStatus.CANCELLED, reason: cleanReason },
+        });
+      }
+      return { groupId, orderIds: group.orders.map(order => order.id), shopIds: [...new Set(group.orders.map(order => order.shopId))] };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    await Promise.all([
+      this.prisma.notification.create({
+        data: { userId: customerId, type: 'ORDER_GROUP_CANCELLED', title: 'Commande annulée', message: 'Votre commande multi-boutiques a été annulée.', link: `/orders?orderGroupId=${groupId}` },
+      }),
+      ...result.shopIds.map(shopId => notifyShopMembers(this.prisma, shopId, PERMISSIONS.orders.cancel_order, {
+        type: 'ORDER_CANCELLED', title: 'Commande annulée par le client', message: 'Une commande de votre boutique a été annulée par le client.', link: `/orders?orderGroupId=${groupId}`,
+      })),
+    ]);
+    return { id: result.groupId, status: 'CANCELLED', cancelledOrders: result.orderIds.length };
+  }
+
   async exportCsv(user: RequestUser, shopId?: string) {
     if (shopId) {
       await assertShopPermission(this.prisma, user, shopId, PERMISSIONS.orders.view_order);
@@ -766,14 +1132,19 @@ export class OrdersService {
 
   async updateStatus(user: RequestUser, orderId: string, status: OrderStatus, reason?: string) {
     if (status === OrderStatus.DELIVERED) {
-      throw new BadRequestException('La livraison doit être confirmée via DeliveryService et son contrôle OTP/autorisation.');
+      throw new BadRequestException('La livraison doit être confirmée par le client ou validée explicitement par l’administration via le processus de confirmation de livraison.');
     }
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      include: { items: true },
+      include: { items: true, orderGroup: true },
     });
 
     if (!order) throw new NotFoundException('Commande introuvable.');
+    if (status !== OrderStatus.CANCELLED && order.orderGroup &&
+        order.orderGroup.deliveryQuoteStatus !== 'NOT_REQUIRED' &&
+        order.orderGroup.deliveryQuoteStatus !== 'ACCEPTED') {
+      throw new ConflictException('Le devis de transport doit être accepté avant la préparation ou la livraison.');
+    }
     if (!order.paidAt && order.paymentMethod !== 'CASH_ON_DELIVERY' && status !== OrderStatus.CANCELLED) {
       throw new BadRequestException('La commande doit être payée avant sa confirmation ou sa livraison.');
     }
@@ -853,7 +1224,7 @@ export class OrdersService {
           include: { items: true },
         });
       });
-      await notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.cancel_order, { type: 'ORDER_CANCELLED', title: 'Commande annulée', message: `La commande ${order.id.slice(0, 8)} a été annulée.`, link: '/orders' });
+      await notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.cancel_order, { type: 'ORDER_CANCELLED', title: 'Commande annulée', message: `La commande ${order.id.slice(0, 8)} a été annulée.`, link: `/orders?orderId=${order.id}` });
       return cancelledOrder;
     }
 
@@ -877,8 +1248,36 @@ export class OrdersService {
       });
       return tx.order.findUnique({ where: { id: orderId }, include: { items: true } });
     });
+    if (status === OrderStatus.CONFIRMED) {
+      try {
+        await this.suggestDriverForOrder(orderId, user.id);
+      } catch {
+        // A recommendation failure must never roll back or misreport a committed confirmation.
+        try {
+          await notifyAdmins(this.prisma, {
+            type: 'DRIVER_SUGGESTION_FAILED',
+            title: 'Proposition de livreur indisponible',
+            message: `La commande ${order.id.slice(0, 8)} est confirmée, mais la proposition automatique a échoué. Affectez un livreur manuellement.`,
+            link: '/orders',
+          });
+        } catch {
+          // Manual assignment remains available even if notification delivery also fails.
+        }
+      }
+    }
     const labels: Partial<Record<OrderStatus, string>> = { [OrderStatus.PENDING]: 'en attente', [OrderStatus.CONFIRMED]: 'confirmée', [OrderStatus.DELIVERING]: 'en livraison', [OrderStatus.DELIVERED]: 'livrée', [OrderStatus.CANCELLED]: 'annulée', [OrderStatus.PARTIALLY_REFUNDED]: 'partiellement remboursée', [OrderStatus.REFUNDED]: 'remboursée' };
-    await notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.change_order_status, { type: 'ORDER_STATUS_CHANGED', title: 'Mise à jour de commande', message: `La commande ${order.id.slice(0, 8)} est maintenant ${labels[status]}.`, link: '/orders' });
+    await Promise.all([
+      this.prisma.notification.create({
+        data: {
+          userId: order.customerId,
+          type: 'ORDER_STATUS_CHANGED',
+          title: 'Votre commande a été mise à jour',
+          message: `La commande ${order.id.slice(0, 8)} est maintenant ${labels[status]}.`,
+          link: '/orders',
+        },
+      }),
+      notifyShopMembers(this.prisma, order.shopId, PERMISSIONS.orders.change_order_status, { type: 'ORDER_STATUS_CHANGED', title: 'Mise à jour de commande', message: `La commande ${order.id.slice(0, 8)} est maintenant ${labels[status]}.`, link: `/orders?orderId=${order.id}` }),
+    ]);
     return updatedOrder;
   }
 }

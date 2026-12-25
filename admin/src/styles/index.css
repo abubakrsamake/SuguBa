@@ -798,6 +798,29 @@ select {
   padding: 22px;
 }
 
+.order-details-modal-backdrop {
+  z-index: 1000;
+}
+
+.order-details-modal {
+  width: min(1180px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.order-details-modal .modal-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.order-details-modal .order-detail-panel {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
 .crud-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2105,5 +2128,113 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 @media (max-width: 760px) {
   .shop-weekly-hours-editor {
     grid-template-columns: repeat(7, minmax(142px, 1fr));
+  }
+}
+
+
+/* Order details now open in a modal, so the list uses the full workspace width. */
+.orders-module { grid-template-columns: minmax(0, 1fr); }
+
+
+/* Delivery quote administration — compact form cards, consistent with delivery workspace. */
+.delivery-quotes-panel{display:grid;gap:13px}
+.delivery-quotes-panel>.panel-header{align-items:flex-start}
+.delivery-quotes-list{display:grid;gap:10px}
+.delivery-quote-card{display:grid;gap:12px;min-width:0;padding:13px 14px;border:1px solid var(--sg-border);border-radius:12px;background:#fff}
+.delivery-quote-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.delivery-quote-card-heading>div{display:grid;gap:4px;min-width:0}
+.delivery-quote-card-heading strong{color:var(--sg-ink);font-size:.78rem}
+.delivery-quote-card-heading span:not(.delivery-quote-status){color:var(--sg-muted);font-size:.68rem;overflow-wrap:anywhere}
+.delivery-quote-status{flex:0 0 auto;padding:5px 8px;border-radius:999px;background:#fff4df;color:#91621e;font-size:.64rem;font-weight:750}
+.delivery-quote-fields{display:grid;grid-template-columns:minmax(180px,.9fr) minmax(150px,.65fr) minmax(220px,1.4fr);gap:10px}
+.delivery-quote-fields label{display:grid;gap:5px;min-width:0;color:var(--sg-muted);font-size:.67rem;font-weight:700}
+.delivery-quote-fields input{width:100%;min-width:0;min-height:37px;padding:8px 10px;border:1px solid var(--sg-border);border-radius:8px;background:#fff;color:var(--sg-ink);font:inherit;font-size:.73rem}
+.delivery-quote-fields input:focus{outline:2px solid #c49a5555;border-color:#b99a62}
+.delivery-quote-card-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.delivery-quote-card-footer small{color:var(--sg-muted);font-size:.65rem;line-height:1.45}
+@media(max-width:760px){.delivery-quote-fields{grid-template-columns:1fr 1fr}.delivery-quote-note-field{grid-column:1/-1}}
+@media(max-width:480px){.delivery-quote-fields{grid-template-columns:1fr}.delivery-quote-note-field{grid-column:auto}.delivery-quote-card-footer{align-items:stretch;flex-direction:column}.delivery-quote-card-footer button{width:100%}}
+
+
+/* Admin delivery quote editor: fields stay inside their panel and wrap safely. */
+.order-delivery-quote-admin{display:grid;gap:12px;min-width:0;overflow:hidden;padding:15px;border:1px solid var(--sg-border);border-radius:12px;background:#fbfcfa}
+.order-delivery-quote-admin h4,.order-delivery-quote-admin p{margin:0;overflow-wrap:anywhere}
+.order-quote-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,.65fr);gap:12px;min-width:0;width:100%}
+.order-quote-fields label{display:grid;gap:6px;min-width:0;color:var(--sg-muted);font-size:.72rem;font-weight:700}
+.order-quote-fields input,.order-quote-fields textarea{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid var(--sg-border);border-radius:8px;background:#fff;color:var(--sg-ink);font:inherit;font-size:.78rem;line-height:1.4}
+.order-quote-fields textarea{min-height:88px;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere}
+.order-quote-fields .order-quote-note{grid-column:1/-1}
+.order-delivery-quote-admin>.primary-btn{justify-self:start;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:600px){.order-quote-fields{grid-template-columns:minmax(0,1fr)}.order-quote-fields .order-quote-note{grid-column:auto}.order-delivery-quote-admin>.primary-btn{width:100%}}
+
+
+/* Toasts globaux pour confirmations et erreurs, indépendants du scroll */
+.toast-viewport {
+  position: fixed;
+  z-index: 3000;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: min(440px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+.app-toast {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 11px;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: rgba(255,255,255,.98);
+  color: #172033;
+  box-shadow: 0 18px 52px rgba(15,23,42,.18);
+  backdrop-filter: blur(14px);
+  font-size: .92rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  animation: app-toast-in .24s ease-out both;
+  pointer-events: auto;
+}
+.app-toast-error { border-left: 4px solid #dc2626; }
+.app-toast-success { border-left: 4px solid #16a34a; }
+.app-toast-icon { width:30px;height:30px;display:grid;place-items:center;border-radius:50%;font-weight:800; }
+.app-toast-error .app-toast-icon { background:#fee2e2;color:#b91c1c; }
+.app-toast-success .app-toast-icon { background:#dcfce7;color:#15803d; }
+.app-toast button { padding:0;width:28px;height:28px;border-radius:50%;background:#f1f5f9;color:#475569;font-size:1.2rem; }
+@keyframes app-toast-in { from {opacity:0;transform:translate3d(18px,12px,0)} to {opacity:1;transform:translate3d(0,0,0)} }
+@media(max-width:600px) { .toast-viewport {right:12px;bottom:max(12px,env(safe-area-inset-bottom));width:calc(100vw - 24px)} }
+
+
+/* Défilement interne des panneaux récents du tableau de bord */
+.suguba-recent-orders,
+.suguba-recent-activity {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 360px;
+  overflow: hidden;
+}
+.suguba-recent-orders .suguba-card-heading,
+.suguba-recent-activity .suguba-card-heading {
+  flex: 0 0 auto;
+}
+.suguba-recent-table-wrap,
+.suguba-recent-activity .suguba-activity-timeline {
+  min-height: 0;
+  max-height: 285px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.suguba-recent-activity .suguba-activity-timeline {
+  flex: 1 1 auto;
+}
+@media (max-width: 760px) {
+  .suguba-recent-orders,
+  .suguba-recent-activity {
+    max-height: 360px;
   }
 }

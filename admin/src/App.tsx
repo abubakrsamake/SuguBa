@@ -108,6 +108,7 @@ function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
+  const [notificationOrderGroupId, setNotificationOrderGroupId] = useState('');
   const [login, setLogin] = useState({ identifier: '', password: '' });
   const [authMode, setAuthMode] = useState<'login' | 'forgot' | 'reset' | 'mfa-verify' | 'mfa-setup' | 'mfa-recovery'>(() =>
     new URLSearchParams(window.location.search).has('resetToken') ? 'reset' : 'login',
@@ -140,6 +141,15 @@ function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [logoutSubmitting, setLogoutSubmitting] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
+
+  useEffect(() => {
+    if (!notice && !error) return;
+    const timer = window.setTimeout(() => {
+      setNotice('');
+      setError('');
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice, error]);
 
   const showError = (reason: unknown) => {
     setError(reason instanceof Error ? reason.message : 'Opération impossible.');
@@ -855,6 +865,7 @@ function App() {
               onClick={() => {
                 setSection(item.id);
                 setSearch('');
+                setNotificationOrderGroupId('');
               }}
             >
               <span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-label">{item.label}</span>
@@ -889,15 +900,38 @@ function App() {
             </label>
           )}
           <div className="topbar-actions">
-            {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); }} />}
+            {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => {
+              const url = new URL(target, window.location.origin);
+              const pathname = url.pathname.replace(/^\/+|\/+$/g, '');
+              const pathParts = pathname.split('/').filter(Boolean);
+              const basePath = pathParts[0] ?? '';
+              const sectionByPath: Record<string, Section> = {
+                orders: 'orders', claims: 'claims', products: 'products',
+                shops: 'shops', deliveries: 'deliveries', drivers: 'drivers',
+                users: 'users', customers: 'customers', finance: 'finance',
+                payments: 'payments', 'cash-collections': 'cash-collections',
+              };
+              const destination = sectionByPath[basePath] ?? (pathname === '' ? 'dashboard' : null);
+              if (!destination || !navItems.some((item) => item.id === destination)) {
+                setNotice('Cette destination de notification n’est pas disponible pour votre compte.');
+                return;
+              }
+              setSection(destination);
+              const groupId = url.searchParams.get('orderGroupId') ?? '';
+              setNotificationOrderGroupId(destination === 'orders' ? groupId : '');
+              setSearch(url.searchParams.get('orderId') ?? url.searchParams.get('claimId') ?? url.searchParams.get('paymentId') ?? url.searchParams.get('driverId') ?? url.searchParams.get('userId') ?? url.searchParams.get('productId') ?? url.searchParams.get('shopId') ?? pathParts[1] ?? '');
+              setDashboardRefresh((value) => value + 1);
+            }} />}
             <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
             {working ? 'Actualisation…' : 'Actualiser'}
             </button>
           </div>
         </header>
 
-        {error && <div className="error-box global-message">{error}</div>}
-        {notice && <div className="success-box global-message">{notice}</div>}
+        {(error || notice) && <div className="toast-viewport admin-toast-viewport" aria-live="polite" aria-atomic="true">
+          {error && <div className="app-toast app-toast-error" role="alert"><span className="app-toast-icon">!</span><span>{error}</span><button type="button" aria-label="Fermer" onClick={() => setError('')}>×</button></div>}
+          {notice && <div className="app-toast app-toast-success" role="status"><span className="app-toast-icon">✓</span><span>{notice}</span><button type="button" aria-label="Fermer" onClick={() => setNotice('')}>×</button></div>}
+        </div>}
 
         {section === 'drivers' && (
           <DriversModule
@@ -1172,13 +1206,16 @@ function App() {
         )}
 
         {section === 'deliveries' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.view_order') && (
-          <DeliveryOperationsModule search={search} canViewDriverLocations={currentUser.permissions.includes('users.view_user')} canAssignDrivers={currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.assign_driver') && currentUser.permissions.includes('users.view_user')} onOpenDrivers={() => { setSection('drivers'); setSearch(''); }} />
+          <DeliveryOperationsModule search={search} canViewDriverLocations={currentUser.permissions.includes('users.view_user')} canAssignDrivers={currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.assign_driver')} canManageDeliveryQuotes={currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.change_order_status')} onOpenDrivers={() => { setSection('drivers'); setSearch(''); }} />
         )}
 
         {section === 'orders' && (
           <OrdersModule
+            key={dashboardRefresh}
             search={search}
-            canAssignDriver={currentUser.permissions.includes('orders.assign_driver') && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user')}
+            targetOrderGroupId={notificationOrderGroupId}
+            onTargetOrderGroupHandled={() => setNotificationOrderGroupId('')}
+            canAssignDriver={currentUser.permissions.includes('orders.assign_driver') && currentUser.role === 'ADMIN'}
             canChangeStatus={currentUser.permissions.includes('orders.change_order_status')}
             canCancel={currentUser.permissions.includes('orders.cancel_order')}
           />

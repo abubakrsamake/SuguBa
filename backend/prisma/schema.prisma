@@ -39,6 +39,14 @@ model User {
   reviewedManualPayments   ManualPaymentSubmission[] @relation("ManualPaymentReviewer")
   processedOrders     Order[]            @relation("ProcessedOrders")
   assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
+  reviewedDeliveryConfirmations DeliveryConfirmation[] @relation("DeliveryConfirmationReviewer")
+  customerDeliveryAuthorizations DeliveryAuthorization[] @relation("DeliveryAuthorizationCustomer")
+  closedDeliveryConfirmations DeliveryConfirmation[] @relation("DeliveryConfirmationCloser")
+  uploadedDeliveryProofs DeliveryProof[] @relation("DeliveryProofUploader")
+  customerOrderConversations OrderConversation[] @relation("OrderConversationCustomer")
+  driverOrderConversations OrderConversation[] @relation("OrderConversationDriver")
+  sentOrderMessages OrderMessage[] @relation("OrderMessageSender")
+  suggestedOrders     Order[]            @relation("SuggestedOrderDriver")
   driverCashCollections CashCollection[] @relation("CashCollectionDriver")
   verifiedCashCollections CashCollection[] @relation("CashCollectionVerifier")
   receivedCashRemittances CashCollection[] @relation("CashCollectionReceiver")
@@ -52,6 +60,7 @@ model User {
   assignedClaims Claim[] @relation("AssignedClaims")
   claimMessages ClaimMessage[]
   claimAudits ClaimAudit[]
+  uploadedClaimAttachments ClaimAttachment[]
   conversations       ShopConversation[]
   shopMemberships     ShopMember[]
   messages            ShopMessage[]
@@ -60,6 +69,7 @@ model User {
   paymentInstructionUpdates PaymentInstructionSettings[]
   paymentInstructionAudits PaymentInstructionAudit[]
   notifications Notification[]
+  pushDevices PushDevice[]
   payoutAudits          MerchantPayoutAudit[]
   createdExpenses       Expense[] @relation("ExpenseCreator")
   approvedExpenses      Expense[] @relation("ExpenseApprover")
@@ -419,6 +429,19 @@ enum OrderGroupStatus {
   CANCELLED
 }
 
+enum DeliveryZone {
+  BAMAKO
+  MALI_REGION
+  INTERNATIONAL
+}
+
+enum DeliveryQuoteStatus {
+  NOT_REQUIRED
+  QUOTE_REQUIRED
+  QUOTED
+  ACCEPTED
+}
+
 model OrderGroup {
   id                String           @id @default(uuid())
   customerId        String
@@ -431,6 +454,20 @@ model OrderGroup {
   discountAmount    Decimal          @default(0) @db.Decimal(14, 2)
   deliveryFee       Decimal          @default(0) @db.Decimal(14, 2)
   totalAmount       Decimal          @default(0) @db.Decimal(14, 2)
+  deliveryAddress   String?
+  deliveryNeighborhood String?
+  deliveryLatitude  Float?
+  deliveryLongitude Float?
+  deliveryZone      DeliveryZone       @default(BAMAKO)
+  deliveryRegion    String?
+  deliveryCity      String?
+  deliveryCountry   String?
+  deliveryQuoteStatus DeliveryQuoteStatus @default(NOT_REQUIRED)
+  transportCompany  String?
+  transportQuoteNote String?
+  transportQuoteAmount Decimal?         @db.Decimal(14, 2)
+  transportQuotedAt DateTime?
+  deliveryQuoteAcceptedAt DateTime?
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
 
@@ -460,18 +497,19 @@ model Order {
   paidAt                     DateTime?
   deliveredAt                DateTime?
   refundedAt                 DateTime?
-  deliveryOtpHash            String?
-  deliveryOtpExpiresAt       DateTime?
-  deliveryOtpRequestedAt     DateTime?
-  deliveryOtpAttempts        Int                         @default(0)
-  deliveryOtpVerifiedAt      DateTime?
-  deliveryConfirmationMethod DeliveryConfirmationMethod?
+  deliveryAddress            String?
+  deliveryNeighborhood       String?
+  deliveryLatitude           Float?
+  deliveryLongitude          Float?
   notes                      String?
   cancellationReason         String?
   createdAt                  DateTime                    @default(now())
   updatedAt                  DateTime                    @updatedAt
   processedById              String?
   driverId                   String?
+  suggestedDriverId          String?
+  driverSuggestionReason     String?
+  driverSuggestedAt          DateTime?
   items                      OrderItem[]
   payments                   PaymentTransaction[]
   paymentAllocations         PaymentAllocation[]
@@ -484,19 +522,161 @@ model Order {
   ledgerEntries              LedgerEntry[]
   audits                     OrderAudit[]
   claims                     Claim[]
+  conversationLinks          OrderConversationOrder[]
+  orderMessages              OrderMessage[]
+  deliveryConfirmation       DeliveryConfirmation?
+  deliveryAuthorizations     DeliveryAuthorization[]
   customer                   User                        @relation("CustomerOrders", fields: [customerId], references: [id])
   orderGroup                 OrderGroup?                 @relation(fields: [orderGroupId], references: [id], onDelete: Restrict)
   processedBy                User?                       @relation("ProcessedOrders", fields: [processedById], references: [id])
   driver                      User?                       @relation("AssignedDriverOrders", fields: [driverId], references: [id], onDelete: SetNull)
+  suggestedDriver             User?                       @relation("SuggestedOrderDriver", fields: [suggestedDriverId], references: [id], onDelete: SetNull)
   shop                       Shop                        @relation(fields: [shopId], references: [id])
 
   @@index([orderGroupId])
   @@index([customerId, status])
   @@index([shopId, status])
   @@index([driverId, status])
+  @@index([suggestedDriverId])
   @@index([createdAt])
   @@index([shopId, createdAt])
   @@map("orders")
+}
+
+model DeliveryAuthorization {
+  id                  String @id @default(uuid())
+  orderId             String
+  customerId          String
+  version             Int
+  status              DeliveryAuthorizationStatus @default(ACTIVE)
+  depositAddress      String @db.VarChar(500)
+  depositInstructions String? @db.Text
+  latitude            Float?
+  longitude           Float?
+  recipientName       String? @db.VarChar(160)
+  recipientPhone      String? @db.VarChar(32)
+  authorizedAt        DateTime @default(now())
+  revokedAt           DateTime?
+  consumedAt          DateTime?
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  customer User  @relation("DeliveryAuthorizationCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+
+  @@unique([orderId, version])
+  @@index([orderId, status])
+  @@index([customerId, createdAt])
+  @@map("delivery_authorizations")
+}
+
+model DeliveryConfirmation {
+  id                  String                     @id @default(uuid())
+  orderId             String                     @unique
+  status              DeliveryConfirmationStatus @default(PENDING)
+  method              DeliveryConfirmationMode?
+  submittedAt         DateTime?
+  customerConfirmedAt DateTime?
+  reviewedById        String?
+  reviewedAt          DateTime?
+  reviewNote          String?
+  closedById          String?
+  closedAt            DateTime?
+  createdAt           DateTime                   @default(now())
+  updatedAt           DateTime                   @updatedAt
+
+  order    Order @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  reviewer User? @relation("DeliveryConfirmationReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  closer   User? @relation("DeliveryConfirmationCloser", fields: [closedById], references: [id], onDelete: Restrict)
+  proofs   DeliveryProof[]
+
+  @@index([status, submittedAt])
+  @@index([reviewedById, reviewedAt])
+  @@map("delivery_confirmations")
+}
+
+model DeliveryProof {
+  id             String           @id @default(uuid())
+  confirmationId String
+  uploadedById   String
+  type           DeliveryProofType
+  storageKey     String           @unique
+  idempotencyKey String?          @unique
+  mimeType       String
+  fileSize       Int
+  attestationText String?          @db.Text
+  latitude       Float?
+  longitude      Float?
+  capturedAt     DateTime?
+  createdAt      DateTime         @default(now())
+
+  confirmation DeliveryConfirmation @relation(fields: [confirmationId], references: [id], onDelete: Restrict)
+  uploadedBy   User                 @relation("DeliveryProofUploader", fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([confirmationId, createdAt])
+  @@index([uploadedById, createdAt])
+  @@map("delivery_proofs")
+}
+
+model OrderConversation {
+  id         String @id @default(uuid())
+  customerId String
+  driverId   String
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  customer   User @relation("OrderConversationCustomer", fields: [customerId], references: [id], onDelete: Cascade)
+  driver     User @relation("OrderConversationDriver", fields: [driverId], references: [id], onDelete: Cascade)
+  orders     OrderConversationOrder[]
+  messages   OrderMessage[]
+  @@unique([customerId, driverId])
+  @@index([customerId, updatedAt])
+  @@index([driverId, updatedAt])
+  @@map("order_conversations")
+}
+
+model OrderConversationOrder {
+  id             String @id @default(uuid())
+  conversationId String
+  orderId        String @unique
+  createdAt      DateTime @default(now())
+  conversation   OrderConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  order          Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  @@index([conversationId, createdAt])
+  @@map("order_conversation_orders")
+}
+
+model OrderMessage {
+  id             String @id @default(uuid())
+  conversationId String
+  orderId        String?
+  senderId       String
+  body           String
+  createdAt      DateTime @default(now())
+  conversation   OrderConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
+  order          Order? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  sender         User @relation("OrderMessageSender", fields: [senderId], references: [id], onDelete: Cascade)
+  attachments    MessageAttachment[]
+  @@index([conversationId, createdAt])
+  @@index([orderId, createdAt])
+  @@map("order_messages")
+}
+
+
+model MessageAttachment {
+  id             String        @id @default(uuid())
+  shopMessageId  String?
+  orderMessageId String?
+  originalName   String
+  storageKey     String        @unique
+  mimeType       String
+  size           Int
+  createdAt      DateTime      @default(now())
+  shopMessage    ShopMessage?  @relation(fields: [shopMessageId], references: [id], onDelete: Cascade)
+  orderMessage   OrderMessage? @relation(fields: [orderMessageId], references: [id], onDelete: Cascade)
+
+  @@index([shopMessageId, createdAt])
+  @@index([orderMessageId, createdAt])
+  @@map("message_attachments")
 }
 
 model OrderItem {
@@ -580,6 +760,7 @@ model ShopMessage {
   createdAt      DateTime         @default(now())
   conversation   ShopConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
   sender         User             @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  attachments    MessageAttachment[]
 
   @@index([conversationId, createdAt])
   @@map("shop_messages")
@@ -794,10 +975,30 @@ enum LedgerDirection {
   CREDIT
 }
 
-enum DeliveryConfirmationMethod {
-  CUSTOMER_OTP
-  AUTOMATIC_TIMEOUT
-  ADMIN
+enum DeliveryAuthorizationStatus {
+  ACTIVE
+  REVOKED
+  CONSUMED
+}
+
+enum DeliveryConfirmationStatus {
+  PENDING
+  AWAITING_CUSTOMER
+  DISPUTED
+  APPROVED
+  REJECTED
+  CLOSED
+}
+
+enum DeliveryConfirmationMode {
+  CUSTOMER_PRESENT
+  UNATTENDED_DEPOSIT
+}
+
+enum DeliveryProofType {
+  DEPOSIT_PHOTO
+  COURIER_ATTESTATION
+  HANDOVER_SIGNATURE
 }
 
 enum WebhookEventStatus {
@@ -1191,10 +1392,13 @@ model PaymentInstructionSettings {
   id                String   @id @default("default")
   orangePhone       String
   moovPhone         String
+  wavePhone         String   @default("")
   orangeHolderName  String   @default("")
   moovHolderName    String   @default("")
+  waveHolderName     String   @default("")
   orangeEnabled     Boolean  @default(true)
   moovEnabled       Boolean  @default(true)
+  waveEnabled       Boolean  @default(false)
   instructions      String   @default("Effectuez le transfert, puis conservez la référence de transaction.")
   updatedById       String?
   createdAt         DateTime @default(now())
@@ -1277,6 +1481,7 @@ model Claim {
   status       ClaimStatus   @default(OPEN)
   subject      String
   description  String
+  preferredResolution String?
   resolution   String?
   resolvedAt   DateTime?
   closedAt     DateTime?
@@ -1288,12 +1493,31 @@ model Claim {
   order      Order?        @relation(fields: [orderId], references: [id], onDelete: SetNull)
   messages   ClaimMessage[]
   audits     ClaimAudit[]
+  attachments ClaimAttachment[]
 
   @@index([customerId, createdAt])
   @@index([status, priority, createdAt])
   @@index([assignedToId, status])
   @@index([orderId])
   @@map("claims")
+}
+
+
+model ClaimAttachment {
+  id           String   @id @default(uuid())
+  claimId      String
+  uploadedById String
+  originalName String
+  storageKey   String   @unique
+  mimeType     String
+  size         Int
+  createdAt    DateTime @default(now())
+
+  claim      Claim @relation(fields: [claimId], references: [id], onDelete: Cascade)
+  uploadedBy User  @relation(fields: [uploadedById], references: [id], onDelete: Restrict)
+
+  @@index([claimId, createdAt])
+  @@map("claim_attachments")
 }
 
 model ClaimMessage {
@@ -1606,6 +1830,24 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
+}
+
+
+
+model PushDevice {
+  id         String   @id @default(uuid())
+  userId     String
+  token      String   @unique
+  platform   String
+  deviceId   String?
+  lastSeenAt DateTime @default(now())
+  revokedAt  DateTime?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@map("push_devices")
 }
 
 model EmailVerificationOtp {

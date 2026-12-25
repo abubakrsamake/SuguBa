@@ -85,7 +85,7 @@ export default function ProductDetailSection({
               <span>{detailQuantity}</span>
               <button type="button" aria-label="Augmenter" onClick={() => onQuantityChange(Math.min(variant.stockQty, detailQuantity + 1))}>+</button>
             </div>
-            <button className="detail-add" type="button" disabled={submitting} onClick={() => onAddToCart(product, variant, detailQuantity)}>🛒 &nbsp; Ajouter au panier · {money(lineTotal(variant, detailQuantity))}</button>
+            <button className="detail-add" type="button" disabled={submitting || detailQuantity < product.minOrderQty || detailQuantity > variant.stockQty} onClick={() => onAddToCart(product, variant, detailQuantity)}>🛒 &nbsp; Ajouter au panier · {money(lineTotal(variant, detailQuantity))}</button>
             <div className="detail-secondary-actions"><button type="button" onClick={() => onBuyNow(product, variant, detailQuantity)}>⚡ Commander maintenant</button><button type="button" onClick={() => onFavorite(product.id)}>♡ Ajouter aux favoris</button></div>
             <ul className="purchase-benefits"><li>Paiement à la livraison ou Orange Money</li><li>Retour sous 24h si non conforme</li><li>Transaction sécurisée</li></ul>
           </>}

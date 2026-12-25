@@ -5,12 +5,17 @@ version: 1.0.0+1
 environment:
   sdk: ^3.14.0
 dependencies:
+  firebase_core: ^3.13.0
   flutter:
     sdk: flutter
   flutter_riverpod: ^2.6.1
   file_picker: ^10.3.7
+  image_picker: ^1.1.2
+  signature: ^5.5.0
   dio: ^5.8.0+1
   geolocator: ^14.0.2
+  path_provider: ^2.1.6
+  url_launcher: ^6.3.1
   suguba_shared:
     path: ../../packages/suguba_shared
 dev_dependencies:

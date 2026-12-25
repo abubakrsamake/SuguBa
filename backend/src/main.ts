@@ -9,6 +9,8 @@ import { ImageUrlNormalizationInterceptor } from './common/interceptors/image-ur
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  // Allow NestJS/BullMQ workers and Redis connections to close cleanly on SIGTERM/SIGINT.
+  app.enableShutdownHooks();
   const configService = app.get(ConfigService);
 
   const configuredOrigins = configService

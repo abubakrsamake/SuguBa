@@ -1,5 +1,5 @@
 import {
-  BadRequestException, ConflictException, Inject, Injectable,
+  BadRequestException, ConflictException, Inject, Injectable, Optional,
   NotFoundException, ServiceUnavailableException,
 } from '@nestjs/common';
 import {
@@ -8,6 +8,7 @@ import {
 } from '@prisma/client';
 import { createHash, randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
+import { OrdersService } from '../orders/orders.service';
 import { notifyShopMembers } from '../notifications/notifications.service';
 import { PERMISSIONS } from '../lib/permissions';
 import { calculateCommission } from '../commissions/commission-calculator.service';
@@ -20,6 +21,7 @@ export class PaymentsService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(PAYMENT_ADAPTERS) adapters: PaymentProviderAdapter[],
+    @Optional() private readonly ordersService?: OrdersService,
   ) {
     this.adapters = new Map(adapters.map((adapter) => [adapter.provider, adapter]));
   }
@@ -83,6 +85,9 @@ export class PaymentsService {
     });
     if (!group) throw new NotFoundException('Commande groupée introuvable.');
     if (group.customerId !== customerId) throw new NotFoundException('Commande groupée introuvable.');
+    if (group.deliveryQuoteStatus !== 'NOT_REQUIRED' && group.deliveryQuoteStatus !== 'ACCEPTED') {
+      throw new ConflictException('Le devis de transport doit être accepté avant le paiement.');
+    }
     if (group.paymentMethod !== 'MOBILE_MONEY' || group.status !== 'PENDING') {
       throw new ConflictException('Cette commande groupée ne peut plus être payée.');
     }
@@ -416,17 +421,21 @@ export class PaymentsService {
         const paidOrder = await this.prisma.order.findUnique({
           where: { id: paymentRecord.orderId }, select: { id: true, shopId: true },
         });
+        try { await this.ordersService?.suggestDriverForOrder(paymentRecord.orderId); } catch { /* Payment settlement is already committed; manual assignment remains available. */ }
         if (paidOrder) await notifyShopMembers(this.prisma, paidOrder.shopId, PERMISSIONS.wallets.view_transactions, {
           type: 'PAYMENT_CONFIRMED', title: 'Paiement confirmé',
-          message: `Le paiement de la commande ${paidOrder.id.slice(0, 8)} a été confirmé.`, link: '/orders',
+          message: `Le paiement de la commande ${paidOrder.id.slice(0, 8)} a été confirmé.`, link: `/orders?orderId=${paidOrder.id}`,
         });
       } else if (paymentRecord?.orderGroupId) {
         const children = await this.prisma.order.findMany({
           where: { orderGroupId: paymentRecord.orderGroupId }, select: { id: true, shopId: true },
         });
+        for (const child of children) {
+          try { await this.ordersService?.suggestDriverForOrder(child.id); } catch { /* Keep the committed payment successful; admins can assign manually. */ }
+        }
         for (const child of children) await notifyShopMembers(this.prisma, child.shopId, PERMISSIONS.wallets.view_transactions, {
           type: 'PAYMENT_CONFIRMED', title: 'Paiement confirmé',
-          message: `Le paiement de la commande ${child.id.slice(0, 8)} a été confirmé.`, link: '/orders',
+          message: `Le paiement de la commande ${child.id.slice(0, 8)} a été confirmé.`, link: `/orders?orderId=${child.id}`,
         });
       }
     }

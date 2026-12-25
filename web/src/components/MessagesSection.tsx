@@ -103,7 +103,25 @@ export default function MessagesSection({
     } catch { setUploadError('Autorise le microphone pour enregistrer un message vocal.'); }
   };
   const items = (conversations?.items ?? []) as ConversationMeta[];
-  const selected = items.find((item) => item.id === conversationId) ?? null;
+  const selectedOrderId = conversationId.startsWith('order:') ? conversationId.slice(6) : '';
+  const selectedBase = items.find((item) =>
+    item.id === conversationId
+    || (Boolean(selectedOrderId) && item.kind === 'DRIVER' && item.orders?.some((order) => order.id === selectedOrderId))
+  ) ?? null;
+  const selectedOrder = selectedOrderId
+    ? selectedBase?.orders?.find((order) => order.id === selectedOrderId)
+    : selectedBase?.order;
+  const selected = selectedBase && selectedOrderId && selectedBase.kind === 'DRIVER'
+    ? {
+      ...selectedBase,
+      id: conversationId,
+      orderId: selectedOrderId,
+      order: selectedOrder,
+      shop: selectedOrder?.shop
+        ? { ...selectedBase.shop, name: selectedOrder.shop.name }
+        : selectedBase.shop,
+    }
+    : selectedBase;
   const filtered = useMemo(() => items.filter((item) => {
     const name = item.shop?.name ?? item.driver?.name ?? item.customer?.name ?? '';
     const matchesSearch = name.toLocaleLowerCase('fr').includes(search.toLocaleLowerCase('fr'))
@@ -263,22 +281,41 @@ export default function MessagesSection({
               const linkedOrders = selected?.orders?.length
                 ? selected.orders
                 : selected?.order ? [selected.order] : [];
-              return linkedOrders.length ? linkedOrders.map((order) => <div className="messages-order-detail" key={order.id}>
-                <div className="messages-order-summary">
-                  <strong>Commande #{shortReference(order.id)}</strong>
-                  <span>{order.status}</span>
+              const activeOrder = linkedOrders.find((order) => order.id === selected?.orderId)
+                ?? linkedOrders.find((order) => order.id === selectedOrderId)
+                ?? linkedOrders[0];
+              return linkedOrders.length ? <>
+                <div className="messages-order-switch-list" aria-label="Choisir la commande de cette conversation">
+                  {linkedOrders.map((order) => {
+                    const unread = Number(order.unreadCount ?? 0);
+                    const active = order.id === activeOrder?.id;
+                    return <button
+                      type="button"
+                      key={order.id}
+                      className={'messages-order-switch' + (active ? ' active' : '')}
+                      aria-pressed={active}
+                      onClick={() => {
+                        if (selected?.kind === 'DRIVER') onConversationSelect('order:' + order.id);
+                      }}
+                    >
+                      <span className="messages-order-switch-copy">
+                        <strong>#{shortReference(order.id)}</strong>
+                        <small>{order.status}</small>
+                      </span>
+                      {unread > 0 && <span className="messages-order-unread" aria-label={unread + ' message(s) non lu(s)'}>{unread}</span>}
+                      <span className="messages-order-switch-arrow" aria-hidden="true">{active ? '✓' : '›'}</span>
+                    </button>;
+                  })}
                 </div>
-                {order.shop?.name && <p className="messages-context-empty">Boutique : {order.shop.name}</p>}
-                {order.items?.length ? <div className="messages-order-items">{order.items.map((item, index) => <div className="messages-order-item" key={index}>
-                  <span>{item.name ?? 'Article'} <small>× {item.quantity ?? 1}</small></span>
-                  {item.totalPrice != null && <strong>{Number(item.totalPrice).toLocaleString('fr-FR')} FCFA</strong>}
-                </div>)}</div> : null}
-                {order.totalAmount != null && <div className="messages-order-total"><span>Total commande</span><strong>{Number(order.totalAmount).toLocaleString('fr-FR')} FCFA</strong></div>}
-                <a href="#" className="messages-context-action" onClick={(event) => {
-                  event.preventDefault();
-                  window.dispatchEvent(new CustomEvent('suguba:open-order', { detail: { orderId: order.id } }));
-                }}>Consulter la commande <span>→</span></a>
-              </div>) : <p className="messages-context-empty">Aucune commande trouvée pour cette boutique et ce client.</p>;
+                {activeOrder && <div className="messages-order-detail">
+                  {activeOrder.shop?.name && <p className="messages-context-empty">Boutique : {activeOrder.shop.name}</p>}
+                  {activeOrder.items?.length ? <div className="messages-order-items">{activeOrder.items.map((item, index) => <div className="messages-order-item" key={index}>
+                    <span>{item.name ?? 'Article'} <small>× {item.quantity ?? 1}</small></span>
+                    {item.totalPrice != null && <strong>{Number(item.totalPrice).toLocaleString('fr-FR')} FCFA</strong>}
+                  </div>)}</div> : null}
+                  {activeOrder.totalAmount != null && <div className="messages-order-total"><span>Total commande</span><strong>{Number(activeOrder.totalAmount).toLocaleString('fr-FR')} FCFA</strong></div>}
+                </div>}
+              </> : <p className="messages-context-empty">Aucune commande trouvée pour cette boutique et ce client.</p>;
             })()}
           </section>
           <section className="messages-context-card">

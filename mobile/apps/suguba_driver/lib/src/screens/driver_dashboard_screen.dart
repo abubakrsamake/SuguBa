@@ -1,6 +1,7 @@
 
 import 'dart:async';
 import 'dart:convert';
+import 'dart:math';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -617,6 +618,7 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
         data: {
           'signaturePngBase64': base64Encode(signatureBytes),
           'capturedAt': DateTime.now().toUtc().toIso8601String(),
+          'idempotencyKey': '${widget.orderId}_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 32)}',
         },
         parser: (data) => Map<String, dynamic>.from(data as Map),
       );
@@ -691,6 +693,7 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
           'longitude': position.longitude,
           'capturedAt': DateTime.now().toUtc().toIso8601String(),
           'attestation': attestation,
+          'idempotencyKey': '${widget.orderId}_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 32)}',
         }),
         parser: (data) => Map<String, dynamic>.from(data as Map),
       );

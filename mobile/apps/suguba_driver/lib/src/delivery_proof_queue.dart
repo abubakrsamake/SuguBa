@@ -113,14 +113,12 @@ class DeliveryProofFlushResult {
 /// do not describe it as encrypted or tamper-proof.
 class DeliveryProofQueue {
   DeliveryProofQueue({
-    required ApiClient api,
+    required this._api,
     Future<Directory> Function()? directoryProvider,
     DateTime Function()? clock,
     int Function()? randomValue,
-    DeliveryProofUploader? uploader,
-  })  : _api = api,
-        _uploader = uploader,
-        _directoryProvider =
+    this._uploader,
+  })  : _directoryProvider =
             directoryProvider ?? getApplicationSupportDirectory,
         _clock = clock ?? DateTime.now,
         _randomValue =

@@ -10,7 +10,6 @@ import 'package:geolocator/geolocator.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import '../delivery_proof_queue.dart';
 import '../providers.dart';
 import 'cash_collections_screen.dart';
 import 'driver_messages_screen.dart';
@@ -697,7 +696,9 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
       }
       return;
     }
-    if (photo == null) return; // Le livreur a annulé la prise de photo.
+    if (photo == null) {
+      return; // Le livreur a annulé la prise de photo.
+    }
     final capturedAt = DateTime.now().toUtc();
     final photoPath = photo.path;
     final photoSize = await photo.length();
@@ -722,7 +723,9 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
       context: context,
       builder: (_) => const _DeliveryAttestationDialog(),
     );
-    if (!mounted || attestation == null) return;
+    if (!mounted || attestation == null) {
+      return;
+    }
 
     setState(() => _busy = true);
     try {

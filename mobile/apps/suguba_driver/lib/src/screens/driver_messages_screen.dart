@@ -144,6 +144,13 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
     await _load();
   }
 
+  bool _isConversationSelected(Map<String, dynamic> conversation) {
+    final orders = conversation['orders'] as List? ?? const [];
+    if (orders.isEmpty) return conversation['orderId']?.toString() == _selectedOrderId;
+    return orders.any((raw) =>
+        raw is Map && raw['id']?.toString() == _selectedOrderId);
+  }
+
   String _orderStatusLabel(String? status) {
     switch (status) {
       case 'CONFIRMED': return 'À démarrer';
@@ -216,7 +223,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
                   ),
                 )
               : null,
-          selected: _selectedOrderId == c['orderId'],
+          selected: _isConversationSelected(c),
           onTap: () => _selectConversation(c),
         ),
       if (_selectedOrderId != null) ...[

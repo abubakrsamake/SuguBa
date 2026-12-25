@@ -14,7 +14,15 @@ function jsonResponse(data, ok = true, status = 200) {
   return {
     ok,
     status,
-    json: async () => data,
+    text: async () => JSON.stringify(data),
+  };
+}
+
+function emptyResponse(ok = true, status = 204) {
+  return {
+    ok,
+    status,
+    text: async () => '',
   };
 }
 
@@ -70,6 +78,12 @@ test('caller content type overrides the default JSON content type', async (t) =>
   assert.equal(received.headers['Content-Type'], 'application/octet-stream');
 });
 
+test('empty successful responses are returned as null', async (t) => {
+  mockFetch(t, async () => emptyResponse());
+
+  assert.equal(await request('/orders/order-1/optional-state'), null);
+});
+
 test('failed requests join validation messages and expose the HTTP status', async (t) => {
   mockFetch(t, async () => jsonResponse({
     message: ['Quantité invalide', 'Stock insuffisant'],
@@ -95,6 +109,24 @@ test('failed requests use the default message when the API omits one', async (t)
       assert.ok(error instanceof ApiError);
       assert.equal(error.message, 'La requête a échoué.');
       assert.equal(error.status, 503);
+      return true;
+    },
+  );
+});
+
+test('invalid JSON responses produce an ApiError with the HTTP status', async (t) => {
+  mockFetch(t, async () => ({
+    ok: true,
+    status: 200,
+    text: async () => '<html>not json</html>',
+  }));
+
+  await assert.rejects(
+    request('/products'),
+    (error) => {
+      assert.ok(error instanceof ApiError);
+      assert.equal(error.message, 'Le serveur a renvoyé une réponse JSON invalide.');
+      assert.equal(error.status, 200);
       return true;
     },
   );

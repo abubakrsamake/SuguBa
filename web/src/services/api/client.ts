@@ -16,10 +16,23 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
       ...options.headers,
     },
   });
-  const data = await response.json();
+
+  const responseText = await response.text();
+  let data: unknown = null;
+  if (responseText.trim()) {
+    try {
+      data = JSON.parse(responseText) as unknown;
+    } catch {
+      throw new ApiError('Le serveur a renvoyé une réponse JSON invalide.', response.status);
+    }
+  }
+
   if (!response.ok) {
-    const message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
-    throw new ApiError(message || 'La requête a échoué.', response.status);
+    const payload = data && typeof data === 'object' ? data as { message?: unknown } : {};
+    const message = Array.isArray(payload.message)
+      ? payload.message.join(', ')
+      : typeof payload.message === 'string' ? payload.message : 'La requête a échoué.';
+    throw new ApiError(message, response.status);
   }
   return data as T;
 }

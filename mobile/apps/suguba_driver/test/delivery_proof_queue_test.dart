@@ -47,6 +47,31 @@ void main() {
     expect(restored.single.isPending, isTrue);
   });
 
+  test('unattended photo persists GPS, attestation and captured time', () async {
+    final sourcePhoto = File('${temporaryDirectory.path}/camera-capture.jpg');
+    await sourcePhoto.writeAsBytes([21, 22, 23, 24]);
+    final queue = createQueue();
+    final capturedAt = DateTime.utc(2026, 12, 25, 9, 30);
+
+    final item = await queue.enqueueUnattendedPhoto(
+      orderId: 'order-deposit',
+      sourcePath: sourcePhoto.path,
+      capturedAt: capturedAt,
+      latitude: 12.6392,
+      longitude: -8.0029,
+      attestation: 'Photo déposée devant la porte principale.',
+    );
+    final restored = await createQueue().readAll();
+
+    expect(restored, hasLength(1));
+    expect(restored.single.kind, DeliveryProofKind.unattendedDeposit);
+    expect(restored.single.latitude, 12.6392);
+    expect(restored.single.longitude, -8.0029);
+    expect(restored.single.attestation, 'Photo déposée devant la porte principale.');
+    expect(restored.single.capturedAt, capturedAt);
+    expect(await File(item.filePath).exists(), isTrue);
+  });
+
   test('network failure keeps evidence and retry reuses the same key', () async {
     final attemptedKeys = <String>[];
     var attempts = 0;

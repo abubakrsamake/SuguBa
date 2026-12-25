@@ -391,7 +391,10 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                           <label>Téléphone du tiers (facultatif)<input value={recipientPhone} onChange={(event) => setRecipientPhone(event.target.value)} placeholder="+223…" maxLength={32} /></label>
                         </div>
                         <p className="authorization-disclaimer">En enregistrant, vous autorisez explicitement le dépôt à cette adresse même en votre absence. Le livreur devra fournir une photo, sa position GPS et l’heure du dépôt. La commande ne sera pas clôturée automatiquement.</p>
-                        <button type="button" className="authorization-save" disabled={authorizationBusy || authorizationLoading || !depositAddress.trim()} onClick={() => void saveDepositAuthorization()}>{authorizationBusy ? 'Enregistrement…' : depositAuthorization ? 'Enregistrer les modifications' : 'Autoriser le dépôt sans présence'}</button>
+                        <div className="authorization-form-actions">
+                          <button type="button" className="authorization-save" disabled={authorizationBusy || authorizationLoading || !depositAddress.trim()} onClick={() => void saveDepositAuthorization()}>{authorizationBusy ? 'Enregistrement…' : depositAuthorization ? 'Enregistrer les modifications' : 'Autoriser le dépôt sans présence'}</button>
+                          {depositAuthorization && <button type="button" className="authorization-cancel-edit" disabled={authorizationBusy} onClick={() => { setAuthorizationEditing(false); setAuthorizationError(''); }}>Annuler la modification</button>}
+                        </div>
                       </div>
                     )}
                   </section>

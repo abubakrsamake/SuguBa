@@ -9,6 +9,8 @@ import 'package:suguba_shared/suguba_shared.dart';
 
 enum DeliveryProofKind { handoverSignature, unattendedDeposit }
 
+typedef DeliveryProofUploader = Future<void> Function(DeliveryProofQueueItem item);
+
 class DeliveryProofQueueItem {
   const DeliveryProofQueueItem({
     required this.id,
@@ -115,7 +117,9 @@ class DeliveryProofQueue {
     Future<Directory> Function()? directoryProvider,
     DateTime Function()? clock,
     int Function()? randomValue,
+    DeliveryProofUploader? uploader,
   })  : _api = api,
+        _uploader = uploader,
         _directoryProvider =
             directoryProvider ?? getApplicationSupportDirectory,
         _clock = clock ?? DateTime.now,
@@ -123,6 +127,7 @@ class DeliveryProofQueue {
             randomValue ?? (() => Random.secure().nextInt(1 << 32));
 
   final ApiClient _api;
+  final DeliveryProofUploader? _uploader;
   final Future<Directory> Function() _directoryProvider;
   final DateTime Function() _clock;
   final int Function() _randomValue;
@@ -315,6 +320,11 @@ class DeliveryProofQueue {
   }
 
   Future<void> _upload(DeliveryProofQueueItem item) async {
+    final uploader = _uploader;
+    if (uploader != null) {
+      await uploader(item);
+      return;
+    }
     if (item.kind == DeliveryProofKind.handoverSignature) {
       final bytes = await File(item.filePath).readAsBytes();
       await _api.request<Map<String, dynamic>>(

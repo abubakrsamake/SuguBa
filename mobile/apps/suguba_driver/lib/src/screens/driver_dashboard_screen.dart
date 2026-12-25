@@ -292,6 +292,8 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
   bool _loading = true;
   String? _error;
   List<_DriverOrder> _orders = const [];
+  Map<String, dynamic>? _depositAuthorization;
+
 
   String _money(int value) {
     final digits = value.toString();
@@ -462,8 +464,18 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
         path: '/orders/${widget.orderId}',
         parser: (data) => Map<String, dynamic>.from(data as Map),
       );
+      Map<String, dynamic>? authorization;
+      try {
+        final rawAuthorization = await ref.read(driverApiClientProvider).request<dynamic>(
+          path: '/delivery/orders/${widget.orderId}/delivery-authorization',
+          parser: (data) => data,
+        );
+        if (rawAuthorization is Map) authorization = Map<String, dynamic>.from(rawAuthorization);
+      } catch (error) {
+        debugPrint('Lecture de l’autorisation de dépôt impossible : $error');
+      }
       if (mounted) {
-        setState(() { _order = result; _error = null; });
+        setState(() { _order = result; _depositAuthorization = authorization; _error = null; });
         if (result['status'] == 'DELIVERING') {
           await _startDeliveryLocationSharing();
         } else {
@@ -638,6 +650,44 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
                 ListTile(leading: const Icon(Icons.payments_outlined), title: Text(order?['paymentMethod'] as String? ?? 'Paiement')),
                 ListTile(leading: const Icon(Icons.receipt_long_outlined), title: Text('${order?['totalAmount'] ?? '—'} F CFA')),
               ])),
+              if (_depositAuthorization?['status'] == 'ACTIVE') Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      const Icon(Icons.verified_user_outlined, color: Colors.green),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('Dépôt sans présence autorisé', style: Theme.of(context).textTheme.titleMedium)),
+                    ]),
+                    const SizedBox(height: 8),
+                    Text('Adresse autorisée : ${_depositAuthorization?['depositAddress'] ?? '—'}'),
+                    if ((_depositAuthorization?['depositInstructions'] as String?)?.isNotEmpty == true)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text('Consignes : ${_depositAuthorization?['depositInstructions']}'),
+                      ),
+                    if (_depositAuthorization?['latitude'] != null && _depositAuthorization?['longitude'] != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text('Coordonnées du dépôt : ${(_depositAuthorization?['latitude'] as num).toStringAsFixed(5)}, ${(_depositAuthorization?['longitude'] as num).toStringAsFixed(5)}'),
+                      ),
+                    if ((_depositAuthorization?['recipientName'] as String?)?.isNotEmpty == true ||
+                        (_depositAuthorization?['recipientPhone'] as String?)?.isNotEmpty == true)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text('Tiers désigné : ${[_depositAuthorization?['recipientName'], _depositAuthorization?['recipientPhone']].where((value) => value != null && value.toString().isNotEmpty).join(' · ')}'),
+                      ),
+                    const SizedBox(height: 8),
+                    const Text('Une photo du dépôt, votre position GPS et une attestation sont obligatoires. La commande ne sera pas clôturée automatiquement.'),
+                  ]),
+                ),
+              ),
+              if (status == 'DELIVERING' && _depositAuthorization?['status'] != 'ACTIVE')
+                const Card(child: ListTile(
+                  leading: Icon(Icons.info_outline),
+                  title: Text('Dépôt sans présence non autorisé'),
+                  subtitle: Text('Le client n’a pas donné son accord. Remettez la commande au client en main propre.'),
+                )),
               if (hasDestination)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
@@ -705,7 +755,7 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
                   icon: const Icon(Icons.play_arrow),
                   label: Text(_busy ? 'Mise à jour…' : 'Démarrer la livraison'),
                 ),
-              if (status == 'DELIVERING')
+              if (status == 'DELIVERING' && _depositAuthorization?['status'] == 'ACTIVE')
                 FilledButton.icon(
                   onPressed: _busy ? null : _submitUnattendedProof,
                   icon: const Icon(Icons.verified_outlined),

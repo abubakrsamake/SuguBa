@@ -28,6 +28,7 @@ class DriverDashboardScreen extends ConsumerStatefulWidget {
 class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> with WidgetsBindingObserver {
   Timer? _proofSyncTimer;
   final Set<String> _reportedFailedProofIds = <String>{};
+  int _reportedPendingProofCount = 0;
   String _selectedType = 'IDENTITY_CARD';
   bool _uploading = false;
   bool? _available;
@@ -83,6 +84,14 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
       final queue = ref.read(deliveryProofQueueProvider);
       final result = await queue.flush();
       if (result.sent > 0) debugPrint('SuguBa: ${result.sent} preuve(s) de livraison synchronisée(s).');
+      if (mounted && result.pending != _reportedPendingProofCount) {
+        _reportedPendingProofCount = result.pending;
+        if (result.pending > 0) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('${result.pending} preuve(s) de livraison attendent une connexion réseau.'),
+          ));
+        }
+      }
       final failedItems = (await queue.readAll()).where((item) => item.isFailed);
       for (final item in failedItems) {
         if (_reportedFailedProofIds.add(item.id) && mounted) {

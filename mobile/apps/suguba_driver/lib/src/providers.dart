@@ -6,6 +6,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
+import 'delivery_proof_queue.dart';
 
 const _configuredApiBaseUrl = String.fromEnvironment('API_BASE_URL', defaultValue: '');
 String get driverApiBaseUrl {
@@ -14,6 +15,8 @@ String get driverApiBaseUrl {
   return 'http://localhost:3000/api/v1';
 }
 final driverApiClientProvider = Provider<ApiClient>((ref) => ApiClient(baseUrl: driverApiBaseUrl));
+final deliveryProofQueueProvider = Provider<DeliveryProofQueue>((ref) =>
+    DeliveryProofQueue(api: ref.watch(driverApiClientProvider)));
 
 class DriverSession {
   const DriverSession({required this.id, required this.name, required this.phone, required this.status, required this.available});

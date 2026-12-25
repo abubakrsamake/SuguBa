@@ -201,7 +201,8 @@ class DeliveryProofQueue {
   }) async {
     final key = _newKey(orderId);
     final root = await _root();
-    final file = File('${root.path}/files/$key.png');
+    final extension = kind == DeliveryProofKind.handoverSignature ? 'png' : 'jpg';
+    final file = File('${root.path}/files/$key.$extension');
     await file.writeAsBytes(bytes, flush: true);
     final item = DeliveryProofQueueItem(
       id: key,
@@ -271,10 +272,11 @@ class DeliveryProofQueue {
       for (final item in items.where((value) => value.isPending).toList()) {
         try {
           await _upload(item);
-          await File(item.filePath).delete();
           final remaining = await readAll()
             ..removeWhere((value) => value.id == item.id);
           await _persist(remaining);
+          final proofFile = File(item.filePath);
+          if (await proofFile.exists()) await proofFile.delete();
           sent += 1;
         } on ApiException catch (error) {
           final status = error.statusCode;
@@ -334,7 +336,7 @@ class DeliveryProofQueue {
       data: FormData.fromMap({
         'photo': await MultipartFile.fromFile(
           item.filePath,
-          filename: 'delivery-proof.png',
+          filename: 'delivery-proof.jpg',
         ),
         'latitude': item.latitude,
         'longitude': item.longitude,

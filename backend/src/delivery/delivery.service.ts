@@ -250,6 +250,74 @@ export class DeliveryService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
+  async submitHandoverSignature(
+    user: RequestUser,
+    orderId: string,
+    file: { filename: string; mimetype: string; size: number },
+    capturedAt: Date,
+  ) {
+    if (user.role !== Role.DRIVER) throw new ForbiddenException('Seul le livreur peut signer la remise en main propre.');
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
+      if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+      const authorization = await tx.deliveryAuthorization.findFirst({
+        where: { orderId, customerId: order.customerId, status: 'ACTIVE' },
+      });
+      if (authorization) throw new ConflictException('Une autorisation de dépôt sans présence est active. Utilisez le parcours de preuve photo.');
+      const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
+      if (existing?.status === 'APPROVED') throw new ConflictException('Cette livraison est déjà validée.');
+      if (existing?.status === 'DISPUTED') throw new ConflictException('Un litige bloque cette livraison.');
+      const confirmation = await tx.deliveryConfirmation.upsert({
+        where: { orderId },
+        create: { orderId, status: 'AWAITING_CUSTOMER', method: 'CUSTOMER_PRESENT', submittedAt: capturedAt },
+        update: {
+          status: 'AWAITING_CUSTOMER',
+          method: 'CUSTOMER_PRESENT',
+          submittedAt: capturedAt,
+          customerConfirmedAt: null,
+          reviewedById: null,
+          reviewedAt: null,
+          reviewNote: null,
+          closedById: null,
+          closedAt: null,
+        },
+      });
+      const proof = await tx.deliveryProof.create({
+        data: {
+          confirmationId: confirmation.id,
+          uploadedById: user.id,
+          type: 'HANDOVER_SIGNATURE',
+          storageKey: file.filename,
+          mimeType: file.mimetype,
+          fileSize: file.size,
+          capturedAt,
+          attestationText: 'Signature électronique du livreur attestant la remise en main propre.',
+        },
+      });
+      await tx.notification.create({
+        data: {
+          userId: order.customerId,
+          type: 'DELIVERY_HANDOVER_SIGNATURE_SUBMITTED',
+          title: 'Remise en main propre à confirmer',
+          message: `Le livreur a signé électroniquement la remise de votre commande ${order.id.slice(0, 8)}. Confirmez la réception ou signalez un problème.`,
+          link: `/orders?orderId=${orderId}&focus=delivery-proof`,
+        },
+      });
+      await tx.orderAudit.create({
+        data: {
+          orderId,
+          actorId: user.id,
+          action: 'DELIVERY_HANDOVER_SIGNATURE_SUBMITTED',
+          fromStatus: order.status,
+          details: { confirmationId: confirmation.id, proofId: proof.id, capturedAt: capturedAt.toISOString() },
+        },
+      });
+      return { confirmation, proof: { id: proof.id, type: proof.type, capturedAt: proof.capturedAt, createdAt: proof.createdAt } };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   async getDeliveryConfirmation(user: RequestUser, orderId: string) {
     const confirmation = await this.prisma.deliveryConfirmation.findUnique({
       where: { orderId },
@@ -313,6 +381,14 @@ export class DeliveryService {
       if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('Cette commande n’est pas en cours de livraison.');
       if (!order.driverId) throw new ConflictException('Aucun livreur n’est affecté à cette commande.');
       const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
+      if (!existing || existing.method !== DeliveryConfirmationMode.CUSTOMER_PRESENT || existing.status !== 'AWAITING_CUSTOMER') {
+        throw new ConflictException('La signature électronique du livreur est obligatoire avant votre confirmation.');
+      }
+      const handoverSignature = await tx.deliveryProof.findFirst({
+        where: { confirmationId: existing.id, type: 'HANDOVER_SIGNATURE' },
+        select: { id: true },
+      });
+      if (!handoverSignature) throw new ConflictException('La signature électronique du livreur est introuvable.');
       if (existing?.status === 'DISPUTED') throw new ConflictException('Un litige bloque la confirmation. Contactez le support.');
       if (existing?.status === 'APPROVED') {
         throw new ConflictException('La livraison est déjà confirmée.');

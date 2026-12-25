@@ -222,18 +222,29 @@ export class ConversationsService {
       this.prisma.orderConversation.count({ where }),
     ]);
     const enriched = await Promise.all(items.map(async (item) => {
-      const [last, unreadCount] = await Promise.all([
+      const [last, orderUnreadCounts] = await Promise.all([
         this.prisma.orderMessage.findFirst({ where: { conversationId: item.id }, orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], select: { body: true, createdAt: true, orderId: true } }),
-        this.prisma.notification.count({ where: { userId: user.id, type: 'MESSAGE', link: { in: item.orders.map(({ order }) => `/messages?conversationId=order:${order.id}`) }, readAt: null } }),
+        Promise.all(item.orders.map(({ order }) =>
+          this.prisma.notification.count({
+            where: {
+              userId: user.id,
+              type: 'MESSAGE',
+              link: `/messages?conversationId=order:${order.id}`,
+              readAt: null,
+            },
+          }),
+        )),
       ]);
-      const orders = item.orders.map(({ order }) => ({
+      const orders = item.orders.map(({ order }, index) => ({
         ...order,
+        unreadCount: orderUnreadCounts[index] ?? 0,
         items: order.items.map((orderItem) => ({
           name: orderItem.product.name,
           quantity: orderItem.quantity,
           totalPrice: orderItem.totalPrice,
         })),
       }));
+      const unreadCount = orderUnreadCounts.reduce((total, count) => total + count, 0);
       // Sort by the real order creation date, not OrderConversationOrder.createdAt
       // (which only records when the order was linked to this conversation).
       orders.sort((a, b) =>

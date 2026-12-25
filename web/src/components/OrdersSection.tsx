@@ -44,6 +44,17 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
   const [search, setSearch] = useState('');
   const [deliveryConfirmation, setDeliveryConfirmation] = useState<any>(null);
   const [deliveryActionBusy, setDeliveryActionBusy] = useState(false);
+  const [depositAuthorization, setDepositAuthorization] = useState<any>(null);
+  const [authorizationLoading, setAuthorizationLoading] = useState(false);
+  const [authorizationBusy, setAuthorizationBusy] = useState(false);
+  const [depositAddress, setDepositAddress] = useState('');
+  const [depositInstructions, setDepositInstructions] = useState('');
+  const [depositLatitude, setDepositLatitude] = useState('');
+  const [depositLongitude, setDepositLongitude] = useState('');
+  const [recipientName, setRecipientName] = useState('');
+  const [recipientPhone, setRecipientPhone] = useState('');
+  const [authorizationError, setAuthorizationError] = useState('');
+  const [authorizationMessage, setAuthorizationMessage] = useState('');
 
   const visibleOrders = useMemo(() => orders.filter((order) => {
     const matchesFilter = filterFor(order) === filter;
@@ -143,6 +154,89 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
     } catch (reason) {
       setActionError(reason instanceof Error ? reason.message : 'Signalement impossible.');
     } finally { setDeliveryActionBusy(false); }
+  };
+
+  useEffect(() => {
+    if (!token || !selectedOrder?.id || ['DELIVERED', 'CANCELLED'].includes(detailOrder?.status ?? '')) {
+      setDepositAuthorization(null);
+      return;
+    }
+    let active = true;
+    setAuthorizationLoading(true);
+    request<any>('/delivery/orders/' + selectedOrder.id + '/delivery-authorization', {
+      headers: { Authorization: 'Bearer ' + token },
+    }).then((value) => {
+      if (!active) return;
+      setDepositAuthorization(value);
+      if (value) {
+        setDepositAddress(value.depositAddress ?? '');
+        setDepositInstructions(value.depositInstructions ?? '');
+        setDepositLatitude(value.latitude == null ? '' : String(value.latitude));
+        setDepositLongitude(value.longitude == null ? '' : String(value.longitude));
+        setRecipientName(value.recipientName ?? '');
+        setRecipientPhone(value.recipientPhone ?? '');
+      } else {
+        setDepositAddress('');
+        setDepositInstructions('');
+        setDepositLatitude('');
+        setDepositLongitude('');
+        setRecipientName('');
+        setRecipientPhone('');
+      }
+    }).catch((reason) => {
+      if (active) setAuthorizationError(reason instanceof Error ? reason.message : 'Lecture de l’autorisation impossible.');
+    }).finally(() => { if (active) setAuthorizationLoading(false); });
+    return () => { active = false; };
+  }, [token, selectedOrder?.id, detailOrder?.status, orders]);
+
+  const saveDepositAuthorization = async () => {
+    if (!token || !selectedOrder?.id || authorizationBusy) return;
+    const address = depositAddress.trim();
+    if (address.length < 5) { setAuthorizationError('Indiquez une adresse de dépôt précise (5 caractères minimum).'); return; }
+    if ((depositLatitude.trim() && !depositLongitude.trim()) || (!depositLatitude.trim() && depositLongitude.trim())) {
+      setAuthorizationError('Renseignez la latitude et la longitude ensemble.'); return;
+    }
+    const latitude = depositLatitude.trim() ? Number(depositLatitude) : undefined;
+    const longitude = depositLongitude.trim() ? Number(depositLongitude) : undefined;
+    if ((latitude !== undefined && (!Number.isFinite(latitude) || latitude < -90 || latitude > 90)) ||
+        (longitude !== undefined && (!Number.isFinite(longitude) || longitude < -180 || longitude > 180))) {
+      setAuthorizationError('Les coordonnées GPS ne sont pas valides.'); return;
+    }
+    setAuthorizationBusy(true); setAuthorizationError(''); setAuthorizationMessage('');
+    try {
+      const value = await request<any>('/delivery/orders/' + selectedOrder.id + '/delivery-authorization', {
+        method: 'POST',
+        headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          depositAddress: address,
+          depositInstructions: depositInstructions.trim() || undefined,
+          latitude, longitude,
+          recipientName: recipientName.trim() || undefined,
+          recipientPhone: recipientPhone.trim() || undefined,
+        }),
+      });
+      setDepositAuthorization(value);
+      setAuthorizationMessage('Votre autorisation de dépôt sans présence est enregistrée.');
+      onRefresh();
+    } catch (reason) {
+      setAuthorizationError(reason instanceof Error ? reason.message : 'Enregistrement impossible.');
+    } finally { setAuthorizationBusy(false); }
+  };
+
+  const revokeDepositAuthorization = async () => {
+    if (!token || !selectedOrder?.id || authorizationBusy) return;
+    if (!window.confirm('Retirer l’autorisation de dépôt sans présence pour cette commande ?')) return;
+    setAuthorizationBusy(true); setAuthorizationError(''); setAuthorizationMessage('');
+    try {
+      await request('/delivery/orders/' + selectedOrder.id + '/delivery-authorization', {
+        method: 'DELETE', headers: { Authorization: 'Bearer ' + token },
+      });
+      setDepositAuthorization(null);
+      setAuthorizationMessage('L’autorisation a été retirée. Le livreur ne peut plus effectuer de dépôt sans présence.');
+      onRefresh();
+    } catch (reason) {
+      setAuthorizationError(reason instanceof Error ? reason.message : 'Retrait impossible.');
+    } finally { setAuthorizationBusy(false); }
   };
 
   const [tracking, setTracking] = useState<any>(null);
@@ -257,6 +351,43 @@ export default function OrdersSection({ view, token, orders, loading, error, pag
                       <div className={'order-progress-step ' + (index <= progress ? 'done' : '') + (index === progress ? ' current' : '')} key={label}><span className="progress-dot">{index < progress ? '✓' : index === progress ? '•' : ''}</span><span><strong>{label}</strong><small>{index === progress ? 'Statut actuel' : index < progress ? 'Étape terminée' : 'À venir'}</small></span></div>
                     ))}
                   </div>
+                )}
+
+                {status !== 'DELIVERED' && status !== 'CANCELLED' && (
+                  <section className="order-deposit-authorization">
+                    <div className="order-deposit-heading">
+                      <div><strong>Autoriser un dépôt sans présence</strong><p>Si vous ne pouvez pas être présent, vous pouvez autoriser le livreur à déposer le colis à un endroit précis. Cette autorisation est facultative et révocable tant qu’aucune preuve n’a été soumise.</p></div>
+                      <span className={depositAuthorization?.status === 'ACTIVE' ? 'authorization-status active' : 'authorization-status'}>{authorizationLoading ? 'Chargement…' : depositAuthorization?.status === 'ACTIVE' ? 'Autorisation active' : 'Non autorisé'}</span>
+                    </div>
+                    {authorizationError && <p className="error authorization-feedback" role="alert">{authorizationError}</p>}
+                    {authorizationMessage && <p className="authorization-success" role="status">{authorizationMessage}</p>}
+                    {depositAuthorization?.status === 'ACTIVE' && (
+                      <div className="authorization-current">
+                        <strong>Adresse autorisée : {depositAuthorization.depositAddress}</strong>
+                        {depositAuthorization.depositInstructions && <p>Consignes : {depositAuthorization.depositInstructions}</p>}
+                        {(depositAuthorization.latitude != null && depositAuthorization.longitude != null) && <small>GPS : {Number(depositAuthorization.latitude).toFixed(5)}, {Number(depositAuthorization.longitude).toFixed(5)}</small>}
+                        {(depositAuthorization.recipientName || depositAuthorization.recipientPhone) && <small>Tiers désigné : {[depositAuthorization.recipientName, depositAuthorization.recipientPhone].filter(Boolean).join(' · ')}</small>}
+                        <button type="button" className="authorization-revoke" disabled={authorizationBusy || authorizationLoading || !!deliveryConfirmation?.proofs?.length} onClick={() => void revokeDepositAuthorization()}>{authorizationBusy ? 'Traitement…' : 'Retirer l’autorisation'}</button>
+                        {deliveryConfirmation?.proofs?.length > 0 && <small>Une preuve a déjà été soumise : le retrait doit être demandé au support.</small>}
+                      </div>
+                    )}
+                    {!authorizationLoading && !depositAuthorization && (
+                      <div className="authorization-form">
+                        <label>Adresse précise du dépôt<input value={depositAddress} onChange={(event) => setDepositAddress(event.target.value)} placeholder="Ex. : chez le gardien, entrée B, immeuble…" maxLength={500} /></label>
+                        <label>Consignes complémentaires<textarea value={depositInstructions} onChange={(event) => setDepositInstructions(event.target.value)} placeholder="Précisez où et comment laisser le colis en sécurité." maxLength={2000} rows={2} /></label>
+                        <div className="authorization-coordinate-fields">
+                          <label>Latitude (facultatif)<input type="number" min="-90" max="90" step="any" value={depositLatitude} onChange={(event) => setDepositLatitude(event.target.value)} placeholder="12.6392" /></label>
+                          <label>Longitude (facultatif)<input type="number" min="-180" max="180" step="any" value={depositLongitude} onChange={(event) => setDepositLongitude(event.target.value)} placeholder="-8.0029" /></label>
+                        </div>
+                        <div className="authorization-coordinate-fields">
+                          <label>Nom du tiers (facultatif)<input value={recipientName} onChange={(event) => setRecipientName(event.target.value)} placeholder="Nom de la personne désignée" maxLength={160} /></label>
+                          <label>Téléphone du tiers (facultatif)<input value={recipientPhone} onChange={(event) => setRecipientPhone(event.target.value)} placeholder="+223…" maxLength={32} /></label>
+                        </div>
+                        <p className="authorization-disclaimer">En enregistrant, vous autorisez explicitement le dépôt à cette adresse même en votre absence. Le livreur devra fournir une photo, sa position GPS et l’heure du dépôt. La commande ne sera pas clôturée automatiquement.</p>
+                        <button type="button" className="authorization-save" disabled={authorizationBusy || authorizationLoading || !depositAddress.trim()} onClick={() => void saveDepositAuthorization()}>{authorizationBusy ? 'Enregistrement…' : 'Autoriser le dépôt sans présence'}</button>
+                      </div>
+                    )}
+                  </section>
                 )}
 
                 {status === 'DELIVERING' && (

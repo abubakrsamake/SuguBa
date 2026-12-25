@@ -52,6 +52,7 @@ export default function MessagesSection({
 }: MessagesSectionProps) {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('ALL');
+  const [selectedShopOrderId, setSelectedShopOrderId] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
   const [emojiOpen, setEmojiOpen] = useState(false);
@@ -108,10 +109,18 @@ export default function MessagesSection({
     item.id === conversationId
     || (Boolean(selectedOrderId) && item.kind === 'DRIVER' && item.orders?.some((order) => order.id === selectedOrderId))
   ) ?? null;
-  const selectedOrder = selectedOrderId
-    ? selectedBase?.orders?.find((order) => order.id === selectedOrderId)
+  useEffect(() => {
+    if (selectedBase?.kind === 'SHOP') {
+      setSelectedShopOrderId(selectedBase.order?.id ?? selectedBase.orders?.[0]?.id ?? '');
+    } else {
+      setSelectedShopOrderId('');
+    }
+  }, [selectedBase?.id, selectedBase?.kind]);
+  const activeLinkedOrderId = selectedBase?.kind === 'DRIVER' ? selectedOrderId : selectedShopOrderId;
+  const selectedOrder = activeLinkedOrderId
+    ? selectedBase?.orders?.find((order) => order.id === activeLinkedOrderId) ?? (selectedBase?.order?.id === activeLinkedOrderId ? selectedBase.order : undefined)
     : selectedBase?.order;
-  const selected = selectedBase && selectedOrderId && selectedBase.kind === 'DRIVER'
+  const selected = selectedBase && ((selectedOrderId && selectedBase.kind === 'DRIVER') || (selectedBase.kind === 'SHOP' && selectedShopOrderId))
     ? {
       ...selectedBase,
       id: conversationId,
@@ -295,7 +304,11 @@ export default function MessagesSection({
                       className={'messages-order-switch' + (active ? ' active' : '')}
                       aria-pressed={active}
                       onClick={() => {
-                        if (selected?.kind === 'DRIVER') onConversationSelect('order:' + order.id);
+                        if (selected?.kind === 'DRIVER') {
+                          onConversationSelect('order:' + order.id);
+                        } else if (selected?.kind === 'SHOP') {
+                          setSelectedShopOrderId(order.id);
+                        }
                       }}
                     >
                       <span className="messages-order-switch-copy">

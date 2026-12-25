@@ -24,6 +24,145 @@ import { PrismaService } from '../prisma/prisma.service';
 export class DeliveryService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async authorizeUnattendedDeposit(
+    user: RequestUser,
+    orderId: string,
+    input: {
+      depositAddress: string;
+      depositInstructions?: string;
+      latitude?: number;
+      longitude?: number;
+      recipientName?: string;
+      recipientPhone?: string;
+    },
+  ) {
+    if (user.role !== Role.CLIENT) throw new ForbiddenException('Seul le client peut autoriser un dépôt sans présence.');
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
+      if (![OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.DELIVERING].includes(order.status)) {
+        throw new ConflictException('Cette commande ne peut plus recevoir d’autorisation de dépôt.');
+      }
+
+      const confirmation = await tx.deliveryConfirmation.findUnique({
+        where: { orderId },
+        include: { proofs: { select: { id: true } } },
+      });
+      if (confirmation?.submittedAt || (confirmation?.proofs?.length ?? 0) > 0) {
+        throw new ConflictException('Une preuve a déjà été soumise : l’autorisation ne peut plus être modifiée.');
+      }
+
+      const latest = await tx.deliveryAuthorization.findFirst({
+        where: { orderId },
+        orderBy: { version: 'desc' },
+        select: { version: true },
+      });
+      const now = new Date();
+      await tx.deliveryAuthorization.updateMany({
+        where: { orderId, status: 'ACTIVE' },
+        data: { status: 'REVOKED', revokedAt: now },
+      });
+      const authorization = await tx.deliveryAuthorization.create({
+        data: {
+          orderId,
+          customerId: user.id,
+          version: (latest?.version ?? 0) + 1,
+          status: 'ACTIVE',
+          depositAddress: input.depositAddress.trim(),
+          depositInstructions: input.depositInstructions?.trim() || null,
+          latitude: input.latitude ?? null,
+          longitude: input.longitude ?? null,
+          recipientName: input.recipientName?.trim() || null,
+          recipientPhone: input.recipientPhone?.trim() || null,
+          authorizedAt: now,
+        },
+      });
+      await tx.orderAudit.create({
+        data: {
+          orderId,
+          actorId: user.id,
+          action: 'DELIVERY_DEPOSIT_AUTHORIZED',
+          details: {
+            authorizationId: authorization.id,
+            version: authorization.version,
+            depositAddress: authorization.depositAddress,
+            hasCoordinates: authorization.latitude !== null && authorization.longitude !== null,
+            recipientName: authorization.recipientName,
+          },
+        },
+      });
+      if (order.driverId) {
+        await tx.notification.create({
+          data: {
+            userId: order.driverId,
+            type: 'DELIVERY_DEPOSIT_AUTHORIZATION_UPDATED',
+            title: 'Autorisation de dépôt mise à jour',
+            message: `Le client a enregistré les instructions de dépôt pour la commande ${orderId.slice(0, 8)}.`,
+            link: `/delivery/orders/${orderId}/confirmation`,
+          },
+        });
+      }
+      return authorization;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async getUnattendedDepositAuthorization(user: RequestUser, orderId: string) {
+    const order = await this.prisma.order.findUnique({
+      where: { id: orderId },
+      select: { id: true, customerId: true, driverId: true },
+    });
+    if (!order) throw new NotFoundException('Commande introuvable.');
+    if (user.role !== Role.ADMIN && user.id !== order.customerId && user.id !== order.driverId) {
+      throw new ForbiddenException('Vous ne pouvez pas consulter cette autorisation.');
+    }
+    const authorization = await this.prisma.deliveryAuthorization.findFirst({
+      where: { orderId, status: 'ACTIVE' },
+      orderBy: { version: 'desc' },
+    });
+    if (!authorization) return null;
+    return authorization;
+  }
+
+  async revokeUnattendedDepositAuthorization(user: RequestUser, orderId: string) {
+    if (user.role !== Role.CLIENT) throw new ForbiddenException('Seul le client peut retirer cette autorisation.');
+    return this.prisma.$transaction(async (tx) => {
+      const order = await tx.order.findUnique({ where: { id: orderId } });
+      if (!order) throw new NotFoundException('Commande introuvable.');
+      if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
+      if (![OrderStatus.PENDING, OrderStatus.CONFIRMED, OrderStatus.DELIVERING].includes(order.status)) {
+        throw new ConflictException('Cette autorisation ne peut plus être retirée.');
+      }
+      const confirmation = await tx.deliveryConfirmation.findUnique({
+        where: { orderId },
+        include: { proofs: { select: { id: true } } },
+      });
+      if (confirmation?.submittedAt || (confirmation?.proofs?.length ?? 0) > 0) {
+        throw new ConflictException('Une preuve a déjà été soumise : contactez le support pour toute contestation.');
+      }
+      const authorization = await tx.deliveryAuthorization.findFirst({
+        where: { orderId, customerId: user.id, status: 'ACTIVE' },
+        orderBy: { version: 'desc' },
+      });
+      if (!authorization) return null;
+      const now = new Date();
+      const updated = await tx.deliveryAuthorization.updateMany({
+        where: { id: authorization.id, status: 'ACTIVE' },
+        data: { status: 'REVOKED', revokedAt: now },
+      });
+      if (updated.count !== 1) throw new ConflictException('L’autorisation a changé. Rechargez puis réessayez.');
+      await tx.orderAudit.create({
+        data: {
+          orderId,
+          actorId: user.id,
+          action: 'DELIVERY_DEPOSIT_AUTHORIZATION_REVOKED',
+          details: { authorizationId: authorization.id, version: authorization.version },
+        },
+      });
+      return { ...authorization, status: 'REVOKED', revokedAt: now };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   async submitUnattendedDeliveryProof(
     user: RequestUser,
     orderId: string,
@@ -36,6 +175,13 @@ export class DeliveryService {
       if (!order) throw new NotFoundException('Commande introuvable.');
       if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
       if (order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+      const authorization = await tx.deliveryAuthorization.findFirst({
+        where: { orderId, customerId: order.customerId, status: 'ACTIVE' },
+        orderBy: { version: 'desc' },
+      });
+      if (!authorization) {
+        throw new ConflictException('Le client n’a pas autorisé le dépôt sans présence.');
+      }
       const existing = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
       if (existing?.status === 'APPROVED') {
         throw new ConflictException('Cette livraison est déjà validée.');
@@ -57,6 +203,13 @@ export class DeliveryService {
           }),
         },
       });
+      const consumed = await tx.deliveryAuthorization.updateMany({
+        where: { id: authorization.id, status: 'ACTIVE' },
+        data: { status: 'CONSUMED', consumedAt: new Date() },
+      });
+      if (consumed.count !== 1) {
+        throw new ConflictException('Cette autorisation a été retirée ou déjà utilisée.');
+      }
       const proof = await tx.deliveryProof.create({
         data: {
           confirmationId: confirmation.id,
@@ -86,6 +239,7 @@ export class DeliveryService {
           fromStatus: order.status,
           details: {
             confirmationId: confirmation.id, proofId: proof.id,
+            authorizationId: authorization.id, authorizationVersion: authorization.version,
             latitude: metadata.latitude, longitude: metadata.longitude,
             capturedAt: metadata.capturedAt.toISOString(),
             courierAttestation: metadata.attestation,

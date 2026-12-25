@@ -257,12 +257,14 @@ export class ConversationsService {
 
   async orderMessages(user: RequestUser, orderId: string, page: number, limit: number) {
     const conversation = await this.getAuthorizedOrderConversation(user, orderId);
-    const orderLinks = conversation.orders.map(({ order }) => `/messages?conversationId=order:${order.id}`);
-    await this.prisma.notification.updateMany({ where: { userId: user.id, type: 'MESSAGE', link: { in: orderLinks }, readAt: null }, data: { readAt: new Date() } });
+    const orderLink = `/messages?conversationId=order:${orderId}`;
+    await this.prisma.notification.updateMany({ where: { userId: user.id, type: 'MESSAGE', link: orderLink, readAt: null }, data: { readAt: new Date() } });
     const readAt = new Date();
     const readRecipientId = user.id === conversation.customerId ? conversation.driverId : conversation.customerId;
     this.realtime.publishToUsers([readRecipientId], 'conversation:read', { kind: 'ORDER', conversationId: conversation.id, orderId, readerId: user.id, readAt });
-    const where = { conversationId: conversation.id };
+    // A customer/driver pair can share one conversation across several orders.
+    // Keep the transcript scoped to the exact order selected by the participant.
+    const where = { conversationId: conversation.id, orderId };
     const [items, total] = await Promise.all([
       this.prisma.orderMessage.findMany({
         where,

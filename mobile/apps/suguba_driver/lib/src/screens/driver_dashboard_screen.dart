@@ -1,7 +1,5 @@
 
 import 'dart:async';
-import 'dart:convert';
-import 'dart:math';
 import 'dart:typed_data';
 import 'package:dio/dio.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -13,6 +11,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers.dart';
+import '../delivery_proof_queue.dart';
 import 'cash_collections_screen.dart';
 import 'driver_messages_screen.dart';
 
@@ -26,7 +25,8 @@ class DriverDashboardScreen extends ConsumerStatefulWidget {
   @override
   ConsumerState<DriverDashboardScreen> createState() => _DriverDashboardScreenState();
 }
-class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> {
+class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> with WidgetsBindingObserver {
+  Timer? _proofSyncTimer;
   String _selectedType = 'IDENTITY_CARD';
   bool _uploading = false;
   bool? _available;
@@ -36,8 +36,11 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _available = ref.read(driverAuthProvider).valueOrNull?.available ?? false;
     Future.microtask(_resumeActiveDeliveryTracking);
+    Future.microtask(_syncQueuedDeliveryProofs);
+    _proofSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) => _syncQueuedDeliveryProofs());
   }
 
   Future<void> _resumeActiveDeliveryTracking() async {
@@ -70,7 +73,24 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> {
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _syncQueuedDeliveryProofs();
+  }
+
+  Future<void> _syncQueuedDeliveryProofs() async {
+    try {
+      final result = await ref.read(deliveryProofQueueProvider).flush();
+      if (result.sent > 0) debugPrint('SuguBa: ${result.sent} preuve(s) de livraison synchronisée(s).');
+      if (result.failed > 0) debugPrint('SuguBa: ${result.failed} preuve(s) nécessitent une intervention.');
+    } catch (error) {
+      debugPrint('SuguBa delivery proof queue unavailable: $error');
+    }
+  }
+
+  @override
   void dispose() {
+    _proofSyncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -612,25 +632,29 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
     if (signatureBytes == null || signatureBytes.isEmpty || !mounted) return;
     setState(() => _busy = true);
     try {
-      await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
-        method: 'POST',
-        path: '/delivery/orders/${widget.orderId}/handover-signature',
-        data: {
-          'signaturePngBase64': base64Encode(signatureBytes),
-          'capturedAt': DateTime.now().toUtc().toIso8601String(),
-          'idempotencyKey': '${widget.orderId}_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 32)}',
-        },
-        parser: (data) => Map<String, dynamic>.from(data as Map),
+      final queue = ref.read(deliveryProofQueueProvider);
+      await queue.enqueueSignature(
+        orderId: widget.orderId,
+        pngBytes: signatureBytes,
+        capturedAt: DateTime.now().toUtc(),
       );
-      await _load();
-      await widget.onChanged();
+      final result = await queue.flush();
+      if (result.sent > 0) {
+        await _load();
+        await widget.onChanged();
+      }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Signature transmise. Le client doit confirmer la réception.')),
-        );
+        final message = result.failed > 0
+            ? 'Preuve conservée, mais une erreur métier nécessite une intervention.'
+            : result.pending > 0
+                ? 'Signature enregistrée sur ce téléphone. Envoi en attente du réseau.'
+                : 'Signature transmise. Le client doit confirmer la réception.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Impossible d’enregistrer la signature : $error'),
+      ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -654,7 +678,7 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
       return;
     }
     if (photo == null) return; // Le livreur a annulé la prise de photo.
-    final photoPath = photo.path;
+    final capturedAt = DateTime.now().toUtc();    final photoPath = photo.path;
     final photoSize = await photo.length();
     if (photoPath.isEmpty) {
       if (mounted) {
@@ -684,28 +708,32 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
       final position = await Geolocator.getCurrentPosition(
         locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
       );
-      await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
-        method: 'POST',
-        path: '/delivery/orders/${widget.orderId}/unattended-proof',
-        data: FormData.fromMap({
-          'photo': await MultipartFile.fromFile(photoPath, filename: photo.name),
-          'latitude': position.latitude,
-          'longitude': position.longitude,
-          'capturedAt': DateTime.now().toUtc().toIso8601String(),
-          'attestation': attestation,
-          'idempotencyKey': '${widget.orderId}_${DateTime.now().microsecondsSinceEpoch}_${Random.secure().nextInt(1 << 32)}',
-        }),
-        parser: (data) => Map<String, dynamic>.from(data as Map),
+      final queue = ref.read(deliveryProofQueueProvider);
+      await queue.enqueueUnattendedPhoto(
+        orderId: widget.orderId,
+        sourcePath: photoPath,
+        capturedAt: capturedAt,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        attestation: attestation,
       );
-      await _load();
-      await widget.onChanged();
+      final result = await queue.flush();
+      if (result.sent > 0) {
+        await _load();
+        await widget.onChanged();
+      }
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Preuve transmise. Le client doit maintenant confirmer la réception.')),
-        );
+        final message = result.failed > 0
+            ? 'Preuve conservée, mais une erreur métier nécessite une intervention.'
+            : result.pending > 0
+                ? 'Photo et GPS enregistrés sur ce téléphone. Envoi en attente du réseau.'
+                : 'Preuve transmise. Le client doit maintenant confirmer la réception.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
       }
     } catch (error) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+        content: Text('Impossible d’enregistrer la preuve : $error'),
+      ));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

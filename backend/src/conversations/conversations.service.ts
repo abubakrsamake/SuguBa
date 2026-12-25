@@ -112,14 +112,13 @@ export class ConversationsService {
           where: { customerId: item.customerId, shopId: item.shopId },
           orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
           select: {
-            id: true, reference: true, status: true, totalAmount: true, createdAt: true,
+            id: true, status: true, totalAmount: true, createdAt: true,
             items: { select: { quantity: true, totalPrice: true, product: { select: { name: true } } } },
           },
         }),
       ]);
       const orders = linkedOrders.map((order) => ({
         id: order.id,
-        reference: order.reference,
         status: order.status,
         totalAmount: order.totalAmount,
         createdAt: order.createdAt,
@@ -212,7 +211,7 @@ export class ConversationsService {
         select: {
           id: true, customerId: true, driverId: true, updatedAt: true,
           orders: { select: { order: { select: {
-            id: true, reference: true, status: true, createdAt: true, totalAmount: true,
+            id: true, status: true, createdAt: true, totalAmount: true,
             shop: { select: { name: true } },
             items: { select: { quantity: true, totalPrice: true, product: { select: { name: true } } } },
           } } } },

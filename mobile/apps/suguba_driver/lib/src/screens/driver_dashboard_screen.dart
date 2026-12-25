@@ -292,7 +292,6 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
   bool _loading = true;
   String? _error;
   List<_DriverOrder> _orders = const [];
-  Map<String, dynamic>? _depositAuthorization;
 
 
   String _money(int value) {
@@ -391,6 +390,7 @@ class DriverDeliveryDetailScreen extends ConsumerStatefulWidget {
 }
 
 class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetailScreen> {
+  Map<String, dynamic>? _depositAuthorization;
   bool _loading = true;
   bool _busy = false;
   String? _error;

@@ -93,10 +93,12 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
       });
       await _loadRoute();
     } catch (error) {
-      if (mounted) setState(() {
-        _loading = false;
-        _error = error.toString();
-      });
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = error.toString();
+        });
+      }
     }
   }
 
@@ -284,10 +286,11 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
                         child: const Icon(Icons.location_on, color: _green, size: 48),
                       ),
                   ]),
-                  RichAttributionWidget(
-                    attributions: const [
-                      TextSourceAttribution('© OpenStreetMap contributors'),
-                    ],
+                  ExpandableAttributionLayer(
+                    expandedBuilder: (context) => const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Text('© OpenStreetMap contributors'),
+                    ),
                   ),
                 ],
               ),

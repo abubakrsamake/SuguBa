@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:dio/dio.dart';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -119,7 +120,9 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
     final origin = _position;
     final destination = _destination;
     if (origin == null || destination == null) {
-      if (mounted) setState(() => _route = const []);
+      if (mounted) {
+        setState(() => _route = const []);
+      }
       return;
     }
     final pickup = _pickup;
@@ -139,9 +142,13 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
       final geometry = (routes.first as Map)['geometry'] as String?;
       if (geometry == null) return;
       final points = _decodePolyline(geometry);
-      if (mounted) setState(() => _route = points);
+      if (mounted) {
+        setState(() => _route = points);
+      }
     } catch (_) {
-      if (mounted) setState(() => _route = const []);
+      if (mounted) {
+        setState(() => _route = const []);
+      }
     }
   }
 
@@ -190,7 +197,9 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
         ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('Disponibilité non modifiée : $error')));
       }
     } finally {
-      if (mounted) setState(() => _availabilityBusy = false);
+      if (mounted) {
+        setState(() => _availabilityBusy = false);
+      }
     }
   }
 
@@ -301,8 +310,10 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
                 right: 14, bottom: 250,
                 child: Column(children: [
                   _mapButton(Icons.near_me, () {
-                    if (_position != null) _mapController.move(
-                      LatLng(_position!.latitude, _position!.longitude), 16);
+                    if (_position != null) {
+                      _mapController.move(
+                        LatLng(_position!.latitude, _position!.longitude), 16);
+                    }
                   }),
                   const SizedBox(height: 9),
                   _mapButton(Icons.my_location, _refresh),

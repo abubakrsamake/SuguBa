@@ -27,6 +27,7 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
   Map<String, dynamic>? _mission;
   List<LatLng> _route = const [];
   bool _loading = true;
+  bool _locationPermissionRequested = false;
   bool _available = false;
   bool _availabilityBusy = false;
   String? _error;
@@ -53,7 +54,9 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
       final permission = await Geolocator.checkPermission();
       var granted = permission == LocationPermission.always ||
           permission == LocationPermission.whileInUse;
-      if (!granted && permission != LocationPermission.deniedForever) {
+      if (!granted && !_locationPermissionRequested &&
+          permission != LocationPermission.deniedForever) {
+        _locationPermissionRequested = true;
         final requested = await Geolocator.requestPermission();
         granted = requested == LocationPermission.always ||
             requested == LocationPermission.whileInUse;
@@ -244,7 +247,7 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
                 children: [
                   TileLayer(
                     urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                    userAgentPackageName: 'com.suguba.driver',
+                    userAgentPackageName: 'com.example.suguba_driver',
                     maxZoom: 19,
                   ),
                   if (_route.length > 1)
@@ -272,6 +275,11 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
                         child: const Icon(Icons.location_on, color: _green, size: 48),
                       ),
                   ]),
+                  RichAttributionWidget(
+                    attributions: const [
+                      TextSourceAttribution('© OpenStreetMap contributors'),
+                    ],
+                  ),
                 ],
               ),
               Positioned(

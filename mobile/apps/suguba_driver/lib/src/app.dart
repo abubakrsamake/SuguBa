@@ -5,7 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
 import 'providers.dart';
-import 'screens/driver_dashboard_screen.dart';
+import 'screens/driver_map_home_screen.dart';
 import 'screens/login_screen.dart';
 import 'screens/driver_messages_screen.dart';
 
@@ -64,11 +64,11 @@ class _SugubaDriverAppState extends ConsumerState<SugubaDriverApp> {
     ref.listen(driverAuthProvider, (_, next) { if (next.valueOrNull != null) _openPendingNotification(); });
     ref.watch(driverRealtimeMessagesClientProvider);
     return MaterialApp(navigatorKey: _navigatorKey, title: 'SuguBa Livreur', debugShowCheckedModeBanner: false,
-      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF183C34),
-        primary: const Color(0xFF183C34), secondary: const Color(0xFFC49A55)),
+      theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF176B4A),
+        primary: const Color(0xFF176B4A), secondary: const Color(0xFFC6A23B)),
         scaffoldBackgroundColor: const Color(0xFFF5F4EF), useMaterial3: true),
       home: auth.when(loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
         error: (error, _) => LoginScreen(initialError: error.toString()),
-        data: (session) => session == null ? const LoginScreen() : const DriverDashboardScreen()));
+        data: (session) => session == null ? const LoginScreen() : const DriverMapHomeScreen()));
   }
 }

@@ -51,9 +51,13 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
     if (!mounted) return;
     try {
       final permission = await Geolocator.checkPermission();
-      final granted = permission == LocationPermission.always ||
-          permission == LocationPermission.whileInUse ||
-          (await Geolocator.requestPermission()) == LocationPermission.whileInUse;
+      var granted = permission == LocationPermission.always ||
+          permission == LocationPermission.whileInUse;
+      if (!granted && permission != LocationPermission.deniedForever) {
+        final requested = await Geolocator.requestPermission();
+        granted = requested == LocationPermission.always ||
+            requested == LocationPermission.whileInUse;
+      }
       Position? position;
       if (granted && await Geolocator.isLocationServiceEnabled()) {
         position = await Geolocator.getCurrentPosition(
@@ -99,6 +103,15 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
     return LatLng(lat.toDouble(), lon.toDouble());
   }
 
+  LatLng? get _pickup {
+    final shop = _mission?['shop'];
+    if (shop is! Map) return null;
+    final lat = shop['latitude'] ?? shop['lat'];
+    final lon = shop['longitude'] ?? shop['lng'] ?? shop['lon'];
+    if (lat is! num || lon is! num) return null;
+    return LatLng(lat.toDouble(), lon.toDouble());
+  }
+
   Future<void> _loadRoute() async {
     final origin = _position;
     final destination = _destination;
@@ -106,10 +119,15 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
       if (mounted) setState(() => _route = const []);
       return;
     }
+    final pickup = _pickup;
+    final coordinates = <String>[
+      '${origin.longitude},${origin.latitude}',
+      if (pickup != null) '${pickup.longitude},${pickup.latitude}',
+      '${destination.longitude},${destination.latitude}',
+    ].join(';');
     try {
       final response = await Dio().get<Map<String, dynamic>>(
-        'https://router.project-osrm.org/route/v1/driving/'
-        '${origin.longitude},${origin.latitude};${destination.longitude},${destination.latitude}',
+        'https://router.project-osrm.org/route/v1/driving/$coordinates',
         queryParameters: {'overview': 'full', 'geometries': 'polyline'},
         options: Options(receiveTimeout: const Duration(seconds: 12), sendTimeout: const Duration(seconds: 8)),
       );
@@ -235,6 +253,12 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
                       Polyline(points: _route, strokeWidth: 2, color: _gold),
                     ]),
                   MarkerLayer(markers: [
+                    if (_pickup != null)
+                      Marker(
+                        point: _pickup!,
+                        width: 48, height: 54,
+                        child: const Icon(Icons.store, color: _gold, size: 40),
+                      ),
                     if (_position != null)
                       Marker(
                         point: LatLng(_position!.latitude, _position!.longitude),

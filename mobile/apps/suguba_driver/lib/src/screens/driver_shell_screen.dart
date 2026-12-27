@@ -1,3 +1,4 @@
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers.dart';
@@ -5,7 +6,6 @@ import 'driver_dashboard_screen.dart';
 import 'driver_messages_screen.dart';
 
 const _green = Color(0xFF147A45);
-const _gold = Color(0xFFD5B13F);
 
 class DriverShellScreen extends ConsumerStatefulWidget {
   const DriverShellScreen({super.key});

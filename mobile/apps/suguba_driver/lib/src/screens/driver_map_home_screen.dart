@@ -15,7 +15,8 @@ const _gold = Color(0xFFC6A23B);
 const _bamako = LatLng(12.6392, -8.0029);
 
 class DriverMapHomeScreen extends ConsumerStatefulWidget {
-  const DriverMapHomeScreen({super.key});
+  const DriverMapHomeScreen({super.key, this.embedded = false});
+  final bool embedded;
 
   @override
   ConsumerState<DriverMapHomeScreen> createState() => _DriverMapHomeScreenState();
@@ -334,7 +335,7 @@ class _DriverMapHomeScreenState extends ConsumerState<DriverMapHomeScreen> {
               Positioned(left: 12, right: 12, bottom: 12, child: _missionCard()),
             ]),
           ),
-          _bottomBar(),
+          if (!widget.embedded) _bottomBar(),
         ]),
       ),
     );

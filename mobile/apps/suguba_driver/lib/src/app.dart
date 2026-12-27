@@ -7,6 +7,7 @@ import 'package:suguba_shared/suguba_shared.dart';
 import 'providers.dart';
 import 'screens/login_screen.dart';
 import 'screens/driver_shell_screen.dart';
+import 'screens/driver_messages_screen.dart';
 
 class SugubaDriverApp extends ConsumerStatefulWidget {
   const SugubaDriverApp({super.key});

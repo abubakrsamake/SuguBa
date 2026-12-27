@@ -20,7 +20,15 @@ const _types = <String, String>{
   'VEHICLE_DOCUMENT': 'Document du véhicule', 'OTHER': 'Autre document',
 };
 class DriverDashboardScreen extends ConsumerStatefulWidget {
-  const DriverDashboardScreen({super.key});
+  const DriverDashboardScreen({
+    super.key,
+    this.onOpenEarnings,
+    this.onOpenHistory,
+  });
+
+  final VoidCallback? onOpenEarnings;
+  final VoidCallback? onOpenHistory;
+
   @override
   ConsumerState<DriverDashboardScreen> createState() => _DriverDashboardScreenState();
 }
@@ -161,8 +169,20 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
   Widget build(BuildContext context) {
     final session = ref.watch(driverAuthProvider).valueOrNull;
     final documents = ref.watch(driverDocumentsProvider);
-    return Scaffold(appBar: AppBar(title: const Text('Mes justificatifs'),
+    return Scaffold(appBar: AppBar(title: const Text('Mon profil'),
       actions: [
+        if (widget.onOpenEarnings != null)
+          IconButton(
+            tooltip: 'Mes gains',
+            onPressed: widget.onOpenEarnings,
+            icon: const Icon(Icons.account_balance_wallet_outlined),
+          ),
+        if (widget.onOpenHistory != null)
+          IconButton(
+            tooltip: 'Historique des courses',
+            onPressed: widget.onOpenHistory,
+            icon: const Icon(Icons.history),
+          ),
         IconButton(
           tooltip: 'Messages clients',
           onPressed: () => Navigator.of(context).push(

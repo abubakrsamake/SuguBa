@@ -5,9 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
 import 'providers.dart';
-import 'screens/driver_map_home_screen.dart';
 import 'screens/login_screen.dart';
-import 'screens/driver_messages_screen.dart';
+import 'screens/driver_shell_screen.dart';
 
 class SugubaDriverApp extends ConsumerStatefulWidget {
   const SugubaDriverApp({super.key});
@@ -69,6 +68,6 @@ class _SugubaDriverAppState extends ConsumerState<SugubaDriverApp> {
         scaffoldBackgroundColor: const Color(0xFFF5F4EF), useMaterial3: true),
       home: auth.when(loading: () => const Scaffold(body: Center(child: CircularProgressIndicator())),
         error: (error, _) => LoginScreen(initialError: error.toString()),
-        data: (session) => session == null ? const LoginScreen() : const DriverMapHomeScreen()));
+        data: (session) => session == null ? const LoginScreen() : const DriverShellScreen()));
   }
 }

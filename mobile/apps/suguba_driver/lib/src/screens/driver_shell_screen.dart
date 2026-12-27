@@ -20,12 +20,15 @@ class _DriverShellScreenState extends ConsumerState<DriverShellScreen> {
   @override
   Widget build(BuildContext context) {
     final pages = <Widget>[
+      const DriverMapHomeScreen(embedded: true),
       const DriverDeliveriesScreen(),
+      const DriverMessagesScreen(),
+      DriverDashboardScreen(
+        onOpenEarnings: () => setState(() => _index = 4),
+        onOpenHistory: () => setState(() => _index = 5),
+      ),
       const _DriverEarningsScreen(),
       const _DriverHistoryScreen(),
-      const DriverMapHomeScreen(embedded: true),
-      const DriverMessagesScreen(),
-      const DriverDashboardScreen(),
     ];
     return Scaffold(
       body: IndexedStack(index: _index, children: pages),
@@ -36,10 +39,8 @@ class _DriverShellScreenState extends ConsumerState<DriverShellScreen> {
         labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
         indicatorColor: _green.withValues(alpha: .10),
         destinations: const [
+          NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Accueil'),
           NavigationDestination(icon: Icon(Icons.delivery_dining_outlined), selectedIcon: Icon(Icons.delivery_dining), label: 'Courses'),
-          NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Gains'),
-          NavigationDestination(icon: Icon(Icons.history), selectedIcon: Icon(Icons.history), label: 'Historique'),
-          NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: 'GPS'),
           NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Messages'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profil'),
         ],

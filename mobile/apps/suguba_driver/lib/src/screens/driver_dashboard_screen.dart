@@ -336,7 +336,7 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
   bool _loading = true;
   String? _error;
   List<_DriverOrder> _orders = const [];
-
+  String _filter = 'ALL';
 
   String _money(int value) {
     final digits = value.toString();
@@ -372,57 +372,126 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
   void initState() { super.initState(); Future.microtask(_load); }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Mes livraisons'), actions: [
-      IconButton(tooltip: 'Actualiser', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
-    ]),
-    body: RefreshIndicator(onRefresh: _load, child: _loading && _orders.isEmpty
-      ? ListView(children: const [SizedBox(height: 220, child: Center(child: CircularProgressIndicator()))])
-      : _error != null && _orders.isEmpty
-        ? ListView(padding: const EdgeInsets.all(20), children: [
-            const Icon(Icons.cloud_off_outlined, size: 44),
-            const SizedBox(height: 12),
-            Text(_error!, textAlign: TextAlign.center),
-            Center(child: TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('Réessayer'))),
-          ])
-        : _orders.isEmpty
-          ? ListView(padding: const EdgeInsets.all(24), children: const [
-              Icon(Icons.local_shipping_outlined, size: 48),
-              SizedBox(height: 12),
-              Text('Aucune livraison ne vous est affectée pour le moment.', textAlign: TextAlign.center),
-            ])
-          : ListView.separated(
-              padding: const EdgeInsets.all(16),
-              itemCount: _orders.length,
-              separatorBuilder: (_, _) => const SizedBox(height: 10),
-              itemBuilder: (context, index) {
-                final order = _orders[index];
-                final active = order.status == 'DELIVERING';
-                return Card(child: Padding(padding: const EdgeInsets.all(14), child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Row(children: [
-                      const Icon(Icons.storefront_outlined, size: 19),
-                      const SizedBox(width: 8),
-                      Expanded(child: Text(order.shopName, style: Theme.of(context).textTheme.titleMedium)),
-                      Chip(label: Text(active ? 'En cours' : 'À démarrer'),
-                        visualDensity: VisualDensity.compact),
-                    ]),
-                    Text('Commande #SB-${order.id.length > 16 ? order.id.substring(order.id.length - 8).toUpperCase() : order.id.toUpperCase()} · ${order.customerName}'),
-                    const SizedBox(height: 6),
-                    Text(_money(order.totalAmount), style: Theme.of(context).textTheme.titleSmall),
-                    const SizedBox(height: 10),
-                    Align(alignment: Alignment.centerLeft, child: OutlinedButton.icon(
-                      onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
-                        builder: (_) => DriverDeliveryDetailScreen(orderId: order.id, onChanged: _load),
-                      )),
-                      icon: const Icon(Icons.visibility_outlined, size: 18),
-                      label: const Text('Ouvrir la livraison'),
-                    )),
-                  ],
-                )));
-              },
+  Widget build(BuildContext context) {
+    final visible = _orders.where((order) => _filter == 'ALL' ||
+      (_filter == 'READY' && order.status == 'CONFIRMED') ||
+      (_filter == 'ACTIVE' && order.status == 'DELIVERING')).toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('SuguBa Livreur', style: TextStyle(fontWeight: FontWeight.w800)),
+          Text('Bamako, Mali · Missions affectées', style: TextStyle(fontSize: 11, fontWeight: FontWeight.normal)),
+        ]),
+        actions: [
+          IconButton(tooltip: 'Actualiser', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
+        ],
+      ),
+      body: RefreshIndicator(onRefresh: _load, child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+        children: [
+          Row(children: [
+            Expanded(child: Text('Mes courses', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
+            Text('${_orders.length} mission(s)', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+          ]),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: const Color(0xFFECEFEB), borderRadius: BorderRadius.circular(13)),
+            child: Row(children: [
+              _courseFilter('Toutes', 'ALL'),
+              _courseFilter('À démarrer', 'READY'),
+              _courseFilter('En cours', 'ACTIVE'),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          if (_loading && _orders.isEmpty)
+            const Padding(padding: EdgeInsets.all(36), child: Center(child: CircularProgressIndicator())),
+          if (_error != null && _orders.isEmpty)
+            Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+              const Icon(Icons.cloud_off_outlined, size: 38),
+              const SizedBox(height: 8), Text(_error!, textAlign: TextAlign.center),
+              TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('Réessayer')),
+            ]))),
+          if (!_loading && visible.isEmpty && _error == null)
+            const Card(child: Padding(padding: EdgeInsets.all(24), child: Column(children: [
+              Icon(Icons.delivery_dining_outlined, size: 42, color: Colors.black38),
+              SizedBox(height: 10),
+              Text('Aucune course dans cette catégorie.', textAlign: TextAlign.center),
+              SizedBox(height: 4),
+              Text('Les nouvelles missions affectées apparaîtront ici.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, fontSize: 12)),
+            ]))),
+          for (final order in visible) _courseCard(order),
+        ],
+      )),
+    );
+  }
+
+  Widget _courseFilter(String label, String value) => Expanded(child: InkWell(
+    borderRadius: BorderRadius.circular(10),
+    onTap: () => setState(() => _filter = value),
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 5),
+      decoration: BoxDecoration(
+        color: _filter == value ? const Color(0xFF147A45) : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(label, textAlign: TextAlign.center,
+        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
+          color: _filter == value ? Colors.white : const Color(0xFF526057))),
+    ),
+  ));
+
+  Widget _courseCard(_DriverOrder order) {
+    final active = order.status == 'DELIVERING';
+    final location = [order.deliveryNeighborhood, order.deliveryAddress]
+      .where((value) => value.trim().isNotEmpty).join(', ');
+    final payment = order.paymentMethod.isEmpty ? 'Non précisé' : order.paymentMethod;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 11),
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFFE3E8E3))),
+      child: Padding(padding: const EdgeInsets.all(14), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(color: const Color(0xFFFFF1C7), borderRadius: BorderRadius.circular(6)),
+              child: Text(active ? 'MISSION EN COURS' : 'MISSION AFFECTÉE',
+                style: const TextStyle(color: Color(0xFF846514), fontSize: 10, fontWeight: FontWeight.w800))),
+            const Spacer(),
+            Text(_money(order.totalAmount), style: const TextStyle(color: Color(0xFF147A45), fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 9),
+          Text('Livraison · CMD-${order.id.length > 8 ? order.id.substring(order.id.length - 8).toUpperCase() : order.id.toUpperCase()}',
+            style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.storefront_outlined, size: 17, color: Color(0xFFD0A72E)),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Enlèvement : ${order.shopName}', style: const TextStyle(fontSize: 13))),
+          ]),
+          const SizedBox(height: 5),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.location_on_outlined, size: 17, color: Color(0xFF147A45)),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Livraison : ${location.isEmpty ? 'Adresse à confirmer' : location}', style: const TextStyle(fontSize: 13))),
+          ]),
+          const Divider(height: 18),
+          Text('Client : ${order.customerName}  ·  Paiement : $payment', style: const TextStyle(fontSize: 12, color: Colors.black87)),
+          const SizedBox(height: 10),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF147A45), foregroundColor: Colors.white),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => DriverDeliveryDetailScreen(orderId: order.id, onChanged: _load),
             )),
-  );
+            icon: Icon(active ? Icons.navigation_outlined : Icons.arrow_forward),
+            label: Text(active ? 'Reprendre la livraison' : 'Voir la course'),
+          )),
+        ],
+      )),
+    );
+  }
 }
 
 class DriverDeliveryDetailScreen extends ConsumerStatefulWidget {

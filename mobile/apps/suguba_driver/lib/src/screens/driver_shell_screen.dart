@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers.dart';
 import 'driver_dashboard_screen.dart';
 import 'driver_messages_screen.dart';
+import 'driver_map_home_screen.dart';
 
 const _green = Color(0xFF147A45);
 
@@ -22,6 +23,7 @@ class _DriverShellScreenState extends ConsumerState<DriverShellScreen> {
       const DriverDeliveriesScreen(),
       const _DriverEarningsScreen(),
       const _DriverHistoryScreen(),
+      const DriverMapHomeScreen(embedded: true),
       const DriverMessagesScreen(),
       const DriverDashboardScreen(),
     ];
@@ -37,6 +39,7 @@ class _DriverShellScreenState extends ConsumerState<DriverShellScreen> {
           NavigationDestination(icon: Icon(Icons.delivery_dining_outlined), selectedIcon: Icon(Icons.delivery_dining), label: 'Courses'),
           NavigationDestination(icon: Icon(Icons.account_balance_wallet_outlined), selectedIcon: Icon(Icons.account_balance_wallet), label: 'Gains'),
           NavigationDestination(icon: Icon(Icons.history), selectedIcon: Icon(Icons.history), label: 'Historique'),
+          NavigationDestination(icon: Icon(Icons.map_outlined), selectedIcon: Icon(Icons.map), label: 'GPS'),
           NavigationDestination(icon: Icon(Icons.chat_bubble_outline), selectedIcon: Icon(Icons.chat_bubble), label: 'Messages'),
           NavigationDestination(icon: Icon(Icons.person_outline), selectedIcon: Icon(Icons.person), label: 'Profil'),
         ],

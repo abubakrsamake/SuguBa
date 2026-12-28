@@ -175,7 +175,6 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
           tooltip: 'Actualiser le profil',
           onPressed: () {
             ref.invalidate(driverDocumentsProvider);
-            ref.invalidate(driverAuthProvider);
           },
           icon: const Icon(Icons.refresh),
         ),

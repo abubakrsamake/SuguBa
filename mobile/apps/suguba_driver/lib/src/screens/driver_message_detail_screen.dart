@@ -69,7 +69,9 @@ class _DriverMessageDetailScreenState extends ConsumerState<DriverMessageDetailS
         setState(() => _error = error.message);
       }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error = error.toString());
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }

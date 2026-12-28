@@ -84,7 +84,7 @@ class _DriverEarningsScreen extends StatelessWidget {
       Card(child: ListTile(
         leading: const Icon(Icons.payments_outlined),
         title: const Text('Mode de rémunération'),
-        subtitle: const Text('Rémunération fixe par mission, selon le barème validé par SuguBa.'),
+        subtitle: const Text('Le barème de rémunération livreur n’est pas encore disponible dans le service financier.'),
       )),
       Card(child: const ListTile(
         leading: Icon(Icons.support_agent_outlined),

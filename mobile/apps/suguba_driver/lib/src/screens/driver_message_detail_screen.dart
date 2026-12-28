@@ -1,4 +1,5 @@
 import 'dart:async';
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
@@ -30,7 +31,7 @@ class _DriverMessageDetailScreenState extends ConsumerState<DriverMessageDetailS
     super.initState();
     final realtime = ref.read(driverRealtimeMessagesClientProvider);
     _messageSubscription = realtime.messages.listen((event) {
-      if (event['referenceId']?.toString() == widget.orderId && mounted) _loadMessages();
+      if (event['referenceId']?.toString() == widget.orderId && mounted) {\n        _loadMessages();\n      }
     });
     _typingSubscription = realtime.typing.listen((event) {
       if (!mounted || event['kind'] != 'ORDER' ||

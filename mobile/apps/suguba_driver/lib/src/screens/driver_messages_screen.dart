@@ -14,21 +14,15 @@ class DriverMessagesScreen extends ConsumerStatefulWidget {
 }
 
 class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
-  final _text = TextEditingController();
   List<Map<String, dynamic>> _conversations = [];
-  List<Map<String, dynamic>> _messages = [];
   String? _selectedOrderId;
   String? _error;
-  bool _loading = false, _sending = false;
+  bool _loading = false;
   StreamSubscription<Map<String, dynamic>>? _messageSubscription;
   StreamSubscription<Map<String, dynamic>>? _readSubscription;
   StreamSubscription<Map<String, dynamic>>? _presenceSubscription;
-  StreamSubscription<Map<String, dynamic>>? _typingSubscription;
-  Timer? _typingTimer;
-  String? _typingUserId;
   String _query = '';
   String _filter = 'ALL';
-  bool _showInlineDetail = false;
   final Set<String> _onlineUserIds = <String>{};
 
   @override
@@ -50,12 +44,6 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
         }
       });
     });
-    _typingSubscription = ref.read(driverRealtimeMessagesClientProvider).typing.listen((event) {
-      if (!mounted || event['kind'] != 'ORDER') return;
-      final reference = event['referenceId']?.toString();
-      if (reference != _selectedOrderId) return;
-      setState(() => _typingUserId = event['typing'] == true ? event['userId']?.toString() : null);
-    });
     if (_selectedOrderId != null) {
       Future.microtask(_openInitialDetail);
     } else {
@@ -68,9 +56,6 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
     _messageSubscription?.cancel();
     _readSubscription?.cancel();
     _presenceSubscription?.cancel();
-    _typingSubscription?.cancel();
-    _typingTimer?.cancel();
-    _text.dispose();
     super.dispose();
   }
 
@@ -95,21 +80,9 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
       );
       final items = (result['items'] as List? ?? const [])
           .map((e) => Map<String, dynamic>.from(e as Map)).toList();
-      Map<String, dynamic>? messages;
-      if (_selectedOrderId != null) {
-        messages = await api.request<Map<String, dynamic>>(
-          path: '/conversations/orders/$_selectedOrderId/messages',
-          queryParameters: {'page': 1, 'limit': 100},
-          parser: (data) => Map<String, dynamic>.from(data as Map),
-        );
-      }
       if (!mounted) return;
       setState(() {
         _conversations = items;
-        if (messages != null) {
-          _messages = (messages['items'] as List? ?? const [])
-              .map((e) => Map<String, dynamic>.from(e as Map)).toList();
-        }
       });
     } on ApiException catch (e) {
       if (mounted) setState(() => _error = e.message);
@@ -155,7 +128,6 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
     if (!mounted || selectedId == null || selectedId.isEmpty) return;
     setState(() {
       _selectedOrderId = selectedId;
-      _messages = [];
       _error = null;
     });
     await Navigator.of(context).push(MaterialPageRoute<void>(
@@ -180,43 +152,6 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
       case 'PARTIALLY_REFUNDED': return 'Partiellement remboursée';
       case 'REFUNDED': return 'Remboursée';
       default: return status ?? 'Statut inconnu';
-    }
-  }
-
-  void _onMessageChanged(String value) {
-    final referenceId = _selectedOrderId;
-    if (referenceId == null) return;
-    final realtime = ref.read(driverRealtimeMessagesClientProvider);
-    _typingTimer?.cancel();
-    if (value.trim().isEmpty) {
-      realtime.setTyping(kind: 'ORDER', referenceId: referenceId, typing: false);
-      return;
-    }
-    realtime.setTyping(kind: 'ORDER', referenceId: referenceId, typing: true);
-    _typingTimer = Timer(const Duration(seconds: 2), () {
-      realtime.setTyping(kind: 'ORDER', referenceId: referenceId, typing: false);
-    });
-  }
-
-  Future<void> _send() async {
-    final orderId = _selectedOrderId;
-    if (orderId == null || _text.text.trim().isEmpty || _sending) return;
-    setState(() => _sending = true);
-    try {
-      await ref.read(driverApiClientProvider).request<void>(
-        method: 'POST',
-        path: '/conversations/orders/$orderId/messages',
-        data: {'body': _text.text.trim()},
-        parser: (_) {},
-      );
-      _typingTimer?.cancel();
-      if (_selectedOrderId != null) ref.read(driverRealtimeMessagesClientProvider).setTyping(kind: 'ORDER', referenceId: _selectedOrderId!, typing: false);
-      _text.clear();
-      await _load();
-    } on ApiException catch (e) {
-      if (mounted) setState(() => _error = e.message);
-    } finally {
-      if (mounted) setState(() => _sending = false);
     }
   }
 
@@ -308,15 +243,6 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
         onTap: () => _selectConversation(conversation),
       ),
     );
-  }
-
-  String _selectedCustomerName() {
-    for (final conversation in _conversations) {
-      if (_isConversationSelected(conversation)) {
-        return (conversation['customer'] as Map?)?['name']?.toString() ?? 'Client';
-      }
-    }
-    return 'Client';
   }
 
   String _shortOrderId(String id) => id.length > 8 ? id.substring(id.length - 8) : id;

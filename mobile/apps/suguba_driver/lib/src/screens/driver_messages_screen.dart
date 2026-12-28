@@ -244,6 +244,4 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
       ),
     );
   }
-
-  String _shortOrderId(String id) => id.length > 8 ? id.substring(id.length - 8) : id;
 }

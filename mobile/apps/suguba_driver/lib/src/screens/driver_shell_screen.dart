@@ -24,8 +24,12 @@ class _DriverShellScreenState extends ConsumerState<DriverShellScreen> {
       const DriverDeliveriesScreen(),
       const DriverMessagesScreen(),
       DriverDashboardScreen(
-        onOpenEarnings: () => setState(() => _index = 4),
-        onOpenHistory: () => setState(() => _index = 5),
+        onOpenEarnings: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const _DriverEarningsScreen()),
+        ),
+        onOpenHistory: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const _DriverHistoryScreen()),
+        ),
       ),
       const _DriverEarningsScreen(),
       const _DriverHistoryScreen(),

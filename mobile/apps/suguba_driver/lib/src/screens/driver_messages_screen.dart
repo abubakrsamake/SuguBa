@@ -56,7 +56,11 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
       if (reference != _selectedOrderId) return;
       setState(() => _typingUserId = event['typing'] == true ? event['userId']?.toString() : null);
     });
-    Future.microtask(_load);
+    if (_selectedOrderId != null) {
+      Future.microtask(_openInitialDetail);
+    } else {
+      Future.microtask(_load);
+    }
   }
 
   @override
@@ -68,6 +72,15 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
     _typingTimer?.cancel();
     _text.dispose();
     super.dispose();
+  }
+
+  Future<void> _openInitialDetail() async {
+    await _load();
+    if (!mounted || _selectedOrderId == null) return;
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => DriverMessageDetailScreen(orderId: _selectedOrderId!),
+    ));
+    if (mounted) await _load();
   }
 
   Future<void> _load() async {

@@ -37,7 +37,9 @@ class _DriverMessageDetailScreenState extends ConsumerState<DriverMessageDetailS
     });
     _typingSubscription = realtime.typing.listen((event) {
       if (!mounted || event['kind'] != 'ORDER' ||
-          event['referenceId']?.toString() != widget.orderId) return;
+          event['referenceId']?.toString() != widget.orderId) {
+          return;
+        }
       setState(() => _typingUserId = event['typing'] == true
           ? event['userId']?.toString() : null);
     });

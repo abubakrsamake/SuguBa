@@ -558,9 +558,11 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
   final TextEditingController _chatController = TextEditingController();
   List<Map<String, dynamic>> _chatMessages = [];
   Timer? _chatRefresh;
+  Timer? _customerActionsExpiryTimer;
   @override
   void dispose() {
     _chatRefresh?.cancel();
+    _customerActionsExpiryTimer?.cancel();
     _chatController.dispose();
     super.dispose();
   }
@@ -646,6 +648,17 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
         debugPrint('Lecture de la confirmation de livraison impossible : $error');
       }
       if (mounted) {
+        _customerActionsExpiryTimer?.cancel();
+        final deliveredAt = DateTime.tryParse(result['deliveredAt']?.toString() ?? result['updatedAt']?.toString() ?? '');
+        if (result['status'] == 'DELIVERED' && deliveredAt != null) {
+          final remaining = const Duration(hours: 1) - DateTime.now().difference(deliveredAt);
+          if (remaining > Duration.zero) {
+            _customerActionsExpiryTimer = Timer(remaining + const Duration(seconds: 1), () {
+              if (mounted) setState(() { _chatOpen = false; });
+              _chatRefresh?.cancel();
+            });
+          }
+        }
         setState(() { _order = result; _depositAuthorization = authorization; _handoverSignatureSubmitted = handoverSignatureSubmitted; _error = null; });
         if (result['status'] == 'DELIVERING') {
           await _startDeliveryLocationSharing();

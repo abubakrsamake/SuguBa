@@ -278,7 +278,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
             Text('Aucune conversation dans cette catégorie.', textAlign: TextAlign.center),
           ])),
         for (final c in visible) _conversationTile(c),
-        if (_showInlineDetail && _selectedOrderId != null) ...[
+        if (_selectedOrderId != null) ...[
           const SizedBox(height: 14),
           Card(
             clipBehavior: Clip.antiAlias,

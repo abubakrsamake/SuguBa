@@ -31,7 +31,9 @@ class _DriverMessageDetailScreenState extends ConsumerState<DriverMessageDetailS
     super.initState();
     final realtime = ref.read(driverRealtimeMessagesClientProvider);
     _messageSubscription = realtime.messages.listen((event) {
-      if (event['referenceId']?.toString() == widget.orderId && mounted) {\n        _loadMessages();\n      }
+      if (event['referenceId']?.toString() == widget.orderId && mounted) {
+        _loadMessages();
+      }
     });
     _typingSubscription = realtime.typing.listen((event) {
       if (!mounted || event['kind'] != 'ORDER' ||
@@ -63,7 +65,9 @@ class _DriverMessageDetailScreenState extends ConsumerState<DriverMessageDetailS
       _order = Map<String, dynamic>.from(order['order'] as Map? ?? order);
       await _loadMessages();
     } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (mounted) {
+        setState(() => _error = error.message);
+      }
     } catch (error) {
       if (mounted) setState(() => _error = error.toString());
     } finally {

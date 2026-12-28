@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
 import '../providers.dart';
+import 'driver_message_detail_screen.dart';
 
 class DriverMessagesScreen extends ConsumerStatefulWidget {
   const DriverMessagesScreen({this.initialOrderId, super.key});
@@ -27,6 +28,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
   String? _typingUserId;
   String _query = '';
   String _filter = 'ALL';
+  bool _showInlineDetail = false;
   final Set<String> _onlineUserIds = <String>{};
 
   @override
@@ -143,7 +145,10 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
       _messages = [];
       _error = null;
     });
-    await _load();
+    await Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => DriverMessageDetailScreen(orderId: selectedId!),
+    ));
+    if (mounted) await _load();
   }
 
   bool _isConversationSelected(Map<String, dynamic> conversation) {
@@ -260,7 +265,7 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
             Text('Aucune conversation dans cette catégorie.', textAlign: TextAlign.center),
           ])),
         for (final c in visible) _conversationTile(c),
-        if (_selectedOrderId != null) ...[
+        if (_showInlineDetail && _selectedOrderId != null) ...[
           const SizedBox(height: 14),
           Card(
             clipBehavior: Clip.antiAlias,

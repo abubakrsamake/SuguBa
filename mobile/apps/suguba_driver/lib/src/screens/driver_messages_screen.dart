@@ -278,53 +278,6 @@ class _DriverMessagesScreenState extends ConsumerState<DriverMessagesScreen> {
             Text('Aucune conversation dans cette catégorie.', textAlign: TextAlign.center),
           ])),
         for (final c in visible) _conversationTile(c),
-        if (_selectedOrderId != null) ...[
-          const SizedBox(height: 14),
-          Card(
-            clipBehavior: Clip.antiAlias,
-            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-              ListTile(
-                leading: const CircleAvatar(child: Icon(Icons.person_outline)),
-                title: Text(_selectedCustomerName()),
-                subtitle: Text('Commande #${_shortOrderId(_selectedOrderId!)} · ${_typingUserId != null ? 'En train d’écrire…' : 'Discussion active'}'),
-              ),
-              const Divider(height: 1),
-              SizedBox(height: 260, child: _messages.isEmpty
-                ? const Center(child: Text('Aucun message pour le moment.'))
-                : ListView.builder(
-                    padding: const EdgeInsets.all(12),
-                    itemCount: _messages.length,
-                    itemBuilder: (_, index) {
-                      final m = _messages[index];
-                      final mine = m['senderId'] == ref.read(driverAuthProvider).valueOrNull?.id;
-                      return Align(
-                        alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
-                        child: Container(
-                          constraints: const BoxConstraints(maxWidth: 290),
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-                          decoration: BoxDecoration(
-                            color: mine ? const Color(0xFFE4F2E9) : const Color(0xFFF1F1ED),
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: Text(m['body']?.toString() ?? ''),
-                        ),
-                      );
-                    },
-                  )),
-              Padding(
-                padding: const EdgeInsets.fromLTRB(10, 4, 10, 10),
-                child: Row(children: [
-                  Expanded(child: TextField(controller: _text, onChanged: _onMessageChanged, maxLength: 2000,
-                    decoration: InputDecoration(counterText: '', hintText: 'Écrire un message',
-                      helperText: _typingUserId != null ? 'Votre interlocuteur écrit…' : null,
-                      border: OutlineInputBorder(borderRadius: BorderRadius.circular(18))))),
-                  IconButton.filled(onPressed: _sending ? null : _send, icon: const Icon(Icons.send)),
-                ]),
-              ),
-            ]),
-          ),
-        ],
       ]),
     );
   }

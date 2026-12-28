@@ -171,38 +171,13 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
     final documents = ref.watch(driverDocumentsProvider);
     return Scaffold(appBar: AppBar(title: const Text('Mon profil'),
       actions: [
-        if (widget.onOpenEarnings != null)
-          IconButton(
-            tooltip: 'Mes gains',
-            onPressed: widget.onOpenEarnings,
-            icon: const Icon(Icons.account_balance_wallet_outlined),
-          ),
-        if (widget.onOpenHistory != null)
-          IconButton(
-            tooltip: 'Historique des courses',
-            onPressed: widget.onOpenHistory,
-            icon: const Icon(Icons.history),
-          ),
         IconButton(
-          tooltip: 'Messages clients',
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const DriverMessagesScreen()),
-          ),
-          icon: const Icon(Icons.chat_bubble_outline),
-        ),
-        IconButton(
-          tooltip: 'Mes livraisons',
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const DriverDeliveriesScreen()),
-          ),
-          icon: const Icon(Icons.local_shipping_outlined),
-        ),
-        IconButton(
-          tooltip: 'Mes collectes COD',
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const CashCollectionsScreen()),
-          ),
-          icon: const Icon(Icons.payments_outlined),
+          tooltip: 'Actualiser le profil',
+          onPressed: () {
+            ref.invalidate(driverDocumentsProvider);
+            ref.invalidate(driverAuthProvider);
+          },
+          icon: const Icon(Icons.refresh),
         ),
         IconButton(tooltip: 'Déconnexion', onPressed: () => ref.read(driverAuthProvider.notifier).logout(), icon: const Icon(Icons.logout)),
       ]),
@@ -221,8 +196,50 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
             value: _available ?? (session?.available ?? false),
             onChanged: _availabilityUpdating ? null : _setAvailability,
           )),
-          const SizedBox(height: 16),
-          Text('Déposer un document', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 18),
+          Text('Mon espace livreur', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          if (widget.onOpenEarnings != null)
+            Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+              leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF147A45)),
+              title: const Text('Mes gains'),
+              subtitle: const Text('Consulter mes rémunérations et mon portefeuille'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: widget.onOpenEarnings,
+            )),
+          if (widget.onOpenHistory != null)
+            Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+              leading: const Icon(Icons.history, color: Color(0xFF147A45)),
+              title: const Text('Historique des courses'),
+              subtitle: const Text('Retrouver les livraisons terminées et annulées'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: widget.onOpenHistory,
+            )),
+          Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+            leading: const Icon(Icons.local_shipping_outlined, color: Color(0xFF147A45)),
+            title: const Text('Mes livraisons'),
+            subtitle: const Text('Voir les courses affectées et leur avancement'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DriverDeliveriesScreen())),
+          )),
+          Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+            leading: const Icon(Icons.payments_outlined, color: Color(0xFF147A45)),
+            title: const Text('Collectes espèces (COD)'),
+            subtitle: const Text('Suivre les encaissements à remettre'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CashCollectionsScreen())),
+          )),
+          Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+            leading: const Icon(Icons.chat_bubble_outline, color: Color(0xFF147A45)),
+            title: const Text('Mes messages'),
+            subtitle: const Text('Accéder aux discussions de livraison'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DriverMessagesScreen())),
+          )),
+          const SizedBox(height: 12),
+          Text('Documents et justificatifs', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text('Déposer un document', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8), const Text('PDF, JPG ou PNG · 10 Mo maximum. Après un refus, vous pouvez transmettre une nouvelle version ; l’historique précédent est conservé.'),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(initialValue: _selectedType,

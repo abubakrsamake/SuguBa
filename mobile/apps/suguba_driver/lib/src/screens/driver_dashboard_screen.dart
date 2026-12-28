@@ -372,7 +372,7 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
   bool _loading = true;
   String? _error;
   List<_DriverOrder> _orders = const [];
-  String _filter = 'ALL';
+  String _filter = 'ACTIVE';
 
   String _money(int value) {
     final digits = value.toString();
@@ -394,7 +394,7 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
       );
       final items = (result['items'] as List? ?? const [])
         .map((row) => _DriverOrder.fromJson(Map<String, dynamic>.from(row as Map)))
-        .where((order) => order.status == 'CONFIRMED' || order.status == 'DELIVERING' || order.status == 'DELIVERED')
+        .where((order) => order.status == 'CONFIRMED' || order.status == 'DELIVERING')
         .toList();
       if (mounted) setState(() => _orders = items);
     } catch (error) {
@@ -409,9 +409,10 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
 
   @override
   Widget build(BuildContext context) {
-    final visible = _orders.where((order) => _filter == 'ALL' ||
-      (_filter == 'READY' && order.status == 'CONFIRMED') ||
-      (_filter == 'ACTIVE' && order.status == 'DELIVERING')).toList();
+    final readyCount = _orders.where((order) => order.status == 'CONFIRMED').length;
+    final activeCount = _orders.where((order) => order.status == 'DELIVERING').length;
+    final visible = _orders.where((order) => _filter == 'READY'
+      ? order.status == 'CONFIRMED' : order.status == 'DELIVERING').toList();
     return Scaffold(
       appBar: AppBar(
         title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -434,9 +435,8 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
             padding: const EdgeInsets.all(4),
             decoration: BoxDecoration(color: const Color(0xFFECEFEB), borderRadius: BorderRadius.circular(13)),
             child: Row(children: [
-              _courseFilter('Toutes', 'ALL'),
-              _courseFilter('À démarrer', 'READY'),
-              _courseFilter('En cours', 'ACTIVE'),
+              _courseFilter('En cours', 'ACTIVE', activeCount),
+              _courseFilter('À démarrer', 'READY', readyCount),
             ]),
           ),
           const SizedBox(height: 14),
@@ -462,7 +462,7 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
     );
   }
 
-  Widget _courseFilter(String label, String value) => Expanded(child: InkWell(
+  Widget _courseFilter(String label, String value, int count) => Expanded(child: InkWell(
     borderRadius: BorderRadius.circular(10),
     onTap: () => setState(() => _filter = value),
     child: AnimatedContainer(
@@ -472,9 +472,16 @@ class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen>
         color: _filter == value ? const Color(0xFF147A45) : Colors.transparent,
         borderRadius: BorderRadius.circular(10),
       ),
-      child: Text(label, textAlign: TextAlign.center,
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
-          color: _filter == value ? Colors.white : const Color(0xFF526057))),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Flexible(child: Text(label, overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
+            color: _filter == value ? Colors.white : const Color(0xFF526057)))),
+        const SizedBox(width: 5),
+        Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(color: _filter == value ? Colors.white : const Color(0xFFDCE5DD), borderRadius: BorderRadius.circular(10)),
+          child: Text('$count', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800,
+            color: _filter == value ? const Color(0xFF147A45) : const Color(0xFF526057)))),
+      ]),
     ),
   ));
 
@@ -893,6 +900,10 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
     final deliveryLongitude = (order?['deliveryLongitude'] as num?)?.toDouble();
     final hasDestination = deliveryAddress.isNotEmpty ||
       (deliveryLatitude != null && deliveryLongitude != null);
+    final deliveredAt = DateTime.tryParse(
+      order?['deliveredAt']?.toString() ?? order?['updatedAt']?.toString() ?? '');
+    final customerActionsAvailable = status != 'DELIVERED' ||
+      (deliveredAt != null && DateTime.now().difference(deliveredAt) < const Duration(hours: 1));
     return Scaffold(
       appBar: AppBar(title: const Text('Détail de la livraison')),
       body: _loading
@@ -959,7 +970,7 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
                   title: Text('Dépôt sans présence non autorisé'),
                   subtitle: Text('Le client n’a pas donné son accord. Remettez la commande au client en main propre.'),
                 )),
-              if (hasDestination)
+              if (hasDestination && customerActionsAvailable)
                 Padding(
                   padding: const EdgeInsets.only(top: 12),
                   child: FilledButton.icon(
@@ -968,13 +979,13 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
                     label: const Text('Naviguer vers le client'),
                   ),
                 ),
-              const SizedBox(height: 12),
-              OutlinedButton.icon(
+              if (customerActionsAvailable) const SizedBox(height: 12),
+              if (customerActionsAvailable) OutlinedButton.icon(
                 onPressed: _toggleChat,
                 icon: const Icon(Icons.chat_bubble_outline),
                 label: Text(_chatOpen ? 'Fermer la discussion client' : 'Discuter avec le client'),
               ),
-              if (_chatOpen) Card(
+              if (_chatOpen && customerActionsAvailable) Card(
                 child: Padding(
                   padding: const EdgeInsets.all(12),
                   child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
@@ -1009,6 +1020,11 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
                   ]),
                 ),
               ),
+              if (!customerActionsAvailable) const Card(child: ListTile(
+                leading: Icon(Icons.lock_clock_outlined),
+                title: Text('Contact direct clôturé'),
+                subtitle: Text('Le délai de contact direct après confirmation de livraison est dépassé.'),
+              )),
               Text('Articles', style: Theme.of(context).textTheme.titleLarge),
               ...items.map((raw) {
                 final item = Map<String, dynamic>.from(raw as Map);

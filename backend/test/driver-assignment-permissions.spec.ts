@@ -102,4 +102,43 @@ describe('driver assignment permissions and lifecycle', () => {
     await expect(service.assignDriver(assignOnlyAdmin, order.id, 'driver-1')).rejects.toBeInstanceOf(BadRequestException);
     expect(prisma.$transaction).not.toHaveBeenCalled();
   });
+
+  it('blocks a driver from filtering GET /orders with another driverId (IDOR)', async () => {
+    const prisma: any = { order: { findMany: jest.fn(), count: jest.fn() } };
+    const service = new OrdersService(prisma as PrismaService);
+
+    await expect(service.list(
+      { id: 'driver-1', role: Role.DRIVER, permissions: ['orders.view_order'] } as RequestUser,
+      { driverId: 'driver-2', page: 1, limit: 20 },
+    )).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.order.findMany).not.toHaveBeenCalled();
+  });
+
+  it('returns activeDeliveriesCount when suspending a driver with active orders', async () => {
+    const tx: any = {
+      user: { update: jest.fn().mockResolvedValue({}) },
+      order: { count: jest.fn().mockResolvedValue(2) },
+      driverAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma: any = {
+      user: { findFirst: jest.fn().mockResolvedValue({ id: 'driver-1', status: UserStatus.ACTIVE, isSuperAdmin: false }) },
+      $transaction: jest.fn((callback: (client: any) => Promise<unknown>) => callback(tx)),
+    };
+    const service = new DriversService(prisma as PrismaService);
+
+    const result = await service.setAdminStatus(
+      { id: 'admin-1', role: Role.ADMIN, permissions: ['users.manage_user_status'] } as RequestUser,
+      'driver-1',
+      UserStatus.SUSPENDED,
+      'Suspension temporaire',
+    );
+
+    expect(result).toEqual({ status: UserStatus.SUSPENDED, activeDeliveriesCount: 2 });
+    expect(tx.driverAudit.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({
+        action: 'DRIVER_SUSPENDED',
+        details: expect.objectContaining({ activeDeliveriesCount: 2 }),
+      }),
+    }));
+  });
 });

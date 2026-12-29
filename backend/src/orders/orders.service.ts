@@ -1,4 +1,4 @@
-﻿import { createHash } from 'crypto';
+import { createHash } from 'crypto';
 import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
@@ -68,6 +68,9 @@ export class OrdersService {
 
     // Drivers only see orders explicitly assigned to their account.
     if (user.role === Role.DRIVER) {
+      if (query.driverId && query.driverId !== user.id) {
+        throw new ForbiddenException('Vous ne pouvez consulter que les commandes qui vous sont affectées.');
+      }
       where.driverId = user.id;
     }
 
@@ -101,7 +104,7 @@ export class OrdersService {
     if (query.status) {
       where.status = query.status;
     }
-    if (query.driverId) {
+    if (query.driverId && user.role !== Role.DRIVER) {
       where.driverId = query.driverId;
     }
     if (query.from || query.to) {
@@ -125,7 +128,7 @@ export class OrdersService {
     const [items, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
-        include: { items: true, orderGroup: { include: { orders: { orderBy: { createdAt: 'asc' }, select: { id: true, status: true, totalAmount: true, shop: { select: { name: true } }, items: { select: { quantity: true, product: { select: { name: true } } } } } } } }, shop: { select: { id: true, name: true } }, customer: { select: { id: true, name: true } }, driver: { select: { id: true, name: true, phone: true, ...(user.role === Role.ADMIN && hasPermission(user, PERMISSIONS.users.view_user) ? { driverLastLatitude: true, driverLastLongitude: true, driverLocationUpdatedAt: true } : {}) } }, suggestedDriver: { select: { id: true, name: true, phone: true } } },
+        include: { items: true, orderGroup: { include: { orders: { orderBy: { createdAt: 'asc' }, select: { id: true, status: true, totalAmount: true, shop: { select: { name: true } }, items: { select: { quantity: true, product: { select: { name: true } } } } } } } }, shop: { select: { id: true, name: true } }, customer: { select: { id: true, name: true } }, driver: { select: { id: true, name: true, phone: true, ...(user.role === Role.ADMIN && hasPermission(user, PERMISSIONS.users.view_user) ? { driverLastLatitude: true, driverLastLongitude: true, driverLocationUpdatedAt: true } : {}) } }, suggestedDriver: { select: { id: true, name: true, phone: true } }, deliveryConfirmation: { select: { id: true, status: true, method: true, submittedAt: true, customerConfirmedAt: true, reviewedAt: true, reviewNote: true, closedAt: true, proofs: { select: { id: true, type: true, mimeType: true, fileSize: true, attestationText: true, latitude: true, longitude: true, capturedAt: true, createdAt: true }, orderBy: { createdAt: 'asc' } } } } },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,
@@ -685,6 +688,19 @@ export class OrdersService {
         orderGroup: { select: { id: true, deliveryZone: true, deliveryRegion: true, deliveryCity: true, deliveryCountry: true, deliveryQuoteStatus: true, transportCompany: true, transportQuoteNote: true, transportQuoteAmount: true, orders: { select: { id: true } } } },
         driver: { select: { id: true, name: true, phone: true } },
         suggestedDriver: { select: { id: true, name: true, phone: true } },
+        deliveryConfirmation: {
+          select: {
+            id: true, status: true, method: true, submittedAt: true,
+            customerConfirmedAt: true, reviewedAt: true, reviewNote: true, closedAt: true,
+            proofs: {
+              select: {
+                id: true, type: true, mimeType: true, fileSize: true, attestationText: true,
+                latitude: true, longitude: true, capturedAt: true, createdAt: true,
+              },
+              orderBy: { createdAt: 'asc' },
+            },
+          },
+        },
         audits: { orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, name: true, role: true } } } },
         cashCollection: { select: { status: true, remittedAt: true, remittedAmount: true } },
         codRefunds: { orderBy: { confirmedAt: 'desc' }, take: 50, include: { recordedBy: { select: { id: true, name: true } } } },

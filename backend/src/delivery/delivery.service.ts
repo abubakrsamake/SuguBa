@@ -18,11 +18,39 @@ import {
 } from '@prisma/client';
 import { RequestUser } from '../common/types/request-user.type';
 import { calculateCommission } from '../commissions/commission-calculator.service';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { PrismaService } from '../prisma/prisma.service';
 
 @Injectable()
 export class DeliveryService {
   constructor(private readonly prisma: PrismaService) {}
+
+  private assertDeliveryReviewPermission(user: RequestUser) {
+    if (user.role !== Role.ADMIN || !hasPermission(user, PERMISSIONS.orders.change_order_status)) {
+      throw new ForbiddenException('Permission insuffisante pour examiner les confirmations de livraison.');
+    }
+  }
+
+  private assertCashReadPermission(user: RequestUser) {
+    if (
+      user.role !== Role.ADMIN ||
+      (!hasPermission(user, PERMISSIONS.finance.payments_view) &&
+        !hasPermission(user, PERMISSIONS.payments.manage_instructions) &&
+        !hasPermission(user, PERMISSIONS.users.view_user))
+    ) {
+      throw new ForbiddenException('Permission insuffisante pour consulter les encaissements COD.');
+    }
+  }
+
+  private assertCashManagePermission(user: RequestUser) {
+    if (
+      user.role !== Role.ADMIN ||
+      (!hasPermission(user, PERMISSIONS.finance.payments_manage) &&
+        !hasPermission(user, PERMISSIONS.payments.manage_instructions))
+    ) {
+      throw new ForbiddenException('Permission insuffisante pour gérer les encaissements COD.');
+    }
+  }
 
   async authorizeUnattendedDeposit(
     user: RequestUser,
@@ -49,7 +77,7 @@ export class DeliveryService {
         where: { orderId },
         include: { proofs: { select: { id: true } } },
       });
-      if (confirmation?.submittedAt || (confirmation?.proofs?.length ?? 0) > 0) {
+      if ((confirmation?.submittedAt || (confirmation?.proofs?.length ?? 0) > 0) && confirmation?.status !== 'REJECTED') {
         throw new ConflictException('Une preuve a déjà été soumise : l’autorisation ne peut plus être modifiée.');
       }
 
@@ -484,7 +512,7 @@ export class DeliveryService {
   }
 
   async reviewDeliveryConfirmation(user: RequestUser, orderId: string, decision: 'APPROVE' | 'REJECT', note: string) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    this.assertDeliveryReviewPermission(user);
     return this.prisma.$transaction(async (tx) => {
       const confirmation = await tx.deliveryConfirmation.findUnique({ where: { orderId }, include: { order: true } });
       if (!confirmation) throw new NotFoundException('Aucune preuve ou demande de confirmation trouvée.');
@@ -492,7 +520,21 @@ export class DeliveryService {
         throw new ConflictException('Cette confirmation a déjà été traitée.');
       }
       if (decision === 'APPROVE') {
-          if (confirmation.order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+        if (confirmation.order.status !== OrderStatus.DELIVERING) throw new ConflictException('La commande doit être en cours de livraison.');
+        const requiredProofType = confirmation.method === DeliveryConfirmationMode.CUSTOMER_PRESENT
+          ? 'HANDOVER_SIGNATURE'
+          : 'DEPOSIT_PHOTO';
+        const proof = await tx.deliveryProof.findFirst({
+          where: { confirmationId: confirmation.id, type: requiredProofType },
+          select: { id: true },
+        });
+        if (!proof) {
+          throw new ConflictException(
+            requiredProofType === 'HANDOVER_SIGNATURE'
+              ? 'Impossible d’approuver : la signature électronique du livreur est absente.'
+              : 'Impossible d’approuver : la photo de dépôt est absente.',
+          );
+        }
         const now = new Date();
         const updated = await tx.deliveryConfirmation.update({
           where: { orderId },
@@ -534,7 +576,7 @@ export class DeliveryService {
   }
 
   async closeDeliveryConfirmation(user: RequestUser, orderId: string, note: string) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    this.assertDeliveryReviewPermission(user);
     return this.prisma.$transaction(async (tx) => {
       const confirmation = await tx.deliveryConfirmation.findUnique({ where: { orderId } });
       if (!confirmation) throw new NotFoundException('Confirmation introuvable.');
@@ -564,7 +606,7 @@ export class DeliveryService {
       search?: string;
     },
   ) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    this.assertCashReadPermission(user);
     const page = filters.page ?? 1;
     const limit = filters.limit ?? 20;
     const where: Prisma.CashCollectionWhereInput = {
@@ -635,7 +677,7 @@ export class DeliveryService {
     user: RequestUser,
     filters: { from?: Date; to?: Date; status?: CashCollectionStatus; page?: number; limit?: number },
   ) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    this.assertCashReadPermission(user);
     const page = filters.page ?? 1;
     const limit = filters.limit ?? 50;
     const where: Prisma.CashCollectionWhereInput = {
@@ -835,7 +877,7 @@ export class DeliveryService {
     reviewAction: 'ACKNOWLEDGED' | 'INVESTIGATION_OPENED' | 'RESOLVED',
     note: string,
   ) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    this.assertCashManagePermission(user);
     const normalizedNote = note.trim();
     if (normalizedNote.length < 5 || normalizedNote.length > 500) {
       throw new BadRequestException('La note doit contenir entre 5 et 500 caractères.');
@@ -862,7 +904,7 @@ export class DeliveryService {
   }
 
   async getCashCollection(user: RequestUser, collectionId: string) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    this.assertCashReadPermission(user);
     const collection = await this.prisma.cashCollection.findUnique({
       where: { id: collectionId },
       include: {
@@ -932,7 +974,7 @@ export class DeliveryService {
   }
 
   async disputeCashCollection(user: RequestUser, collectionId: string, reason: string) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    this.assertCashManagePermission(user);
     const normalizedReason = reason.trim();
     if (normalizedReason.length < 5) {
       throw new BadRequestException('Le motif du litige doit contenir au moins 5 caractères.');
@@ -969,7 +1011,7 @@ export class DeliveryService {
     reason: string,
     reference?: string,
   ) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    this.assertCashManagePermission(user);
     if (!Number.isSafeInteger(amount) || amount <= 0) {
       throw new BadRequestException('Le montant régularisé doit être un entier positif.');
     }
@@ -1028,7 +1070,7 @@ export class DeliveryService {
   }
 
   async verifyCashCollection(user: RequestUser, collectionId: string) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    this.assertCashManagePermission(user);
     return this.prisma.$transaction(async (tx) => {
       const collection = await tx.cashCollection.findUnique({
         where: { id: collectionId },
@@ -1134,7 +1176,7 @@ export class DeliveryService {
   }
 
   async remitCashCollection(user: RequestUser, collectionId: string, amount: number, reference?: string) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    this.assertCashManagePermission(user);
     if (!Number.isSafeInteger(amount) || amount <= 0) throw new BadRequestException('Montant remis invalide.');
     return this.prisma.$transaction(async (tx) => {
       const collection = await tx.cashCollection.findUnique({

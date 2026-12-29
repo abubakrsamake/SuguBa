@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest, jsonOptions, openDeliveryProof } from '../../services/api';
+import { coordinatesMapUrl, isFreshMaliPosition } from '../../utils/driverLocation';
 
 type DeliveryStatus = 'CONFIRMED' | 'DELIVERING' | 'DELIVERED';
 type DeliveryOrder = {
@@ -13,6 +14,7 @@ type DeliveryOrder = {
   shop?: { id: string; name: string } | null;
   customer?: { id: string; name: string } | null;
   driver?: { id: string; name: string; phone: string | null; driverLastLatitude?: number | null; driverLastLongitude?: number | null; driverLocationUpdatedAt?: string | null } | null;
+  deliveryConfirmation?: any;
 };
 type OrdersResult = { items: DeliveryOrder[]; total: number; page: number; limit: number };
 type QuoteOrder = { id: string; createdAt: string; customer?: { id: string; name: string } | null; orderGroup?: { id: string; deliveryZone: string; deliveryRegion?: string | null; deliveryCountry?: string | null; deliveryQuoteStatus: string; transportCompany?: string | null; transportQuoteNote?: string | null; transportQuoteAmount?: number | string | null } | null };
@@ -61,15 +63,8 @@ const locationState = (driver?: DeliveryOrder['driver']) => {
   if (age < -60_000) return { label: 'Date incohérente', tone: 'unknown' as const };
   return age <= 5 * 60_000 ? { label: 'Récente', tone: 'fresh' as const } : { label: 'Ancienne', tone: 'stale' as const };
 };
-const mapUrl = (latitude: number, longitude: number) => `https://www.google.com/maps?q=${latitude},${longitude}`;
-const isRecentMaliPosition = (driver: DeliveryDriver, now: number) => {
-  const { driverLastLatitude: latitude, driverLastLongitude: longitude, driverLocationUpdatedAt } = driver;
-  if (latitude == null || longitude == null || !driverLocationUpdatedAt) return false;
-  if (latitude < 10.1 || latitude > 25.1 || longitude < -12.5 || longitude > 4.3) return false;
-  const timestamp = new Date(driverLocationUpdatedAt).getTime();
-  const age = now - timestamp;
-  return Number.isFinite(timestamp) && age >= -60_000 && age <= 5 * 60_000;
-};
+const mapUrl = coordinatesMapUrl;
+const isRecentMaliPosition = isFreshMaliPosition;
 
 export default function DeliveryOperationsModule({ search, canViewDriverLocations, canAssignDrivers, canManageDeliveryQuotes, onOpenDrivers }: { search: string; canViewDriverLocations: boolean; canAssignDrivers: boolean; canManageDeliveryQuotes: boolean; onOpenDrivers: () => void }) {
   const [activeTab, setActiveTab] = useState<DeliveryStatus>('CONFIRMED');
@@ -212,19 +207,14 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
   }, [canAssignDrivers]);
 
   useEffect(() => {
-    let cancelled = false;
     if (!orders.length) { setConfirmations({}); return; }
-    Promise.all(orders.map(async (order) => {
-      try {
-        const value = await apiRequest<any>('/delivery/orders/' + order.id + '/confirmation');
-        return [order.id, value] as const;
-      } catch {
-        return [order.id, null] as const;
+    const next: Record<string, any> = {};
+    for (const order of orders) {
+      if (order.deliveryConfirmation) {
+        next[order.id] = order.deliveryConfirmation;
       }
-    })).then((entries) => {
-      if (!cancelled) setConfirmations(Object.fromEntries(entries.filter((entry) => entry[1] !== null)));
-    });
-    return () => { cancelled = true; };
+    }
+    setConfirmations(next);
   }, [orders]);
 
   const reviewConfirmation = async (order: DeliveryOrder, decision: 'APPROVE' | 'REJECT') => {

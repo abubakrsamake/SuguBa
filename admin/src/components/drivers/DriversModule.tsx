@@ -53,7 +53,16 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
   const [activeView, setActiveView] = useState<'management' | 'fleet'>('management');
+  const [pendingAction, setPendingAction] = useState<
+    | { kind: 'document'; document: DriverDocument; status: 'APPROVED' | 'REJECTED'; title: string; required: boolean }
+    | { kind: 'status'; status: 'ACTIVE' | 'SUSPENDED'; title: string; required: true }
+    | { kind: 'availability'; available: boolean; title: string; required: true }
+    | null
+  >(null);
+  const [actionNote, setActionNote] = useState('');
+  const [actionBusy, setActionBusy] = useState(false);
 
   const loadDrivers = useCallback(async () => {
     setLoading(true);
@@ -109,73 +118,97 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
     }
   };
 
-  const reviewDriverDocument = async (document: DriverDocument, status: 'APPROVED' | 'REJECTED') => {
+  const openReviewDriverDocument = (document: DriverDocument, status: 'APPROVED' | 'REJECTED') => {
     if (!selected) return;
-    const note = status === 'REJECTED'
-      ? window.prompt('Motif obligatoire du refus :')?.trim()
-      : window.prompt('Note facultative pour le dossier :')?.trim();
-    if (status === 'REJECTED' && (!note || note.length < 5)) {
-      setError('Le motif de refus doit contenir au moins 5 caractères.');
-      return;
-    }
-    try {
-      await apiRequest(`/drivers/${selected.id}/documents/${document.id}/review`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, ...(note ? { note } : {}) }),
-      });
-      await loadDocuments(selected.id);
-      setError('');
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Examen du document impossible.');
-    }
+    setActionNote('');
+    setError('');
+    setPendingAction({
+      kind: 'document',
+      document,
+      status,
+      title: status === 'REJECTED' ? 'Motif obligatoire du refus' : 'Note facultative pour le dossier',
+      required: status === 'REJECTED',
+    });
   };
 
-  const changeDriverStatus = async () => {
+  const openChangeDriverStatus = () => {
     if (!selected) return;
-    const status = selected.status === 'PENDING' || selected.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
-    const reason = window.prompt(
-      status === 'SUSPENDED' ? 'Motif obligatoire de suspension :' : selected.status === 'PENDING' ? 'Motif obligatoire de validation et d’activation :' : 'Motif obligatoire de réactivation :',
-    )?.trim();
-    if (!reason) return;
-    if (reason.length < 5) {
-      setError('Le motif doit contenir au moins 5 caractères.');
-      return;
-    }
-    try {
-      await apiRequest(`/drivers/${selected.id}/status`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ status, reason }),
-      });
-      await openDetails(selected);
-      await loadDrivers();
-    } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Modification du statut impossible.');
-    }
+    const nextStatus = selected.status === 'PENDING' || selected.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+    setActionNote('');
+    setError('');
+    setPendingAction({
+      kind: 'status',
+      status: nextStatus,
+      title: nextStatus === 'SUSPENDED'
+        ? 'Motif obligatoire de suspension'
+        : selected.status === 'PENDING'
+          ? 'Motif obligatoire de validation et d’activation'
+          : 'Motif obligatoire de réactivation',
+      required: true,
+    });
   };
 
-  const overrideAvailability = async () => {
+  const openOverrideAvailability = () => {
     if (!selected) return;
     const available = !selected.driverAvailable;
-    const reason = window.prompt(
-      available ? 'Motif de la remise en disponibilité :' : 'Motif de la mise en indisponibilité :',
-    )?.trim();
-    if (!reason) return;
-    if (reason.length < 5) {
+    setActionNote('');
+    setError('');
+    setPendingAction({
+      kind: 'availability',
+      available,
+      title: available ? 'Motif de la remise en disponibilité' : 'Motif de la mise en indisponibilité',
+      required: true,
+    });
+  };
+
+  const confirmPendingAction = async () => {
+    if (!selected || !pendingAction) return;
+    const note = actionNote.trim();
+    if (pendingAction.required && note.length < 5) {
       setError('Le motif doit contenir au moins 5 caractères.');
       return;
     }
+    setActionBusy(true);
+    setError('');
+    setNotice('');
     try {
-      await apiRequest(`/drivers/${selected.id}/availability`, {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ available, reason }),
-      });
-      await openDetails(selected);
-      await loadDrivers();
+      if (pendingAction.kind === 'document') {
+        await apiRequest(`/drivers/${selected.id}/documents/${pendingAction.document.id}/review`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: pendingAction.status, ...(note ? { note } : {}) }),
+        });
+        await loadDocuments(selected.id);
+        setNotice(pendingAction.status === 'APPROVED' ? 'Document validé.' : 'Document refusé.');
+      } else if (pendingAction.kind === 'status') {
+        const result = await apiRequest<{ status: string; activeDeliveriesCount?: number }>(`/drivers/${selected.id}/status`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ status: pendingAction.status, reason: note }),
+        });
+        await openDetails(selected);
+        await loadDrivers();
+        if (pendingAction.status === 'SUSPENDED' && (result.activeDeliveriesCount ?? 0) > 0) {
+          setNotice(`Livreur suspendu. Attention : ${result.activeDeliveriesCount} livraison(s) active(s) lui restent affectées et doivent être réaffectées.`);
+        } else {
+          setNotice(pendingAction.status === 'SUSPENDED' ? 'Livreur suspendu.' : 'Compte livreur activé.');
+        }
+      } else {
+        await apiRequest(`/drivers/${selected.id}/availability`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ available: pendingAction.available, reason: note }),
+        });
+        await openDetails(selected);
+        await loadDrivers();
+        setNotice(pendingAction.available ? 'Livreur forcé disponible.' : 'Livreur forcé indisponible.');
+      }
+      setPendingAction(null);
+      setActionNote('');
     } catch (reason) {
-      setError(reason instanceof Error ? reason.message : 'Modification de disponibilité impossible.');
+      setError(reason instanceof Error ? reason.message : 'Opération impossible.');
+    } finally {
+      setActionBusy(false);
     }
   };
 
@@ -233,6 +266,7 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
           <span className="filter-result">Page {page} / {pageCount}</span>
         </div>
         {error && <div className="error-box">{error}</div>}
+        {notice && <div className="success-box" role="status">{notice}</div>}
         <DataTable
           columns={['Livreur', 'Téléphone', 'Compte', 'Disponibilité', 'Inscription', 'Actions']}
           empty={loading ? 'Chargement…' : 'Aucun livreur trouvé.'}
@@ -263,7 +297,7 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
               {canManageAvailability && (
                 <button
                   className="ghost-btn"
-                  onClick={() => void overrideAvailability()}
+                  onClick={() => openOverrideAvailability()}
                   disabled={selected.status !== 'ACTIVE' && !selected.driverAvailable}
                 >
                   {selected.driverAvailable ? 'Forcer indisponible' : 'Forcer disponible'}
@@ -272,7 +306,7 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
               {canManageAvailability && (
                 <button
                   className="ghost-btn"
-                  onClick={() => void changeDriverStatus()}
+                  onClick={() => openChangeDriverStatus()}
                   disabled={selected.status !== 'PENDING' && selected.status !== 'ACTIVE' && selected.status !== 'SUSPENDED'}
                 >
                   {selected.status === 'PENDING' ? 'Valider et activer' : selected.status === 'SUSPENDED' ? 'Réactiver le compte' : 'Suspendre le compte'}
@@ -331,8 +365,8 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
                       <div className="driver-document-actions">
                         <button className="ghost-btn" onClick={() => void downloadDriverDocument(selected.id, document.id, document.originalName)}>Télécharger</button>
                         {canManageAvailability && document.status === 'PENDING' && <>
-                          <button className="ghost-btn" onClick={() => void reviewDriverDocument(document, 'APPROVED')}>Valider</button>
-                          <button className="ghost-btn" onClick={() => void reviewDriverDocument(document, 'REJECTED')}>Refuser</button>
+                          <button className="ghost-btn" onClick={() => openReviewDriverDocument(document, 'APPROVED')}>Valider</button>
+                          <button className="ghost-btn" onClick={() => openReviewDriverDocument(document, 'REJECTED')}>Refuser</button>
                         </>}
                       </div>
                     </article>
@@ -344,6 +378,42 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
         )}
       </section>
       </div>
+      {pendingAction && (
+        <div className="modal-backdrop" role="presentation" onMouseDown={(event) => event.target === event.currentTarget && !actionBusy && setPendingAction(null)}>
+          <section className="modal-card" role="dialog" aria-modal="true" aria-labelledby="driver-action-modal-title">
+            <div className="modal-header">
+              <h3 id="driver-action-modal-title">{pendingAction.title}</h3>
+              <button type="button" aria-label="Fermer" disabled={actionBusy} onClick={() => setPendingAction(null)}>×</button>
+            </div>
+            <form
+              className="modal-body crud-form"
+              onSubmit={(event) => {
+                event.preventDefault();
+                void confirmPendingAction();
+              }}
+            >
+              <label className="form-wide">
+                {pendingAction.required ? 'Motif (5 caractères minimum)' : 'Note (facultative)'}
+                <textarea
+                  autoFocus
+                  required={pendingAction.required}
+                  minLength={pendingAction.required ? 5 : undefined}
+                  maxLength={500}
+                  value={actionNote}
+                  onChange={(event) => setActionNote(event.target.value)}
+                  placeholder="Précisez la raison de cette action…"
+                />
+              </label>
+              <div className="form-actions">
+                <button type="button" className="ghost-btn" disabled={actionBusy} onClick={() => setPendingAction(null)}>Annuler</button>
+                <button className="primary-btn" disabled={actionBusy || (pendingAction.required && actionNote.trim().length < 5)}>
+                  {actionBusy ? 'Enregistrement…' : 'Confirmer'}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
       </>}
     </div>
   );

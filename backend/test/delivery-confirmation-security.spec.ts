@@ -404,6 +404,7 @@ describe('Hybrid delivery confirmation security', () => {
         findUnique: jest.fn().mockResolvedValue(confirmation),
         update: jest.fn().mockResolvedValue({ ...confirmation, status: 'APPROVED' }),
       },
+      deliveryProof: { findFirst: jest.fn().mockResolvedValue({ id: 'proof-1' }) },
       notification: { create: jest.fn().mockResolvedValue({}) },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
     };
@@ -472,5 +473,82 @@ describe('Hybrid delivery confirmation security', () => {
       'order-1',
       'proof-1',
     )).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('requires orders.change_order_status permission for admin delivery review', async () => {
+    const prisma = { $transaction: jest.fn() };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.reviewDeliveryConfirmation(
+      { id: 'admin-restricted', role: Role.ADMIN, permissions: ['products.view_product'] } as any,
+      'order-1',
+      'APPROVE',
+      'Validation sans permission',
+    )).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+  });
+
+  it('rejects admin delivery approval when the required proof is missing', async () => {
+    const tx = {
+      deliveryConfirmation: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'confirmation-1',
+          orderId: 'order-1',
+          status: 'AWAITING_CUSTOMER',
+          method: 'UNATTENDED_DEPOSIT',
+          order,
+        }),
+      },
+      deliveryProof: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    await expect(service.reviewDeliveryConfirmation(
+      { id: 'admin-1', role: Role.ADMIN, permissions: ['orders.change_order_status'] } as any,
+      'order-1',
+      'APPROVE',
+      'Preuve manquante',
+    )).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('allows customer to re-authorize unattended deposit after a rejected confirmation', async () => {
+    const tx = {
+      order: { findUnique: jest.fn().mockResolvedValue(order) },
+      deliveryConfirmation: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'conf-1', status: 'REJECTED', submittedAt: new Date(), proofs: [{ id: 'old-proof' }] }),
+      },
+      deliveryAuthorization: {
+        findFirst: jest.fn().mockResolvedValue({ version: 1 }),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        create: jest.fn().mockResolvedValue({ id: 'auth-2', version: 2, status: 'ACTIVE', depositAddress: 'Porte bleue', latitude: null, longitude: null, recipientName: null }),
+      },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+      notification: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const service = new DeliveryService({
+      $transaction: jest.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService);
+
+    const auth = await service.authorizeUnattendedDeposit(
+      { id: 'customer-1', role: Role.CLIENT } as any,
+      'order-1',
+      { depositAddress: 'Porte bleue' },
+    );
+
+    expect(auth.version).toBe(2);
+    expect(tx.deliveryAuthorization.create).toHaveBeenCalled();
+  });
+
+  it('rejects restricted admin without COD manage permission on cash collection verify', async () => {
+    const prisma = { $transaction: jest.fn() };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.verifyCashCollection(
+      { id: 'admin-restricted', role: Role.ADMIN, permissions: ['users.view_user'] } as any,
+      'collection-1',
+    )).rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });

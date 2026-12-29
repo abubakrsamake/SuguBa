@@ -103,22 +103,28 @@ export class DriversService {
       select: { id: true, status: true, isSuperAdmin: true },
     });
     if (!driver) throw new NotFoundException('Livreur introuvable.');
-    if (driver.status === status) return { status };
-    await this.prisma.$transaction(async (tx) => {
+    if (driver.status === status) return { status, activeDeliveriesCount: 0 };
+    const activeDeliveriesCount = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id },
         data: { status, ...(status === UserStatus.SUSPENDED ? { driverAvailable: false } : {}) },
       });
+      const count = status === UserStatus.SUSPENDED
+        ? await tx.order.count({
+            where: { driverId: id, status: { in: ['CONFIRMED', 'DELIVERING'] } },
+          })
+        : 0;
       await tx.driverAudit.create({
         data: {
           driverId: id,
           actorId: actor.id,
           action: status === UserStatus.SUSPENDED ? 'DRIVER_SUSPENDED' : 'DRIVER_REACTIVATED',
-          details: { previousStatus: driver.status, status, reason },
+          details: { previousStatus: driver.status, status, reason, ...(status === UserStatus.SUSPENDED ? { activeDeliveriesCount: count } : {}) },
         },
       });
+      return count;
     });
-    return { status };
+    return { status, activeDeliveriesCount };
   }
 
   async setAdminAvailability(actor: RequestUser, id: string, available: boolean, reason: string) {

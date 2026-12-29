@@ -610,8 +610,7 @@ class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetai
           final remaining = const Duration(hours: 1) - DateTime.now().difference(deliveredAt);
           if (remaining > Duration.zero) {
             _customerActionsExpiryTimer = Timer(remaining + const Duration(seconds: 1), () {
-              if (mounted) setState(() { _chatOpen = false; });
-              _chatRefresh?.cancel();
+              if (mounted) setState(() {});
             });
           }
         }

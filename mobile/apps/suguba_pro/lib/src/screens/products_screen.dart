@@ -159,6 +159,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     final stock = TextEditingController(text: '1');
     final attributes = <({TextEditingController key, TextEditingController value})>[];
     String? selectedCategoryId;
+    Category? selectedCategory;
     final categories = await ref.read(merchantCategoriesProvider.future);
     if (!context.mounted) return;
     void addAttribute() => attributes.add((
@@ -191,8 +192,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                     if (category != null) {
                       for (final entry in attributes) { entry.key.dispose(); entry.value.dispose(); }
                       attributes.clear();
-                      for (final label in category.attributeTemplates) {
-                        attributes.add((key: TextEditingController(text: label), value: TextEditingController()));
+                      for (final field in selectedCategory!.attributeTemplates) {
+                        attributes.add((key: TextEditingController(text: field.key), value: TextEditingController()));
                       }
                     }
                   }),
@@ -227,49 +228,67 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   ),
                 ),
                 for (var index = 0; index < attributes.length; index++)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
-                          controller: attributes[index].key,
-                          readOnly: selectedCategoryId != null &&
-                              categories.any((category) =>
-                                  category.id == selectedCategoryId &&
-                                  category.attributeTemplates.contains(
-                                    attributes[index].key.text,
-                                  )),
-                          decoration: InputDecoration(
-                            labelText: 'Caractéristique',
-                            hintText: 'Ex. Matière',
-                            helperText: selectedCategoryId != null &&
-                                    categories.any((category) =>
-                                        category.id == selectedCategoryId &&
-                                        category.attributeTemplates.contains(
-                                          attributes[index].key.text,
-                                        ))
-                                ? 'Définie par la catégorie'
-                                : 'Caractéristique personnalisée',
+                  Builder(builder: (context) {
+                    final field = index < (selectedCategory?.attributeTemplates.length ?? 0)
+                        ? selectedCategory!.attributeTemplates[index]
+                        : null;
+                    final valueField = field?.type == 'select' || field?.type == 'boolean';
+                    final choices = field?.type == 'boolean'
+                        ? const ['true', 'false']
+                        : field?.options ?? const <String>[];
+                    return Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: field == null
+                              ? TextField(
+                                  controller: attributes[index].key,
+                                  decoration: const InputDecoration(
+                                    labelText: 'Caractéristique personnalisée',
+                                    hintText: 'Ex. Matière',
+                                  ),
+                                )
+                              : Padding(
+                                  padding: const EdgeInsets.only(top: 18),
+                                  child: Text(field.label, style: const TextStyle(fontWeight: FontWeight.w600)),
+                                ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: valueField
+                              ? DropdownButtonFormField<String>(
+                                  value: attributes[index].value.text.isEmpty ? null : attributes[index].value.text,
+                                  decoration: InputDecoration(
+                                    labelText: field!.required ? 'Valeur *' : 'Valeur',
+                                  ),
+                                  items: [
+                                    for (final option in choices)
+                                      DropdownMenuItem(value: option, child: Text(field.type == 'boolean' ? (option == 'true' ? 'Oui' : 'Non') : option)),
+                                  ],
+                                  onChanged: (value) => attributes[index].value.text = value ?? '',
+                                )
+                              : TextField(
+                                  controller: attributes[index].value,
+                                  keyboardType: field?.type == 'number' ? const TextInputType.numberWithOptions(decimal: true) : TextInputType.text,
+                                  decoration: InputDecoration(
+                                    labelText: field?.required == true ? 'Valeur *' : 'Valeur',
+                                    hintText: field?.unit == null ? null : 'Unité : ${field!.unit}',
+                                  ),
+                                ),
+                        ),
+                        if (field == null)
+                          IconButton(
+                            tooltip: 'Supprimer',
+                            onPressed: () => setDialogState(() {
+                              final removed = attributes.removeAt(index);
+                              removed.key.dispose();
+                              removed.value.dispose();
+                            }),
+                            icon: const Icon(Icons.remove_circle_outline),
                           ),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
-                          controller: attributes[index].value,
-                          decoration: const InputDecoration(labelText: 'Valeur (ex. Coton)'),
-                        ),
-                      ),
-                      IconButton(
-                        tooltip: 'Supprimer',
-                        onPressed: () => setDialogState(() {
-                          final removed = attributes.removeAt(index);
-                          removed.key.dispose();
-                          removed.value.dispose();
-                        }),
-                        icon: const Icon(Icons.remove_circle_outline),
-                      ),
-                    ],
-                  ),
+                      ],
+                    );
+                  }),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: TextButton.icon(
@@ -300,6 +319,12 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       throw const FormatException('Renseignez le nom et la valeur de chaque caractéristique.');
                     }
                     values[key] = value;
+                  }
+                  for (final field in selectedCategory?.attributeTemplates ?? const <CategoryAttributeTemplate>[]) {
+                    final entry = attributes.firstWhere((item) => item.key.text == field.key);
+                    if (field.required && entry.value.text.trim().isEmpty) {
+                      throw FormatException('Le champ « ${field.label} » est obligatoire.');
+                    }
                   }
                   await ref
                       .read(apiClientProvider)

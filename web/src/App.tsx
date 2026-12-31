@@ -281,7 +281,7 @@ export default function App() {
         onViewHome={() => setView('home')}
         onViewCatalog={() => setView('catalog')}
         onFollowShop={(shopId) => void followShop(shopId)}
-        onContactShop={(shopId) => void contactShop(shopId)}
+        onContactShop={(shopId) => void contactShop(shopId, selectedProduct ? { id: selectedProduct.id, name: selectedProduct.name } : undefined)}
         onFavorite={(productId) => void favorite(productId)}
         onVariantChange={(productId, variantId) => {
           setSelectedVariants({ ...selectedVariants, [productId]: variantId });

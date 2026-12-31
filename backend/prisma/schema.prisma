@@ -335,10 +335,11 @@ model ShopMember {
 }
 
 model Category {
-  id       String     @id @default(uuid())
-  name     String
-  slug     String     @unique
-  parentId String?
+  id                 String     @id @default(uuid())
+  name               String
+  slug               String     @unique
+  attributeTemplates Json       @default("[]")
+  parentId           String?
   parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
   children Category[] @relation("CategoryTree")
   products Product[]

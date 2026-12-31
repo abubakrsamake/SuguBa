@@ -1810,6 +1810,12 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   const [attributeValues, setAttributeValues] = useState<Record<string, string>>(
     Object.fromEntries(Object.entries(product?.attributes ?? {}).map(([key, value]) => [key, String(value ?? '')])),
   );
+  const [draftVariants, setDraftVariants] = useState<Array<{ size: string; color: string; sku: string; price: number; stockQty: number }>>(
+    product ? [] : [{ size: '', color: '', sku: '', price: Number(variant?.price ?? 1), stockQty: variant?.stockQty ?? 0 }],
+  );
+  const updateDraftVariant = (index: number, patch: Partial<(typeof draftVariants)[number]>) =>
+    setDraftVariants((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+
   const selectedShop = shops.find(
     (shop) => shop.id === (product?.shopId ?? form.shopId),
   );
@@ -1835,6 +1841,22 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
       setValidationError(`Le champ « ${missingRequired.label} » est obligatoire pour cette catégorie.`);
       return;
     }
+    if (!product) {
+      if (!draftVariants.length) {
+        setValidationError('Ajoutez au moins une variante au produit.');
+        return;
+      }
+      const skus = draftVariants.map((item) => item.sku.trim().toLowerCase()).filter(Boolean);
+      if (new Set(skus).size !== skus.length) {
+        setValidationError('Chaque variante doit avoir un SKU différent.');
+        return;
+      }
+      const invalidVariant = draftVariants.find((item) => !Number.isFinite(item.price) || item.price <= 0 || !Number.isInteger(item.stockQty) || item.stockQty < 0);
+      if (invalidVariant) {
+        setValidationError('Vérifiez le prix et le stock de chaque variante.');
+        return;
+      }
+    }
     setValidationError('');
     const uploaded = product ? [] : await uploadImages(files);
     if (product) {
@@ -1857,7 +1879,7 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
         description: form.description.trim(),
         minOrderQty: Number(form.minOrderQty),
         isPublished: form.isPublished,
-        variants: [{ price: Number(form.price), stockQty: Number(form.stockQty) }],
+        variants: draftVariants.map((item) => ({ ...item, size: item.size.trim(), color: item.color.trim(), sku: item.sku.trim() })),
         images: uploaded.map((image, position) => ({ url: image.url, position })),
       });
     }
@@ -1870,7 +1892,27 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
       <label>Catégorie<select value={form.categoryId} onChange={(e) => { setForm({ ...form, categoryId: e.target.value }); setAttributeValues({}); }}><option value="">Non classé</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parent ? `${category.parent.name} / ` : ''}{category.name}</option>)}</select></label>
       <label>Slug<input value={form.slug} onChange={(e) => { setSlugManuallyEdited(true); setForm({ ...form, slug: e.target.value }); }} placeholder="Généré automatiquement depuis le nom" /></label>
       <label>Quantité minimale<input type="number" min={1} value={form.minOrderQty} onChange={(e) => setForm({ ...form, minOrderQty: Number(e.target.value) })} /></label>
-      {!product && <><label>Prix<input type="number" min={1} required value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} /></label><label>Stock<input type="number" min={0} required value={form.stockQty} onChange={(e) => setForm({ ...form, stockQty: Number(e.target.value) })} /></label></>}
+      {!product && (
+        <div className="form-wide">
+          <div className="section-heading">
+            <div><strong>Déclinaisons et variantes</strong><small>Chaque ligne représente une combinaison achetable (ex. taille + couleur), avec son propre SKU, prix et stock.</small></div>
+            <button type="button" className="ghost-btn" onClick={() => setDraftVariants((items) => [...items, { size: '', color: '', sku: '', price: 1, stockQty: 0 }])}>Ajouter une variante</button>
+          </div>
+          <div className="list-stack">
+            {draftVariants.map((item, index) => (
+              <div className="variant-editor" key={index}>
+                <strong>Variante {index + 1}</strong>
+                <label>Taille / capacité<input value={item.size} placeholder="Ex. M, 128 Go" onChange={(e) => updateDraftVariant(index, { size: e.target.value })} /></label>
+                <label>Couleur<input value={item.color} placeholder="Ex. Noir" onChange={(e) => updateDraftVariant(index, { color: e.target.value })} /></label>
+                <label>SKU (facultatif)<input value={item.sku} placeholder="Référence unique" onChange={(e) => updateDraftVariant(index, { sku: e.target.value })} /></label>
+                <label>Prix (FCFA)<input type="number" min={1} step="1" required value={item.price} onChange={(e) => updateDraftVariant(index, { price: Number(e.target.value) })} /></label>
+                <label>Stock<input type="number" min={0} step="1" required value={item.stockQty} onChange={(e) => updateDraftVariant(index, { stockQty: Number(e.target.value) })} /></label>
+                <button type="button" className="table-action danger" disabled={draftVariants.length <= 1} onClick={() => setDraftVariants((items) => items.filter((_, itemIndex) => itemIndex !== index))}>Retirer cette variante</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
       {categoryFields.length > 0 && (
         <div className="form-wide">
           <div className="section-heading"><div><strong>Caractéristiques du produit</strong><small>Champs définis pour la catégorie {selectedCategory?.name}.</small></div></div>

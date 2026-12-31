@@ -59,7 +59,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 ),
                 const SizedBox(height: 28),
                 TextField(
-                  controller: _id,
+                  controller: _identifier,
                   decoration: const InputDecoration(
                     labelText: 'E-mail ou pseudo',
                     prefixIcon: Icon(Icons.badge_outlined),

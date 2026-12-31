@@ -1,10 +1,12 @@
-import { useState } from 'react';
-import type { Page, Product, Variant, View } from '../types/marketplace';
+import { useEffect, useState } from 'react';
+import { request } from '../services/api/client';
+import type { Page, Product, ProductReview, Variant, View } from '../types/marketplace';
 import { marketImages } from '../constants/marketplace';
 import { lineTotal, money, variantLabel } from '../utils/marketplace';
 
 type ProductDetailSectionProps = {
   view: View;
+  token: string;
   product: Product | null;
   products: Page<Product> | null;
   selectedVariants: Record<string, string>;
@@ -25,6 +27,7 @@ type ProductDetailSectionProps = {
 
 export default function ProductDetailSection({
   view,
+  token,
   product,
   products,
   selectedVariants,
@@ -42,10 +45,54 @@ export default function ProductDetailSection({
   onBuyNow,
   onOpenRelatedProduct,
 }: ProductDetailSectionProps) {
-  if (view !== 'product' || !product) return null;
-
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [imageZoomOpen, setImageZoomOpen] = useState(false);
+  const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [reviewRating, setReviewRating] = useState(5);
+  const [reviewComment, setReviewComment] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState('');
+  const [reviewNotice, setReviewNotice] = useState('');
+
+  useEffect(() => {
+    setActiveImageIndex(0);
+    setImageZoomOpen(false);
+    setReviewError('');
+    setReviewNotice('');
+    if (!product) { setReviews([]); return; }
+    let active = true;
+    request<Product>(`/catalog/products/${product.id}`)
+      .then((detail) => { if (active) setReviews(detail.reviews ?? []); })
+      .catch(() => { if (active) setReviews([]); });
+    return () => { active = false; };
+  }, [product?.id]);
+
+  const submitReview = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!product || !token) { setReviewError('Connectez-vous pour déposer un avis.'); return; }
+    setReviewBusy(true);
+    setReviewError('');
+    setReviewNotice('');
+    try {
+      await request(`/catalog/products/${product.id}/review`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ rating: reviewRating, comment: reviewComment.trim() }),
+      });
+      const detail = await request<Product>(`/catalog/products/${product.id}`);
+      setReviews(detail.reviews ?? []);
+      setReviewComment('');
+      setReviewNotice('Votre avis a été enregistré.');
+    } catch (error) {
+      setReviewError(error instanceof Error ? error.message : 'Impossible d’enregistrer votre avis.');
+    } finally {
+      setReviewBusy(false);
+    }
+  };
+
+  if (view !== 'product' || !product) return null;
+
+  
   const galleryImages = product.images.length ? product.images : [{ url: marketImages.textile }];
   const activeImage = galleryImages[Math.min(activeImageIndex, galleryImages.length - 1)];
   const available = product.variants.filter((variant) => variant.stockQty >= product.minOrderQty);
@@ -97,6 +144,25 @@ export default function ProductDetailSection({
         </section>
       </div>
       <section className="product-information"><h3>Description</h3><p>{product.description || 'Description non renseignée par le marchand.'}</p><h4>Caractéristiques disponibles</h4><div className="spec-grid">{product.category?.name && <span>Catégorie<strong>{product.category.name}</strong></span>}{variant?.color && <span>Couleur<strong>{variant.color}</strong></span>}{variant?.size && <span>Taille / dimension<strong>{variant.size}</strong></span>}<span>Commande minimale<strong>{product.minOrderQty}</strong></span><span>Stock de la variante<strong>{variant?.stockQty ?? 0} disponible(s)</strong></span></div></section>
+      <section className="product-reviews" aria-labelledby="product-reviews-title">
+        <div className="product-reviews-heading"><div><h3 id="product-reviews-title">Avis des clients</h3><p>{reviews.length ? `${reviews.length} avis vérifié(s) affiché(s)` : 'Aucun avis publié pour le moment.'}</p></div><strong>★ {reviews.length ? (reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1) : '—'}<small>/ 5</small></strong></div>
+        <div className="product-reviews-list">
+          {reviews.map((review, index) => <article className="product-review" key={`${review.updatedAt}-${index}`}><div className="product-review-top"><strong>{review.user.name}</strong><span>{'★'.repeat(review.rating)}<span className="review-stars-empty">{'☆'.repeat(5 - review.rating)}</span></span><time>{new Date(review.updatedAt).toLocaleDateString('fr-FR')}</time></div>{review.comment && <p>{review.comment}</p>}</article>)}
+        </div>
+        <form className="product-review-form" onSubmit={submitReview}>
+          <h4>Donner votre avis</h4>
+          <p className="product-review-hint">Les avis sont réservés aux clients ayant reçu ce produit.</p>
+          <label className="field">Votre note
+            <select value={reviewRating} onChange={(event) => setReviewRating(Number(event.target.value))}>{[5,4,3,2,1].map((rating) => <option key={rating} value={rating}>{rating} / 5 étoiles</option>)}</select>
+          </label>
+          <label className="field">Votre commentaire
+            <textarea value={reviewComment} onChange={(event) => setReviewComment(event.target.value)} maxLength={1000} rows={3} placeholder="Partagez votre expérience avec ce produit…" />
+          </label>
+          {reviewError && <p className="product-review-error" role="alert">{reviewError}</p>}
+          {reviewNotice && <p className="product-review-success" role="status">{reviewNotice}</p>}
+          <button type="submit" disabled={reviewBusy || !token}>{reviewBusy ? 'Enregistrement…' : token ? 'Publier mon avis' : 'Connectez-vous pour donner un avis'}</button>
+        </form>
+      </section>
       {imageZoomOpen && <div className="product-image-lightbox" role="dialog" aria-modal="true" aria-label="Photo du produit" onClick={() => setImageZoomOpen(false)}><button type="button" aria-label="Fermer" onClick={() => setImageZoomOpen(false)}>×</button><img src={activeImage.url} alt={product.name} onClick={(event) => event.stopPropagation()} /></div>}
       {products && products.items.length > 1 && <section className="related-products"><h3>Autres produits de la boutique</h3><div className="product-grid">{products.items.filter((item) => item.id !== product.id).slice(0, 4).map((relatedProduct) => <button type="button" className="related-card" key={relatedProduct.id} onClick={() => onOpenRelatedProduct(relatedProduct)}><img src={relatedProduct.images[0]?.url || marketImages.textile} alt="" /><strong>{relatedProduct.name}</strong><small>{relatedProduct.variants[0] ? money(relatedProduct.variants[0].price) : 'Indisponible'}</small></button>)}</div></section>}
     </main>

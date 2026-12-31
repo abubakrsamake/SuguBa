@@ -391,7 +391,7 @@ export const orderListQuerySchema = z.object({
 });
 
 export const dashboardQuerySchema = z.object({
-  days: z.coerce.number().int().refine((value) => [7, 30, 90].includes(value)).default(30),
+  days: z.coerce.number().int().min(1).max(90).default(30),
 });
 
 export const createShopMemberSchema = z.object({

@@ -184,6 +184,7 @@ export default function ProductDetailSection({
             <ul className="purchase-benefits"><li>Paiement à la livraison ou Orange Money</li><li>Retour sous 24h si non conforme</li><li>Transaction sécurisée</li></ul>
           </>}
         </section>
+        {relatedProducts.length > 0 && <section className="related-products"><h3>Autres produits de la boutique</h3><div className="product-grid">{relatedProducts.slice(0, 4).map((relatedProduct) => <button type="button" className="related-card" key={relatedProduct.id} onClick={() => onOpenRelatedProduct(relatedProduct)}><img src={relatedProduct.images[0]?.url || marketImages.textile} alt="" /><strong>{relatedProduct.name}</strong><small>{relatedProduct.variants[0] ? money(relatedProduct.variants[0].price) : 'Indisponible'}</small></button>)}</div></section>}
           </div>
       </div>
       <section className="product-reviews" aria-labelledby="product-reviews-title">
@@ -220,7 +221,6 @@ export default function ProductDetailSection({
         </form>
       </section>
       {imageZoomOpen && <div className="product-image-lightbox" role="dialog" aria-modal="true" aria-label="Photo du produit" onClick={() => setImageZoomOpen(false)}><button type="button" aria-label="Fermer" onClick={() => setImageZoomOpen(false)}>×</button><img src={activeImage.url} alt={product.name} onClick={(event) => event.stopPropagation()} /></div>}
-      {relatedProducts.length > 0 && <section className="related-products"><h3>Autres produits de la boutique</h3><div className="product-grid">{relatedProducts.slice(0, 4).map((relatedProduct) => <button type="button" className="related-card" key={relatedProduct.id} onClick={() => onOpenRelatedProduct(relatedProduct)}><img src={relatedProduct.images[0]?.url || marketImages.textile} alt="" /><strong>{relatedProduct.name}</strong><small>{relatedProduct.variants[0] ? money(relatedProduct.variants[0].price) : 'Indisponible'}</small></button>)}</div></section>}
     </main>
   );
 }

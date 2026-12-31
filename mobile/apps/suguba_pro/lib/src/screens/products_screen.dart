@@ -155,8 +155,20 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
 
   Future<void> _showCreateProduct(BuildContext context, WidgetRef ref) async {
     final name = TextEditingController();
-    final price = TextEditingController();
-    final stock = TextEditingController(text: '1');
+    final variants = <({
+      TextEditingController size,
+      TextEditingController color,
+      TextEditingController sku,
+      TextEditingController price,
+      TextEditingController stock,
+    })>[];
+    void addVariant() => variants.add((
+      size: TextEditingController(),
+      color: TextEditingController(),
+      sku: TextEditingController(),
+      price: TextEditingController(),
+      stock: TextEditingController(text: '1'),
+    ));
     final attributes = <({TextEditingController key, TextEditingController value})>[];
     String? selectedCategoryId;
     Category? selectedCategory;
@@ -167,6 +179,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       value: TextEditingController(),
     ));
     addAttribute();
+    addVariant();
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => StatefulBuilder(
@@ -200,15 +213,87 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   controller: name,
                   decoration: const InputDecoration(labelText: 'Nom'),
                 ),
-                TextField(
-                  controller: price,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Prix FCFA'),
+                const SizedBox(height: 16),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Déclinaisons et variantes vendables',
+                      style: TextStyle(fontWeight: FontWeight.w600)),
                 ),
-                TextField(
-                  controller: stock,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(labelText: 'Stock'),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Chaque combinaison possède son propre prix et son stock.',
+                      style: TextStyle(fontSize: 12)),
+                ),
+                for (var index = 0; index < variants.length; index++)
+                  Card(
+                    margin: const EdgeInsets.only(top: 8),
+                    child: Padding(
+                      padding: const EdgeInsets.all(10),
+                      child: Column(
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: Text('Variante ${index + 1}',
+                                  style: const TextStyle(fontWeight: FontWeight.w600))),
+                              if (variants.length > 1)
+                                IconButton(
+                                  tooltip: 'Retirer cette variante',
+                                  onPressed: () => setDialogState(() {
+                                    final removed = variants.removeAt(index);
+                                    removed.size.dispose();
+                                    removed.color.dispose();
+                                    removed.sku.dispose();
+                                    removed.price.dispose();
+                                    removed.stock.dispose();
+                                  }),
+                                  icon: const Icon(Icons.delete_outline),
+                                ),
+                            ],
+                          ),
+                          Row(
+                            children: [
+                              Expanded(child: TextField(
+                                controller: variants[index].size,
+                                decoration: const InputDecoration(
+                                  labelText: 'Taille / capacité', hintText: 'Ex. XL, 128 Go'),
+                              )),
+                              const SizedBox(width: 8),
+                              Expanded(child: TextField(
+                                controller: variants[index].color,
+                                decoration: const InputDecoration(labelText: 'Couleur'),
+                              )),
+                            ],
+                          ),
+                          TextField(
+                            controller: variants[index].sku,
+                            decoration: const InputDecoration(labelText: 'SKU (facultatif)'),
+                          ),
+                          Row(
+                            children: [
+                              Expanded(child: TextField(
+                                controller: variants[index].price,
+                                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                                decoration: const InputDecoration(labelText: 'Prix FCFA'),
+                              )),
+                              const SizedBox(width: 8),
+                              Expanded(child: TextField(
+                                controller: variants[index].stock,
+                                keyboardType: TextInputType.number,
+                                decoration: const InputDecoration(labelText: 'Stock'),
+                              )),
+                            ],
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: variants.length >= 50 ? null : () => setDialogState(addVariant),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Ajouter une variante'),
+                  ),
                 ),
                 const SizedBox(height: 16),
                 const Align(
@@ -308,6 +393,24 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             FilledButton(
               onPressed: () async {
                 try {
+                  if (variants.isEmpty) {
+                    throw const FormatException('Ajoutez au moins une variante.');
+                  }
+                  for (var index = 0; index < variants.length; index++) {
+                    final item = variants[index];
+                    final amount = _parseVariantPrice(item.price.text);
+                    final quantity = _parseVariantStock(item.stock.text);
+                    if (amount <= 0 || quantity < 0) {
+                      throw FormatException('Vérifiez le prix et le stock de la variante ${index + 1}.');
+                    }
+                  }
+                  final skus = variants
+                      .map((item) => item.sku.text.trim().toLowerCase())
+                      .where((value) => value.isNotEmpty)
+                      .toList();
+                  if (skus.toSet().length != skus.length) {
+                    throw const FormatException('Chaque SKU doit être unique.');
+                  }
                   final values = <String, String>{};
                   for (final entry in attributes) {
                     final key = entry.key.text.trim();
@@ -341,10 +444,17 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                           'minOrderQty': 1,
                           'attributes': values,
                           'variants': [
-                            {
-                              'price': double.parse(price.text),
-                              'stockQty': int.parse(stock.text),
-                            },
+                            for (final variant in variants)
+                              {
+                                if (variant.size.text.trim().isNotEmpty)
+                                  'size': variant.size.text.trim(),
+                                if (variant.color.text.trim().isNotEmpty)
+                                  'color': variant.color.text.trim(),
+                                if (variant.sku.text.trim().isNotEmpty)
+                                  'sku': variant.sku.text.trim(),
+                                'price': _parseVariantPrice(variant.price.text),
+                                'stockQty': _parseVariantStock(variant.stock.text),
+                              },
                           ],
                         },
                         parser: (_) {},
@@ -364,8 +474,13 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
       ),
     );
     name.dispose();
-    price.dispose();
-    stock.dispose();
+    for (final variant in variants) {
+      variant.size.dispose();
+      variant.color.dispose();
+      variant.sku.dispose();
+      variant.price.dispose();
+      variant.stock.dispose();
+    }
     for (final entry in attributes) {
       entry.key.dispose();
       entry.value.dispose();
@@ -666,4 +781,20 @@ String _message(Object error) =>
 
 extension on String {
   String ifEmpty(String fallback) => isEmpty ? fallback : this;
+}
+
+double _parseVariantPrice(String value) {
+  final parsed = double.tryParse(value.trim().replaceAll(',', '.'));
+  if (parsed == null || !parsed.isFinite || parsed <= 0) {
+    throw const FormatException('Le prix de chaque variante doit être supérieur à zéro.');
+  }
+  return parsed;
+}
+
+int _parseVariantStock(String value) {
+  final parsed = int.tryParse(value.trim());
+  if (parsed == null || parsed < 0) {
+    throw const FormatException('Le stock doit être un nombre entier positif ou nul.');
+  }
+  return parsed;
 }

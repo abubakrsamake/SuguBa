@@ -28,7 +28,7 @@ final _homeOrdersProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, String>((ref, shopId) {
   return ref.read(apiClientProvider).request(
     path: '/orders',
-    queryParameters: {'shopId': shopId, 'page': 1, 'limit': 3},
+    
     parser: (data) => Map<String, dynamic>.from(data as Map),
   );
 });
@@ -49,7 +49,7 @@ class MerchantHomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final analytics = ref.watch(_homeAnalyticsProvider(shopId));
+    final analytics = PermissionChecker.isOwner(shop) ? ref.watch(_homeAnalyticsProvider(shopId)) : null;
     final stock = ref.watch(_homeStockProvider(shopId));
     final orders = ref.watch(_homeOrdersProvider(shopId));
     final shop = ref.watch(activeShopProvider);
@@ -132,11 +132,11 @@ class MerchantHomeScreen extends ConsumerWidget {
 
 class _SalesCard extends StatelessWidget {
   const _SalesCard({required this.report});
-  final AsyncValue<Map<String, dynamic>> report;
+  final AsyncValue<Map<String, dynamic>>? report;
 
   @override
   Widget build(BuildContext context) {
-    final summary = report.valueOrNull?['summary'];
+    final summary = report?.valueOrNull?['summary'];
     final data = summary is Map ? Map<String, dynamic>.from(summary) : <String, dynamic>{};
     final volume = (data['salesVolume'] as num?)?.toDouble() ?? 0;
     final sales = (data['salesOrders'] as num?)?.toInt() ?? 0;
@@ -152,15 +152,16 @@ class _SalesCard extends StatelessWidget {
           end: Alignment.bottomRight,
         ),
       ),
-      child: report.when(
+      child: report == null
+          ? const Padding(padding: EdgeInsets.symmetric(vertical: 18), child: Text('Les statistiques détaillées sont réservées au propriétaire.', style: TextStyle(color: Colors.white)))
+          : report!.when(
         loading: () => const SizedBox(height: 126, child: Center(child: CircularProgressIndicator(color: Colors.white))),
         error: (_, __) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Chiffre d’affaires du jour', style: TextStyle(color: Colors.white70)),
-          const SizedBox(height: 10),
-          const Text('Données indisponibles', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w600)),
-          Align(alignment: Alignment.centerRight, child: TextButton(onPressed: () {}, child: const Text(''))),
+          const SizedBox(height: 8),
+          const Text('Statistiques temporairement indisponibles.', style: TextStyle(color: Colors.white)),
         ]),
-        data: (_) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        data: (result) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Volume confirmé du jour', style: TextStyle(color: Colors.white70)),
           const SizedBox(height: 5),
           FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft,

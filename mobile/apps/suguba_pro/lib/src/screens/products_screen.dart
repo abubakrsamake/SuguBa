@@ -100,7 +100,12 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                                 .ifEmpty('Standard'),
                                           ),
                                           subtitle: Text(
-                                            '${formatFcfa(variant.price)} • Stock ${variant.stockQty} • ${variant.priceTiers.length} palier(s)',
+                                            [
+                                              if (variant.sku?.isNotEmpty == true) 'SKU ${variant.sku}',
+                                              formatFcfa(variant.price),
+                                              'Stock ${variant.stockQty}',
+                                              '${variant.priceTiers.length} palier(s)',
+                                            ].join(' • '),
                                           ),
                                           trailing: canChange
                                               ? IconButton(

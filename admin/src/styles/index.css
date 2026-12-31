@@ -2368,3 +2368,143 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
     padding: 14px;
   }
 }
+
+
+/* Merchant categories: prevent field overlap and keep controls compact. */
+.category-governance {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.category-governance > * {
+  min-width: 0;
+}
+.category-governance > label,
+.category-governance form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sg-muted, #68736b);
+  font-size: .76rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.category-governance input:not([type="checkbox"]),
+.category-governance select,
+.category-governance textarea {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--sg-border, #e3e8df);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--sg-ink, #183c34);
+  font: inherit;
+  font-size: .78rem;
+  line-height: 1.4;
+}
+.category-governance textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+.category-governance .shop-selector {
+  width: min(360px, 100%);
+}
+.category-governance .inline-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  margin: 12px 0;
+}
+.category-governance .inline-form label {
+  flex: 1 1 240px;
+}
+.category-governance form:not(.inline-form) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+  margin: 12px 0 16px;
+}
+.category-governance form > * {
+  min-width: 0;
+}
+.category-governance form > button,
+.category-governance .inline-form > button {
+  justify-self: start;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: .76rem;
+  line-height: 1.25;
+  white-space: normal;
+}
+.category-governance .panel-heading {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.category-governance .panel-heading > div {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.category-governance h2,
+.category-governance h3,
+.category-governance p,
+.category-governance td,
+.category-governance th {
+  overflow-wrap: anywhere;
+}
+.category-governance .table-wrap {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+.category-governance table {
+  width: 100%;
+  min-width: 560px;
+  table-layout: auto;
+}
+.category-governance th,
+.category-governance td {
+  padding: 9px 10px;
+  vertical-align: middle;
+}
+.category-governance .table-wrap .ghost-btn,
+.category-governance .table-wrap .primary-btn {
+  min-height: 30px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: .72rem;
+  line-height: 1.2;
+}
+.category-governance ul {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+@media (max-width: 640px) {
+  .category-governance form:not(.inline-form) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .category-governance form > button,
+  .category-governance .inline-form > button {
+    width: 100%;
+    justify-self: stretch;
+  }
+  .category-governance .inline-form label {
+    flex-basis: 100%;
+  }
+  .category-governance table {
+    min-width: 500px;
+  }
+}

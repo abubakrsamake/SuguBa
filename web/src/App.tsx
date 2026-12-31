@@ -271,6 +271,7 @@ export default function App() {
 
       <ProductDetailSection
         view={view}
+        token={token}
         product={selectedProduct}
         products={products}
         selectedVariants={selectedVariants}

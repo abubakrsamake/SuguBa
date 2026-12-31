@@ -218,6 +218,7 @@ export class ProductsService {
         name: dto.name,
         slug: dto.slug,
         description: dto.description ?? null,
+        attributes: (dto.attributes ?? {}) as Prisma.InputJsonValue,
         minOrderQty: dto.minOrderQty ?? 1,
         isPublished: dto.isPublished ?? false,
         variants: {
@@ -278,6 +279,7 @@ export class ProductsService {
         name: dto.name,
         slug: dto.slug,
         description: dto.description,
+        attributes: dto.attributes === undefined ? undefined : dto.attributes as Prisma.InputJsonValue,
         minOrderQty: dto.minOrderQty,
         isPublished: dto.isPublished,
       },

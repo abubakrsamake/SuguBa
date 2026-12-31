@@ -312,7 +312,28 @@ export class CatalogService {
       throw new NotFoundException('Produit public introuvable.');
     }
 
-    return this.withProductRatings([product])[0];
+    const reviews = await this.prisma.productReview.findMany({
+      where: { productId: id },
+      select: {
+        rating: true,
+        comment: true,
+        createdAt: true,
+        updatedAt: true,
+        user: { select: { name: true } },
+      },
+      orderBy: { updatedAt: 'desc' },
+      take: 50,
+    });
+    return {
+      ...this.withProductRatings([product])[0],
+      reviews: reviews.map((review) => ({
+        rating: review.rating,
+        comment: review.comment,
+        createdAt: review.createdAt,
+        updatedAt: review.updatedAt,
+        user: review.user,
+      })),
+    };
   }
 
   async followShop(shopId: string, userId: string) {

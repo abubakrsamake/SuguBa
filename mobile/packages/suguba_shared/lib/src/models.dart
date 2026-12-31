@@ -297,6 +297,7 @@ class Product {
     required this.variants,
     required this.images,
     this.description,
+    this.attributes = const {},
     this.category,
     this.shop,
     this.minOrderQty = 1,
@@ -309,6 +310,7 @@ class Product {
     name: json['name'] as String? ?? '',
     slug: json['slug'] as String? ?? '',
     description: json['description'] as String?,
+    attributes: Map<String, dynamic>.from(json['attributes'] as Map? ?? const {}).map((key, value) => MapEntry(key, value.toString())),
     category: json['category'] is Map
         ? Category.fromJson(Map<String, dynamic>.from(json['category'] as Map))
         : null,
@@ -336,6 +338,7 @@ class Product {
   final String name;
   final String slug;
   final String? description;
+  final Map<String, String> attributes;
   final Category? category;
   final Shop? shop;
   final int minOrderQty;

@@ -6,7 +6,7 @@ import { join } from 'node:path';
 type CatalogCategory = {
   name: string;
   slug: string;
-  children: Array<{ name: string; slug: string }>;
+  children: Array<[name: string, slug: string]>;
 };
 
 const prisma = new PrismaClient();
@@ -39,18 +39,19 @@ function loadCatalog(): CatalogCategory[] {
 
     for (const child of category.children) {
       if (
-        !child ||
-        typeof child.name !== 'string' ||
-        !child.name.trim() ||
-        typeof child.slug !== 'string' ||
-        !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(child.slug)
+        !Array.isArray(child) ||
+        child.length !== 2 ||
+        typeof child[0] !== 'string' ||
+        !child[0].trim() ||
+        typeof child[1] !== 'string' ||
+        !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(child[1])
       ) {
         throw new Error(`Sous-catégorie invalide dans ${category.slug}.`);
       }
-      if (slugs.has(child.slug)) {
-        throw new Error(`Slug de catégorie dupliqué : ${child.slug}`);
+      if (slugs.has(child[1])) {
+        throw new Error(`Slug de catégorie dupliqué : ${child[1]}`);
       }
-      slugs.add(child.slug);
+      slugs.add(child[1]);
     }
   }
 
@@ -113,17 +114,17 @@ async function main() {
     if (existingParent) updated++;
     else created++;
 
-    for (const child of category.children) {
+    for (const [childName, childSlug] of category.children) {
       const existingChild = await prisma.category.findUnique({
-        where: { slug: child.slug },
+        where: { slug: childSlug },
         select: { id: true },
       });
       await prisma.category.upsert({
-        where: { slug: child.slug },
-        update: { name: child.name, parentId: parent.id },
+        where: { slug: childSlug },
+        update: { name: childName, parentId: parent.id },
         create: {
-          name: child.name,
-          slug: child.slug,
+          name: childName,
+          slug: childSlug,
           parentId: parent.id,
         },
       });

@@ -7,6 +7,7 @@ export type Variant = {
   pricingMode: 'FLAT' | 'PROGRESSIVE';
   priceTiers: Array<{ minQuantity: number; price: number }>;
 };
+export type ProductReview = { rating: number; comment: string | null; createdAt: string; updatedAt: string; user: { name: string } };
 export type Product = {
   id: string;
   shopId: string;
@@ -21,6 +22,7 @@ export type Product = {
   variants: Variant[];
   ratingAverage: number | null;
   ratingCount: number;
+  reviews?: ProductReview[];
   promotion?: { id: string; name: string; discountType: 'PERCENTAGE' | 'FIXED'; discountValue: number } | null;
 };
 export type Shop = {

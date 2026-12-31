@@ -28,7 +28,7 @@ final _homeOrdersProvider = FutureProvider.autoDispose
     .family<Map<String, dynamic>, String>((ref, shopId) {
   return ref.read(apiClientProvider).request(
     path: '/orders',
-    
+    queryParameters: {'shopId': shopId, 'page': 1, 'limit': 3},
     parser: (data) => Map<String, dynamic>.from(data as Map),
   );
 });
@@ -219,7 +219,8 @@ class _StockPreview extends StatelessWidget {
     loading: () => const LinearProgressIndicator(),
     error: (_, __) => const _CompactMessage('Alertes de stock indisponibles.'),
     data: (result) {
-      final items = (result['items'] as List? ?? const []).cast<Map>();
+      final rawItems = result['items'];
+      final items = rawItems is List ? rawItems.whereType<Map>().toList() : <Map>[];
       if (items.isEmpty) return const _CompactMessage('Aucune alerte de stock.');
       return Card(
         margin: EdgeInsets.zero,
@@ -249,7 +250,8 @@ class _OrdersPreview extends StatelessWidget {
     loading: () => const LinearProgressIndicator(),
     error: (_, __) => const _CompactMessage('Commandes indisponibles.'),
     data: (result) {
-      final items = (result['items'] as List? ?? const []).cast<Map>();
+      final rawItems = result['items'];
+      final items = rawItems is List ? rawItems.whereType<Map>().toList() : <Map>[];
       final active = items.where((item) => !['DELIVERED', 'CANCELLED'].contains(item['status'])).toList();
       if (active.isEmpty) return const _CompactMessage('Aucune commande active.');
       return Column(children: [

@@ -62,10 +62,10 @@ export default function ProductDetailSection({
     setReviewNotice('');
     if (!product) { setReviews([]); setRelatedProducts([]); setReviewCount(0); setReviewAverage(null); return; }
     setRelatedProducts([]);
+    let active = true;
     request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(product.shopId)}&page=1&pageSize=8`)
       .then((result) => { if (active) setRelatedProducts(result.items.filter((item) => item.id !== product.id)); })
       .catch(() => { if (active) setRelatedProducts([]); });
-    let active = true;
     request<Product>(`/catalog/products/${product.id}`)
       .then((detail) => { if (active) { setReviews(detail.reviews ?? []); setReviewCount(detail.ratingCount ?? 0); setReviewAverage(detail.ratingAverage ?? null); } })
       .catch(() => { if (active) { setReviews([]); setReviewCount(product.ratingCount ?? 0); setReviewAverage(product.ratingAverage ?? null); } });

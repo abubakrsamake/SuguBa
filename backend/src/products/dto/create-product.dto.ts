@@ -40,6 +40,8 @@ export class CreateProductDto {
   @IsOptional() @IsString() @MaxLength(500)
   description?: string;
 
+  attributes?: Record<string, string>;
+
   @Type(() => Number)
   @IsOptional() @IsInt() @Min(1)
   minOrderQty?: number;
@@ -84,6 +86,8 @@ export class UpdateProductDto {
 
   @IsOptional() @IsString() @MaxLength(500)
   description?: string;
+
+  attributes?: Record<string, string>;
 
   @Type(() => Number)
   @IsOptional() @IsInt() @Min(1)

@@ -175,7 +175,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => Scaffold(
+    body: ListView(
     padding: const EdgeInsets.all(16),
     children: [
       Row(
@@ -212,7 +213,10 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
                   _load();
                 },
         ),
-      Row(
+      Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
         children: [
           TextButton(
             onPressed: _loading || _conversationPage <= 1
@@ -242,7 +246,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
             title: Text((((message['sender'] as Map?)?['name']) ?? 'Utilisateur').toString()),
             subtitle: Text((message['body'] ?? '').toString()),
           ),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
           children: [
             TextButton(
               onPressed: _loading || _messagePage <= 1
@@ -278,5 +284,6 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         ],
       ],
     ],
+    ),
   );
 }

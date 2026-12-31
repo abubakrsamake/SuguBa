@@ -1127,7 +1127,7 @@ function App() {
 
         {section === 'categories' && currentUser.role === 'ADMIN' && (
           <>
-            <section className="panel content-panel">
+            <section className="panel content-panel category-admin-panel">
               <PanelHeader
                 label="Organisation du catalogue"
                 title={`${categories.length} catégories`}
@@ -1727,7 +1727,7 @@ function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel 
   const availableParents = categories.filter((item) => !excludedParentIds.has(item.id));
   return (
     <form
-      className="crud-form"
+      className="crud-form category-form"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit({

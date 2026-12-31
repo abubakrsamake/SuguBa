@@ -182,17 +182,19 @@ class Shop {
 }
 
 class Category {
-  const Category({required this.id, required this.name, required this.slug});
+  const Category({required this.id, required this.name, required this.slug, this.attributeTemplates = const []});
 
   factory Category.fromJson(Map<String, dynamic> json) => Category(
     id: json['id'] as String,
     name: json['name'] as String? ?? '',
     slug: json['slug'] as String? ?? '',
+    attributeTemplates: (json['attributeTemplates'] as List? ?? const []).whereType<String>().toList(),
   );
 
   final String id;
   final String name;
   final String slug;
+  final List<String> attributeTemplates;
 }
 
 class ProductImage {

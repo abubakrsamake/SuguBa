@@ -143,10 +143,10 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                     .map(
                       (entry) => ChoiceChip(
                         label: Text(
-                          [
+                          '${[
                             entry.size,
                             entry.color,
-                          ].whereType<String>().join(' / ').ifEmpty('Standard'),
+                          ].whereType<String>().join(' / ').ifEmpty('Standard')} · ${formatFcfa(entry.price)}',
                         ),
                         selected: entry.id == variant?.id,
                         onSelected: entry.stockQty < item.minOrderQty
@@ -159,6 +159,11 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                     )
                     .toList(),
               ),
+              if (variant?.sku != null && variant!.sku!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Référence : ${variant.sku}'),
+                ),
               const SizedBox(height: 8),
               if (variant != null && variant.priceTiers.isNotEmpty) ...[
                 Text(

@@ -481,6 +481,7 @@ export const createCategorySchema = z.object({
     .optional()
     .or(z.literal('')),
   parentId: objectIdSchema.optional().nullable().or(z.literal('')),
+  attributeTemplates: categoryAttributeTemplatesSchema.optional(),
 });
 
 export const productReviewSchema = z.object({

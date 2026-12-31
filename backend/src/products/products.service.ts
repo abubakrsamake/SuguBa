@@ -241,6 +241,10 @@ export class ProductsService {
 
     if (!shopWithProducts) throw new NotFoundException('Boutique introuvable.');
 
+    const globalCategory = await this.prisma.category.findUnique({ where: { id: dto.categoryId } });
+    if (!globalCategory) throw new BadRequestException('Une catégorie globale valide est obligatoire.');
+    if (dto.shopCategoryId) { const sc = await this.prisma.shopCategory.findUnique({ where: { id: dto.shopCategoryId } }); if (!sc || sc.shopId !== shop.id) throw new BadRequestException('La sous-catégorie doit appartenir à la boutique du produit.'); }
+
     const slugExists = await this.prisma.product.findFirst({
       where: { shopId: shop.id, slug: dto.slug },
     });
@@ -264,7 +268,8 @@ export class ProductsService {
     const createdProduct = await this.prisma.product.create({
       data: {
         shopId: shop.id,
-        categoryId: dto.categoryId || null,
+        categoryId: dto.categoryId,
+        shopCategoryId: dto.shopCategoryId || null,
         name: dto.name,
         slug: dto.slug,
         description: dto.description ?? null,
@@ -313,6 +318,10 @@ export class ProductsService {
     await assertShopPermission(this.prisma, user, product.shopId, PERMISSIONS.products.change_product);
 
 
+    const nextCategoryId = dto.categoryId ?? product.categoryId;
+    if (!nextCategoryId) throw new BadRequestException('Une catégorie globale valide est obligatoire.');
+    if (dto.categoryId && !(await this.prisma.category.findUnique({ where: { id: dto.categoryId } }))) throw new BadRequestException('Catégorie globale introuvable.');
+    if (dto.shopCategoryId) { const sc = await this.prisma.shopCategory.findUnique({ where: { id: dto.shopCategoryId } }); if (!sc || sc.shopId !== product.shopId) throw new BadRequestException('La sous-catégorie doit appartenir à la boutique du produit.'); }
     if (dto.slug) {
       const slugExists = await this.prisma.product.findFirst({
         where: { shopId: product.shopId, slug: dto.slug },
@@ -326,6 +335,7 @@ export class ProductsService {
       where: { id: productId },
       data: {
         categoryId: dto.categoryId ?? undefined,
+        shopCategoryId: dto.shopCategoryId === undefined ? undefined : dto.shopCategoryId,
         name: dto.name,
         slug: dto.slug,
         description: dto.description,

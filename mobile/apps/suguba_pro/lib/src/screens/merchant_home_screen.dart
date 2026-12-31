@@ -139,8 +139,8 @@ class _SalesCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final summary = report?.valueOrNull?['summary'];
     final data = summary is Map ? Map<String, dynamic>.from(summary) : <String, dynamic>{};
-    final volume = (data['salesVolume'] as num?)?.toDouble() ?? 0;
-    final sales = (data['salesOrders'] as num?)?.toInt() ?? 0;
+    final volume = _asDouble(data['salesVolume']);
+    final sales = _asDouble(data['salesOrders']).toInt();
     final average = sales == 0 ? 0 : volume / sales;
 
     return Container(
@@ -260,7 +260,7 @@ class _OrdersPreview extends StatelessWidget {
             margin: const EdgeInsets.only(bottom: 8),
             child: ListTile(
               onTap: onTap,
-              title: Text('Commande #${(order['orderNumber'] ?? order['id'] ?? '').toString().substring(0, ((order['orderNumber'] ?? order['id'] ?? '').toString().length).clamp(0, 8))} · ${formatFcfa((order['totalAmount'] as num?)?.toDouble() ?? double.tryParse('${order['totalAmount']}') ?? 0)}',
+              title: Text('Commande #${(order['orderNumber'] ?? order['id'] ?? '').toString().substring(0, ((order['orderNumber'] ?? order['id'] ?? '').toString().length).clamp(0, 8))} · ${formatFcfa(_asDouble(order['totalAmount']))}',
                 maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontWeight: FontWeight.w600)),
               subtitle: Text('${(order['customer'] as Map?)?['name'] ?? 'Client'} · ${_orderStatus(order['status'] as String? ?? '')}', maxLines: 1, overflow: TextOverflow.ellipsis),
               trailing: const Icon(Icons.chevron_right),
@@ -269,6 +269,15 @@ class _OrdersPreview extends StatelessWidget {
       ]);
     },
   );
+}
+
+double _asDouble(dynamic value) {
+  if (value is num) return value.toDouble();
+  if (value is String) {
+    final normalized = value.trim().replaceAll(' ', '').replaceAll(',', '.');
+    return double.tryParse(normalized) ?? 0;
+  }
+  return 0;
 }
 
 String _orderStatus(String status) => switch (status) {

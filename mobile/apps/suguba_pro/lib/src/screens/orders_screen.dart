@@ -114,14 +114,28 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
                   Text('Instructions : ${order['notes']}'),
                 const Divider(),
                 for (final item in items)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('${(item['product'] as Map)['name']}'),
-                    subtitle: Text(
-                      '${[(item['variant'] as Map)['size'], (item['variant'] as Map)['color']].whereType<String>().join(' / ')} · ${item['quantity']} × ${formatFcfa(double.parse('${item['unitPrice']}'))}',
-                    ),
-                    trailing: Text(
-                      formatFcfa(double.parse('${item['totalPrice']}')),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${(item['product'] as Map)['name']}',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${[(item['variant'] as Map)['size'], (item['variant'] as Map)['color']].whereType<String>().join(' / ')} · ${item['quantity']} × ${formatFcfa(double.parse('${item['unitPrice']}'))}',
+                          softWrap: true,
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            formatFcfa(double.parse('${item['totalPrice']}')),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 Text(

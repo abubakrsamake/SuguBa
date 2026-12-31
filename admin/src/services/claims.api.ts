@@ -1,4 +1,4 @@
-import { apiRequest } from './api';
+import { apiRequest, API_BASE } from './api';
 import type {
   Claim, ClaimListResponse, ClaimResolution, ClaimStatus, ClaimPriority, ClaimCategory,
 } from '../types/claims.types';
@@ -9,6 +9,19 @@ export type ClaimQuery = {
 };
 
 export const claimsApi = {
+
+  downloadAttachment(claimId: string, attachmentId: string, filename: string) {
+    return fetch(`${API_BASE}/claims/${encodeURIComponent(claimId)}/attachments/${encodeURIComponent(attachmentId)}`, {
+      headers: { Authorization: `Bearer ${localStorage.getItem('suguba-admin-token') ?? ''}` },
+    }).then(async (response) => {
+      if (!response.ok) throw new Error('Téléchargement de la pièce jointe impossible.');
+      const url = URL.createObjectURL(await response.blob());
+      const link = document.createElement('a');
+      link.href = url; link.download = filename; link.click();
+      URL.revokeObjectURL(url);
+    });
+  },
+
   list(params: ClaimQuery = {}) {
     const query = new URLSearchParams({
       page: String(params.page ?? 1),

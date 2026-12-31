@@ -79,6 +79,41 @@ export class OrdersController {
     return this.ordersService.create(dto.customerId ?? user.id, dto);
   }
 
+  @Patch('groups/:id/delivery-quote')
+  async setDeliveryQuote(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({
+      transportCompany: z.string().trim().min(2).max(120),
+      amount: z.number().int().safe().positive(),
+      note: z.string().trim().max(500).optional(),
+    }))) dto: { transportCompany: string; amount: number; note?: string },
+  ) {
+    return this.ordersService.setDeliveryQuote(user, id, dto);
+  }
+
+  @Patch('groups/:id/cancel')
+  async cancelOrderGroup(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({ reason: z.string().trim().min(5).max(500) }))) dto: { reason: string },
+  ) {
+    return this.ordersService.cancelOrderGroup(user.id, id, dto.reason);
+  }
+
+  @Patch('groups/:id/delivery-quote/accept')
+  async acceptDeliveryQuote(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.ordersService.acceptDeliveryQuote(user.id, id);
+  }
+
+  @Get(':id/tracking')
+  async getCustomerTracking(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
+    return this.ordersService.getCustomerTracking(user, id);
+  }
+
   @Get(':id')
   async getOne(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
     return this.ordersService.findOne(user, id);

@@ -12,14 +12,47 @@ export async function request<T>(path: string, options: RequestInit = {}): Promi
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
-      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+      ...(options.body && !(typeof FormData !== 'undefined' && options.body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}),
       ...options.headers,
     },
   });
-  const data = await response.json();
+
+  const responseText = await response.text();
+  let data: unknown = null;
+  if (responseText.trim()) {
+    try {
+      data = JSON.parse(responseText) as unknown;
+    } catch {
+      throw new ApiError('Le serveur a renvoyé une réponse JSON invalide.', response.status);
+    }
+  }
+
   if (!response.ok) {
-    const message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
-    throw new ApiError(message || 'La requête a échoué.', response.status);
+    const payload = data && typeof data === 'object' ? data as { message?: unknown } : {};
+    const message = Array.isArray(payload.message)
+      ? payload.message.join(', ')
+      : typeof payload.message === 'string' ? payload.message : 'La requête a échoué.';
+    throw new ApiError(message, response.status);
   }
   return data as T;
+}
+
+export async function openPrivateFile(path: string, token: string): Promise<void> {
+  const tab = window.open('about:blank', '_blank');
+  const response = await fetch(`${API_BASE}${path}`, {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  if (!response.ok) {
+    tab?.close();
+    throw new ApiError('Impossible de consulter la preuve de livraison.', response.status);
+  }
+  const url = URL.createObjectURL(await response.blob());
+  if (tab) tab.location.href = url;
+  else {
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'preuve-livraison';
+    link.click();
+  }
+  window.setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

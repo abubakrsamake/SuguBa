@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiRequest } from '../../services/api';
 
 type NotificationItem = {
@@ -12,6 +12,7 @@ export default function NotificationsBell({ onNavigate }: { onNavigate: (section
   const [unreadCount, setUnreadCount] = useState(0);
   const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -29,11 +30,31 @@ export default function NotificationsBell({ onNavigate }: { onNavigate: (section
     return () => window.clearInterval(timer);
   }, [load]);
 
+  useEffect(() => {
+    if (!open) return;
+    const closeOnOutsideClick = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setOpen(false);
+    };
+    document.addEventListener('pointerdown', closeOnOutsideClick, true);
+    document.addEventListener('keydown', closeOnEscape);
+    return () => {
+      document.removeEventListener('pointerdown', closeOnOutsideClick, true);
+      document.removeEventListener('keydown', closeOnEscape);
+    };
+  }, [open]);
+
   const markRead = async (item: NotificationItem) => {
     if (!item.readAt) {
-      await apiRequest('/notifications/' + item.id + '/read', { method: 'PATCH' });
-      setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
-      setUnreadCount((count) => Math.max(0, count - 1));
+      try {
+        await apiRequest('/notifications/' + item.id + '/read', { method: 'PATCH' });
+        setItems((current) => current.map((entry) => entry.id === item.id ? { ...entry, readAt: new Date().toISOString() } : entry));
+        setUnreadCount((count) => Math.max(0, count - 1));
+      } catch {
+        // Une erreur de marquage ne doit jamais empêcher l'ouverture de la destination.
+      }
     }
     setOpen(false);
     if (item.link) onNavigate(item.link.replace(/^\//, ''));
@@ -51,7 +72,7 @@ export default function NotificationsBell({ onNavigate }: { onNavigate: (section
   };
 
   return (
-    <div className="notifications-root">
+    <div className="notifications-root" ref={rootRef}>
       <button type="button" className="notifications-bell" aria-label={unreadCount ? 'Notifications, ' + unreadCount + ' non lues' : 'Notifications'} aria-expanded={open} onClick={() => { setOpen((value) => !value); void load(); }}>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" /></svg>
         {unreadCount > 0 && <span className="notifications-count">{unreadCount > 99 ? '99+' : unreadCount}</span>}

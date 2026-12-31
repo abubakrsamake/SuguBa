@@ -13,6 +13,17 @@ import { hasPermission, PERMISSIONS } from '../lib/permissions';
 export class DriversService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async listAvailableForAssignment(actor: RequestUser) {
+    this.assertAdminPermission(actor, PERMISSIONS.orders.assign_driver);
+    const items = await this.prisma.user.findMany({
+      where: { role: Role.DRIVER, status: UserStatus.ACTIVE, driverAvailable: true },
+      select: { id: true, name: true, phone: true, status: true, driverAvailable: true },
+      orderBy: { name: 'asc' },
+      take: 100,
+    });
+    return { items };
+  }
+
   async list(actor: RequestUser, query: { page: number; limit: number; q?: string; status?: UserStatus }) {
     this.assertAdminPermission(actor, PERMISSIONS.users.view_user);
     const where = {
@@ -92,22 +103,28 @@ export class DriversService {
       select: { id: true, status: true, isSuperAdmin: true },
     });
     if (!driver) throw new NotFoundException('Livreur introuvable.');
-    if (driver.status === status) return { status };
-    await this.prisma.$transaction(async (tx) => {
+    if (driver.status === status) return { status, activeDeliveriesCount: 0 };
+    const activeDeliveriesCount = await this.prisma.$transaction(async (tx) => {
       await tx.user.update({
         where: { id },
         data: { status, ...(status === UserStatus.SUSPENDED ? { driverAvailable: false } : {}) },
       });
+      const count = status === UserStatus.SUSPENDED
+        ? await tx.order.count({
+            where: { driverId: id, status: { in: ['CONFIRMED', 'DELIVERING'] } },
+          })
+        : 0;
       await tx.driverAudit.create({
         data: {
           driverId: id,
           actorId: actor.id,
           action: status === UserStatus.SUSPENDED ? 'DRIVER_SUSPENDED' : 'DRIVER_REACTIVATED',
-          details: { previousStatus: driver.status, status, reason },
+          details: { previousStatus: driver.status, status, reason, ...(status === UserStatus.SUSPENDED ? { activeDeliveriesCount: count } : {}) },
         },
       });
+      return count;
     });
-    return { status };
+    return { status, activeDeliveriesCount };
   }
 
   async setAdminAvailability(actor: RequestUser, id: string, available: boolean, reason: string) {
@@ -143,6 +160,13 @@ export class DriversService {
     const user = await this.prisma.user.findUnique({ where: { id: actor.id }, select: { id: true, role: true, status: true } });
     if (!user || user.role !== Role.DRIVER) throw new NotFoundException('Compte livreur introuvable.');
     if (user.status !== UserStatus.ACTIVE) throw new ForbiddenException('Un compte non actif ne peut pas transmettre sa position.');
+    const activeDelivery = await this.prisma.order.findFirst({
+      where: { driverId: actor.id, status: 'DELIVERING' },
+      select: { id: true },
+    });
+    if (!activeDelivery) {
+      throw new ForbiddenException('Le partage GPS est autorisé uniquement pendant une livraison en cours.');
+    }
     await this.prisma.user.update({
       where: { id: actor.id },
       data: { driverLastLatitude: latitude, driverLastLongitude: longitude, driverLocationUpdatedAt: new Date() },

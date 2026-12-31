@@ -1,4 +1,4 @@
-﻿import { Type } from 'class-transformer';
+import { Type } from 'class-transformer';
 import { IsString, IsOptional, IsInt, Min, MinLength, IsNumber, IsBoolean, MaxLength, IsArray, ArrayNotEmpty, ValidateNested } from 'class-validator';
 import { BulkPricingMode } from '@prisma/client';
 
@@ -31,14 +31,19 @@ export class CreateProductDto {
   @IsOptional() @IsString()
   shopId?: string;
 
-  @IsOptional() @IsString()
-  categoryId?: string;
+  @IsString() @MinLength(1)
+  categoryId!: string;
+
+  @IsOptional() @IsString() @MaxLength(120)
+  shopCategoryId?: string;
 
   @IsString() @MinLength(2)
   name!: string;
 
   @IsOptional() @IsString() @MaxLength(500)
   description?: string;
+
+  attributes?: Record<string, string>;
 
   @Type(() => Number)
   @IsOptional() @IsInt() @Min(1)
@@ -84,6 +89,8 @@ export class UpdateProductDto {
 
   @IsOptional() @IsString() @MaxLength(500)
   description?: string;
+
+  attributes?: Record<string, string>;
 
   @Type(() => Number)
   @IsOptional() @IsInt() @Min(1)

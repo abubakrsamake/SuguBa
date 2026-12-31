@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { BulkPricingMode, OrderStatus, PaymentMethod, Role, SellerType, ShopMemberRole } from '@prisma/client';
+import { BulkPricingMode, DeliveryZone, OrderStatus, PaymentMethod, Role, SellerType, ShopMemberRole } from '@prisma/client';
 
 export const imageUrlSchema = z.preprocess((value) => {
   if (typeof value !== 'string') return value;
@@ -253,11 +253,14 @@ export const variantSchema = z.object({
 
 export const createVariantSchema = variantSchema;
 
+const productAttributesSchema = z.record(z.string().trim().min(1).max(80), z.string().trim().max(300)).refine((value) => Object.keys(value).length <= 30, { message: 'Un produit ne peut pas avoir plus de 30 caractéristiques.' });
+
 export const createProductSchema = z.object({
   shopId: objectIdSchema.optional(),
   categoryId: objectIdSchema.optional().or(z.literal('')),
   name: z.string().trim().min(2).max(120),
   description: z.string().trim().max(500).optional().or(z.literal('')),
+  attributes: productAttributesSchema.optional(),
   minOrderQty: z.coerce.number().int().min(1).default(1),
   isPublished: z.boolean().default(false),
   slug: z
@@ -274,6 +277,7 @@ export const updateProductSchema = z.object({
   categoryId: objectIdSchema.optional().nullable().or(z.literal('')),
   name: z.string().trim().min(2).max(120).optional(),
   description: z.string().trim().max(500).optional().or(z.literal('')),
+  attributes: productAttributesSchema.optional(),
   minOrderQty: z.coerce.number().int().min(1).optional(),
   isPublished: z.boolean().optional(),
   slug: z
@@ -297,6 +301,14 @@ export const createOrderSchema = z.object({
   shopId: objectIdSchema,
   paymentMethod: z.nativeEnum(PaymentMethod),
   paymentReference: z.string().trim().max(120).optional().or(z.literal('')),
+  deliveryAddress: z.string().trim().min(5).max(500).optional(),
+  deliveryNeighborhood: z.string().trim().max(120).optional(),
+  deliveryZone: z.nativeEnum(DeliveryZone).default(DeliveryZone.BAMAKO),
+  deliveryRegion: z.string().trim().min(2).max(100).optional(),
+  deliveryCity: z.string().trim().min(2).max(100).optional(),
+  deliveryCountry: z.string().trim().min(2).max(100).optional(),
+  deliveryLatitude: z.number().finite().min(-90).max(90).optional(),
+  deliveryLongitude: z.number().finite().min(-180).max(180).optional(),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
   promoCode: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_-]+$/).optional(),
   items: z.array(createOrderItemSchema).min(1, 'La commande doit contenir au moins un article.'),
@@ -307,10 +319,37 @@ export const createCheckoutSchema = z.object({
   customerId: objectIdSchema.optional(),
   idempotencyKey: z.string().trim().min(16).max(128).regex(/^[a-zA-Z0-9._:-]+$/, 'La clé d’idempotence est invalide.'),
   paymentMethod: z.nativeEnum(PaymentMethod),
+  deliveryAddress: z.string().trim().max(500).optional().or(z.literal('')),
+  deliveryNeighborhood: z.string().trim().max(120).optional(),
+  deliveryZone: z.nativeEnum(DeliveryZone).default(DeliveryZone.BAMAKO),
+  deliveryRegion: z.string().trim().min(2).max(100).optional(),
+  deliveryCity: z.string().trim().min(2).max(100).optional(),
+  deliveryCountry: z.string().trim().min(2).max(100).optional(),
+  deliveryLatitude: z.number().finite().min(-90).max(90).optional(),
+  deliveryLongitude: z.number().finite().min(-180).max(180).optional(),
   notes: z.string().trim().max(1000).optional().or(z.literal('')),
   promoCode: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_-]+$/).optional(),
   items: z.array(createOrderItemSchema).min(1).max(100),
 }).superRefine((value, ctx) => {
+  if (value.deliveryZone === DeliveryZone.MALI_REGION && !value.deliveryRegion) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryRegion'], message: 'La région de livraison est obligatoire.' });
+  }
+  if (value.deliveryZone === DeliveryZone.MALI_REGION && !value.deliveryCity) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryCity'], message: 'La ville ou localité de livraison est obligatoire.' });
+  }
+  if (value.deliveryZone === DeliveryZone.INTERNATIONAL && !value.deliveryCountry) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryCountry'], message: 'Le pays de livraison est obligatoire.' });
+  }
+  if ((!value.deliveryAddress || value.deliveryAddress.length < 5) && value.deliveryLatitude === undefined) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['deliveryAddress'], message: 'Une adresse ou une position GPS est obligatoire.' });
+  }
+  if ((value.deliveryLatitude === undefined) !== (value.deliveryLongitude === undefined)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['deliveryLatitude'],
+      message: 'La latitude et la longitude doivent être fournies ensemble.',
+    });
+  }
   const variants = new Set<string>();
   for (const [index, item] of value.items.entries()) {
     if (variants.has(item.variantId)) {
@@ -352,7 +391,7 @@ export const orderListQuerySchema = z.object({
 });
 
 export const dashboardQuerySchema = z.object({
-  days: z.coerce.number().int().refine((value) => [7, 30, 90].includes(value)).default(30),
+  days: z.coerce.number().int().min(1).max(90).default(30),
 });
 
 export const createShopMemberSchema = z.object({
@@ -405,6 +444,32 @@ export const userListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+const categoryAttributeTemplateSchema = z.object({
+  key: z.string().trim().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/, 'La clé doit être alphanumérique.'),
+  label: z.string().trim().min(1).max(100),
+  type: z.enum(['text', 'number', 'select', 'boolean']).default('text'),
+  required: z.boolean().default(false),
+  unit: z.string().trim().max(20).optional().or(z.literal('')),
+  options: z.array(z.string().trim().min(1).max(80)).max(50).optional().default([]),
+}).superRefine((field, ctx) => {
+  if (field.type === 'select' && (!field.options || field.options.length < 1)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['options'], message: 'Ajoutez au moins une option pour un champ de type liste.' });
+  }
+  if (field.type !== 'select' && field.options?.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['options'], message: 'Les options sont réservées aux champs de type liste.' });
+  }
+});
+
+const categoryAttributeTemplatesSchema = z.array(z.union([
+  z.string().trim().min(1).max(100),
+  categoryAttributeTemplateSchema,
+])).max(40).superRefine((fields, ctx) => {
+  const keys = fields.filter((field): field is z.infer<typeof categoryAttributeTemplateSchema> => typeof field !== 'string').map((field) => field.key);
+  if (new Set(keys).size !== keys.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Chaque champ doit avoir une clé unique.' });
+  }
+});
+
 export const createCategorySchema = z.object({
   name: z.string().trim().min(2).max(120),
   slug: z
@@ -416,6 +481,7 @@ export const createCategorySchema = z.object({
     .optional()
     .or(z.literal('')),
   parentId: objectIdSchema.optional().nullable().or(z.literal('')),
+  attributeTemplates: categoryAttributeTemplatesSchema.optional(),
 });
 
 export const productReviewSchema = z.object({

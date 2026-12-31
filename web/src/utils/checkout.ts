@@ -1,10 +1,19 @@
 import { lineTotal } from './marketplace.js';
 import type { CartLine } from '../types/marketplace';
 
-export type CheckoutOrderPayload = {
-  shopId: string;
-  paymentMethod: 'CASH_ON_DELIVERY';
+export type CheckoutPayload = {
+  idempotencyKey: string;
+  paymentMethod: 'CASH_ON_DELIVERY' | 'MOBILE_MONEY';
+  deliveryZone: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL';
+  deliveryRegion?: string;
+  deliveryCity?: string;
+  deliveryCountry?: string;
+  deliveryAddress?: string;
+  deliveryNeighborhood?: string;
+  deliveryLatitude?: number;
+  deliveryLongitude?: number;
   notes?: string;
+  promoCode?: string;
   items: Array<{
     variantId: string;
     quantity: number;
@@ -12,34 +21,43 @@ export type CheckoutOrderPayload = {
   }>;
 };
 
-export type CheckoutOrder = {
-  shopId: string;
-  shopName: string;
-  payload: CheckoutOrderPayload;
+export type CheckoutDestination = {
+  deliveryZone: 'BAMAKO' | 'MALI_REGION' | 'INTERNATIONAL';
+  deliveryRegion: string;
+  deliveryCity: string;
+  deliveryCountry: string;
+  deliveryAddress: string;
+  deliveryNeighborhood: string;
+  deliveryLatitude: number | null;
+  deliveryLongitude: number | null;
+  deliveryNotes: string;
 };
 
-export function buildCheckoutOrders(
+export function buildCheckoutPayload(
   cart: CartLine[],
-  deliveryNotes: string,
-): CheckoutOrder[] {
-  const groups = new Map<string, CartLine[]>();
-  cart.forEach((line) => groups.set(
-    line.product.shopId,
-    [...(groups.get(line.product.shopId) ?? []), line],
-  ));
-
-  return Array.from(groups, ([shopId, lines]) => ({
-    shopId,
-    shopName: lines[0].product.shop.name,
-    payload: {
-      shopId,
-      paymentMethod: 'CASH_ON_DELIVERY',
-      ...(deliveryNotes.trim() ? { notes: deliveryNotes.trim() } : {}),
-      items: lines.map((line) => ({
-        variantId: line.variant.id,
-        quantity: line.quantity,
-        expectedTotalPrice: lineTotal(line.variant, line.quantity),
-      })),
-    },
-  }));
+  destination: CheckoutDestination,
+  idempotencyKey: string,
+  paymentMethod: CheckoutPayload['paymentMethod'] = 'CASH_ON_DELIVERY',
+  promoCode?: string,
+): CheckoutPayload {
+  return {
+    idempotencyKey,
+    paymentMethod,
+    deliveryZone: destination.deliveryZone,
+    ...((destination.deliveryRegion ?? '').trim() ? { deliveryRegion: destination.deliveryRegion.trim() } : {}),
+    ...((destination.deliveryCity ?? '').trim() ? { deliveryCity: destination.deliveryCity.trim() } : {}),
+    ...((destination.deliveryCountry ?? '').trim() ? { deliveryCountry: destination.deliveryCountry.trim() } : {}),
+    ...(promoCode?.trim() ? { promoCode: promoCode.trim().toUpperCase() } : {}),
+    ...(destination.deliveryAddress.trim() ? { deliveryAddress: destination.deliveryAddress.trim() } : {}),
+    ...(destination.deliveryNeighborhood.trim()
+      ? { deliveryNeighborhood: destination.deliveryNeighborhood.trim() } : {}),
+    ...(destination.deliveryLatitude !== null && destination.deliveryLongitude !== null
+      ? { deliveryLatitude: destination.deliveryLatitude, deliveryLongitude: destination.deliveryLongitude } : {}),
+    ...(destination.deliveryNotes.trim() ? { notes: destination.deliveryNotes.trim() } : {}),
+    items: cart.map((line) => ({
+      variantId: line.variant.id,
+      quantity: line.quantity,
+      expectedTotalPrice: lineTotal(line.variant, line.quantity),
+    })),
+  };
 }

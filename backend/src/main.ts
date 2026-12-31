@@ -9,6 +9,8 @@ import { ImageUrlNormalizationInterceptor } from './common/interceptors/image-ur
 
 async function bootstrap() {
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { rawBody: true });
+  // Allow NestJS/BullMQ workers and Redis connections to close cleanly on SIGTERM/SIGINT.
+  app.enableShutdownHooks();
   const configService = app.get(ConfigService);
 
   const configuredOrigins = configService
@@ -46,7 +48,8 @@ async function bootstrap() {
   );
 
   const port = configService.get<number>('PORT', 3000);
-  await app.listen(port);
+  // Bind all interfaces so physical devices on the same LAN can reach the API.
+  await app.listen(port, '0.0.0.0');
   console.log(`Suguba API is running on: http://localhost:${port}`);
 }
 

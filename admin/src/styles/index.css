@@ -798,6 +798,29 @@ select {
   padding: 22px;
 }
 
+.order-details-modal-backdrop {
+  z-index: 1000;
+}
+
+.order-details-modal {
+  width: min(1180px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.order-details-modal .modal-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.order-details-modal .order-detail-panel {
+  padding: 0;
+  border: 0;
+  box-shadow: none;
+}
+
 .crud-form {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -2105,5 +2128,383 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 @media (max-width: 760px) {
   .shop-weekly-hours-editor {
     grid-template-columns: repeat(7, minmax(142px, 1fr));
+  }
+}
+
+
+/* Order details now open in a modal, so the list uses the full workspace width. */
+.orders-module { grid-template-columns: minmax(0, 1fr); }
+
+
+/* Delivery quote administration — compact form cards, consistent with delivery workspace. */
+.delivery-quotes-panel{display:grid;gap:13px}
+.delivery-quotes-panel>.panel-header{align-items:flex-start}
+.delivery-quotes-list{display:grid;gap:10px}
+.delivery-quote-card{display:grid;gap:12px;min-width:0;padding:13px 14px;border:1px solid var(--sg-border);border-radius:12px;background:#fff}
+.delivery-quote-card-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.delivery-quote-card-heading>div{display:grid;gap:4px;min-width:0}
+.delivery-quote-card-heading strong{color:var(--sg-ink);font-size:.78rem}
+.delivery-quote-card-heading span:not(.delivery-quote-status){color:var(--sg-muted);font-size:.68rem;overflow-wrap:anywhere}
+.delivery-quote-status{flex:0 0 auto;padding:5px 8px;border-radius:999px;background:#fff4df;color:#91621e;font-size:.64rem;font-weight:750}
+.delivery-quote-fields{display:grid;grid-template-columns:minmax(180px,.9fr) minmax(150px,.65fr) minmax(220px,1.4fr);gap:10px}
+.delivery-quote-fields label{display:grid;gap:5px;min-width:0;color:var(--sg-muted);font-size:.67rem;font-weight:700}
+.delivery-quote-fields input{width:100%;min-width:0;min-height:37px;padding:8px 10px;border:1px solid var(--sg-border);border-radius:8px;background:#fff;color:var(--sg-ink);font:inherit;font-size:.73rem}
+.delivery-quote-fields input:focus{outline:2px solid #c49a5555;border-color:#b99a62}
+.delivery-quote-card-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.delivery-quote-card-footer small{color:var(--sg-muted);font-size:.65rem;line-height:1.45}
+@media(max-width:760px){.delivery-quote-fields{grid-template-columns:1fr 1fr}.delivery-quote-note-field{grid-column:1/-1}}
+@media(max-width:480px){.delivery-quote-fields{grid-template-columns:1fr}.delivery-quote-note-field{grid-column:auto}.delivery-quote-card-footer{align-items:stretch;flex-direction:column}.delivery-quote-card-footer button{width:100%}}
+
+
+/* Admin delivery quote editor: fields stay inside their panel and wrap safely. */
+.order-delivery-quote-admin{display:grid;gap:12px;min-width:0;overflow:hidden;padding:15px;border:1px solid var(--sg-border);border-radius:12px;background:#fbfcfa}
+.order-delivery-quote-admin h4,.order-delivery-quote-admin p{margin:0;overflow-wrap:anywhere}
+.order-quote-fields{display:grid;grid-template-columns:minmax(0,1fr) minmax(150px,.65fr);gap:12px;min-width:0;width:100%}
+.order-quote-fields label{display:grid;gap:6px;min-width:0;color:var(--sg-muted);font-size:.72rem;font-weight:700}
+.order-quote-fields input,.order-quote-fields textarea{display:block;width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:9px 10px;border:1px solid var(--sg-border);border-radius:8px;background:#fff;color:var(--sg-ink);font:inherit;font-size:.78rem;line-height:1.4}
+.order-quote-fields textarea{min-height:88px;resize:vertical;white-space:pre-wrap;overflow-wrap:anywhere}
+.order-quote-fields .order-quote-note{grid-column:1/-1}
+.order-delivery-quote-admin>.primary-btn{justify-self:start;max-width:100%;white-space:normal;overflow-wrap:anywhere}
+@media(max-width:600px){.order-quote-fields{grid-template-columns:minmax(0,1fr)}.order-quote-fields .order-quote-note{grid-column:auto}.order-delivery-quote-admin>.primary-btn{width:100%}}
+
+
+/* Toasts globaux pour confirmations et erreurs, indépendants du scroll */
+.toast-viewport {
+  position: fixed;
+  z-index: 3000;
+  right: max(24px, env(safe-area-inset-right));
+  bottom: max(24px, env(safe-area-inset-bottom));
+  width: min(440px, calc(100vw - 32px));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  pointer-events: none;
+}
+.app-toast {
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr) 28px;
+  align-items: center;
+  gap: 11px;
+  padding: 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 16px;
+  background: rgba(255,255,255,.98);
+  color: #172033;
+  box-shadow: 0 18px 52px rgba(15,23,42,.18);
+  backdrop-filter: blur(14px);
+  font-size: .92rem;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+  animation: app-toast-in .24s ease-out both;
+  pointer-events: auto;
+}
+.app-toast-error { border-left: 4px solid #dc2626; }
+.app-toast-success { border-left: 4px solid #16a34a; }
+.app-toast-icon { width:30px;height:30px;display:grid;place-items:center;border-radius:50%;font-weight:800; }
+.app-toast-error .app-toast-icon { background:#fee2e2;color:#b91c1c; }
+.app-toast-success .app-toast-icon { background:#dcfce7;color:#15803d; }
+.app-toast button { padding:0;width:28px;height:28px;border-radius:50%;background:#f1f5f9;color:#475569;font-size:1.2rem; }
+@keyframes app-toast-in { from {opacity:0;transform:translate3d(18px,12px,0)} to {opacity:1;transform:translate3d(0,0,0)} }
+@media(max-width:600px) { .toast-viewport {right:12px;bottom:max(12px,env(safe-area-inset-bottom));width:calc(100vw - 24px)} }
+
+
+/* Défilement interne des panneaux récents du tableau de bord */
+.suguba-recent-orders,
+.suguba-recent-activity {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  max-height: 360px;
+  overflow: hidden;
+}
+.suguba-recent-orders .suguba-card-heading,
+.suguba-recent-activity .suguba-card-heading {
+  flex: 0 0 auto;
+}
+.suguba-recent-table-wrap,
+.suguba-recent-activity .suguba-activity-timeline {
+  min-height: 0;
+  max-height: 285px;
+  overflow: auto;
+  overscroll-behavior: contain;
+  scrollbar-gutter: stable;
+}
+.suguba-recent-activity .suguba-activity-timeline {
+  flex: 1 1 auto;
+}
+@media (max-width: 760px) {
+  .suguba-recent-orders,
+  .suguba-recent-activity {
+    max-height: 360px;
+  }
+}
+
+
+
+/* Category management: compact controls and safe form sizing */
+.category-admin-panel .panel-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.category-admin-panel .panel-actions .primary-btn,
+.category-admin-panel .panel-actions .ghost-btn {
+  min-height: 34px;
+  padding: 7px 11px;
+  border-radius: 8px;
+  font-size: 0.82rem;
+  line-height: 1.2;
+  white-space: normal;
+}
+.category-admin-panel .data-table,
+.category-admin-panel table {
+  width: 100%;
+  table-layout: fixed;
+}
+.category-admin-panel th,
+.category-admin-panel td {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  vertical-align: middle;
+}
+.modal-card:has(.category-form) {
+  width: min(700px, calc(100vw - 32px));
+  max-height: min(88vh, 820px);
+  border-radius: 14px;
+}
+.modal-card:has(.category-form) .modal-header {
+  padding: 13px 18px;
+}
+.modal-card:has(.category-form) .modal-header h3 {
+  font-size: 1rem;
+  line-height: 1.3;
+}
+.modal-card:has(.category-form) .modal-body {
+  padding: 16px 18px 18px;
+  overflow-x: hidden;
+}
+.category-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 14px;
+  min-width: 0;
+}
+.category-form > * {
+  min-width: 0;
+}
+.category-form label {
+  min-width: 0;
+  gap: 5px;
+  font-size: 0.84rem;
+  line-height: 1.35;
+}
+.category-form input:not([type="checkbox"]),
+.category-form select,
+.category-form textarea {
+  box-sizing: border-box;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 36px;
+  padding: 7px 9px;
+  border-radius: 8px;
+  font: inherit;
+  font-weight: 400;
+}
+.category-form .section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.category-form .section-heading > div {
+  min-width: 0;
+}
+.category-form .section-heading strong,
+.category-form .section-heading small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.category-form .section-heading small,
+.category-form label small {
+  font-size: 0.76rem;
+  line-height: 1.4;
+}
+.category-form .section-heading .ghost-btn,
+.category-form .form-actions .primary-btn,
+.category-form .form-actions .ghost-btn {
+  min-height: 33px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: 0.8rem;
+  line-height: 1.2;
+}
+.category-form .variant-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 12px;
+  min-width: 0;
+}
+.category-form .form-actions {
+  gap: 8px;
+  padding-top: 4px;
+}
+@media (max-width: 640px) {
+  .category-admin-panel .panel-actions {
+    justify-content: flex-start;
+  }
+  .category-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .category-form .variant-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .category-form .form-wide,
+  .category-form .form-actions {
+    grid-column: 1;
+  }
+  .modal-card:has(.category-form) .modal-body {
+    padding: 14px;
+  }
+}
+
+
+/* Merchant categories: prevent field overlap and keep controls compact. */
+.category-governance {
+  display: grid;
+  gap: 16px;
+  min-width: 0;
+}
+.category-governance > * {
+  min-width: 0;
+}
+.category-governance > label,
+.category-governance form label {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+  color: var(--sg-muted, #68736b);
+  font-size: .76rem;
+  font-weight: 700;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.category-governance input:not([type="checkbox"]),
+.category-governance select,
+.category-governance textarea {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  box-sizing: border-box;
+  padding: 7px 10px;
+  border: 1px solid var(--sg-border, #e3e8df);
+  border-radius: 8px;
+  background: #fff;
+  color: var(--sg-ink, #183c34);
+  font: inherit;
+  font-size: .78rem;
+  line-height: 1.4;
+}
+.category-governance textarea {
+  min-height: 84px;
+  resize: vertical;
+}
+.category-governance .shop-selector {
+  width: min(360px, 100%);
+}
+.category-governance .inline-form {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+  margin: 12px 0;
+}
+.category-governance .inline-form label {
+  flex: 1 1 240px;
+}
+.category-governance form:not(.inline-form) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: end;
+  gap: 12px;
+  min-width: 0;
+  margin: 12px 0 16px;
+}
+.category-governance form > * {
+  min-width: 0;
+}
+.category-governance form > button,
+.category-governance .inline-form > button {
+  justify-self: start;
+  min-height: 32px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  font-size: .76rem;
+  line-height: 1.25;
+  white-space: normal;
+}
+.category-governance .panel-heading {
+  align-items: flex-start;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.category-governance .panel-heading > div {
+  flex: 1 1 280px;
+  min-width: 0;
+}
+.category-governance h2,
+.category-governance h3,
+.category-governance p,
+.category-governance td,
+.category-governance th {
+  overflow-wrap: anywhere;
+}
+.category-governance .table-wrap {
+  width: 100%;
+  min-width: 0;
+  overflow-x: auto;
+}
+.category-governance table {
+  width: 100%;
+  min-width: 560px;
+  table-layout: auto;
+}
+.category-governance th,
+.category-governance td {
+  padding: 9px 10px;
+  vertical-align: middle;
+}
+.category-governance .table-wrap .ghost-btn,
+.category-governance .table-wrap .primary-btn {
+  min-height: 30px;
+  padding: 5px 9px;
+  border-radius: 7px;
+  font-size: .72rem;
+  line-height: 1.2;
+}
+.category-governance ul {
+  display: grid;
+  gap: 7px;
+  margin: 8px 0 0;
+  padding-left: 18px;
+}
+@media (max-width: 640px) {
+  .category-governance form:not(.inline-form) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .category-governance form > button,
+  .category-governance .inline-form > button {
+    width: 100%;
+    justify-self: stretch;
+  }
+  .category-governance .inline-form label {
+    flex-basis: 100%;
+  }
+  .category-governance table {
+    min-width: 500px;
   }
 }

@@ -1,4 +1,5 @@
 import { Brand } from './shared';
+import CustomerNotificationsBell from './CustomerNotificationsBell';
 import type { User, View } from '../types/marketplace';
 
 type StoreHeaderProps = {
@@ -23,6 +24,7 @@ const navigation: Array<{ key: View; label: string }> = [
   { key: 'orders', label: 'Mes commandes' },
   { key: 'favorites', label: 'Favoris' },
   { key: 'messages', label: 'Messages' },
+  { key: 'claims', label: 'Réclamations' },
 ];
 
 export default function StoreHeader({
@@ -50,7 +52,7 @@ export default function StoreHeader({
         </label>
         <div className="header-actions">
           <button type="button" className="header-cart" onClick={() => onNavigate('cart')}><span aria-hidden="true">🛒</span><b>Panier</b> ({cartCount})</button>
-          <button type="button" className="header-bell" onClick={() => onNavigate('messages')} aria-label="Messages">●</button>
+          {token && <CustomerNotificationsBell token={token} onNavigate={onNavigate} />}
           <button type="button" className="account-button" onClick={() => onNavigate('account')}><span aria-hidden="true">👤</span><span><strong>{user?.name ?? 'Mon compte'}</strong><small>{token ? 'Client' : 'Connexion'}</small></span></button>
         </div>
       </div>

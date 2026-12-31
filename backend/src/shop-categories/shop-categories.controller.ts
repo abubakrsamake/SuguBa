@@ -44,7 +44,7 @@ export class ShopCategoriesController {
   @Patch(':id')
   async update(
     @Param('shopId', ParseUUIDPipe) shopId: string,
-    @Param('id', ParseUUIDPipe) id: string,
+    @Param('id') id: string,
     @CurrentUser() user: RequestUser,
     @Body(new ZodValidationPipe(updateCategorySchema)) dto: UpdateShopCategoryInput,
   ) {

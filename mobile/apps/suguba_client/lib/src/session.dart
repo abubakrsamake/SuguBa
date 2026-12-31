@@ -8,10 +8,12 @@ import 'providers.dart';
 Future<bool> requireClientSession(BuildContext context, WidgetRef ref) async {
   final client = ref.read(apiClientProvider);
   try {
-    if (await client.readToken() == null) {
+    final token = await client.readToken();
+    if (token == null) {
       if (context.mounted) context.push('/account');
       return false;
     }
+    ref.read(clientRealtimeMessagesProvider).connect(token);
     final role = await client.request<String>(
       path: '/auth/me',
       parser: (data) => ((data as Map)['user'] as Map)['role'] as String,

@@ -90,14 +90,16 @@ export type Product = {
   id: string;
   shopId: string;
   categoryId?: string | null;
+  shopCategoryId?: string | null;
   name: string;
   slug: string;
   description?: string | null;
+  attributes?: Record<string, unknown> | null;
   minOrderQty: number;
   isPublished: boolean;
   variants: Variant[];
   images: Array<{ id: string; url: string }>;
-  category?: { id: string; name: string } | null;
+  category?: { id: string; name: string; attributeTemplates?: string[] } | null;
 };
 
 export type Order = {
@@ -144,12 +146,22 @@ export type User = {
   _count?: { shops?: number; shopMemberships?: number; customerOrders?: number; processedOrders?: number };
 };
 
+export type CategoryAttributeTemplate = {
+  key: string;
+  label: string;
+  type: 'text' | 'number' | 'select' | 'boolean';
+  required: boolean;
+  unit?: string;
+  options?: string[];
+};
+
 export type Category = {
   id: string;
   name: string;
   slug: string;
   parentId?: string | null;
   parent?: { id: string; name: string } | null;
+  attributeTemplates?: Array<CategoryAttributeTemplate | string>;
   _count?: { children: number; products: number };
 };
 

@@ -1,6 +1,7 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { API_BASE, apiRequest, jsonOptions, uploadImages } from './services/api';
 import { MfaRecoveryPanel, MfaSetupFields } from './components/settings/MfaEnrollmentPanel';
+import CategoryGovernanceModule from './components/categories/CategoryGovernanceModule';
 import AnalyticsModule from './components/analytics/AnalyticsModule';
 import SettingsModule from './components/settings/SettingsModule';
 import MerchantSettingsModule from './components/settings/MerchantSettingsModule';
@@ -25,6 +26,7 @@ import {
   AuthProfileResponse,
   AuthUser,
   Category,
+  CategoryAttributeTemplate,
   Member,
   Order,
   Paginated,
@@ -108,6 +110,7 @@ function App() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
+  const [notificationOrderGroupId, setNotificationOrderGroupId] = useState('');
   const [login, setLogin] = useState({ identifier: '', password: '' });
   const [authMode, setAuthMode] = useState<'login' | 'forgot' | 'reset' | 'mfa-verify' | 'mfa-setup' | 'mfa-recovery'>(() =>
     new URLSearchParams(window.location.search).has('resetToken') ? 'reset' : 'login',
@@ -140,6 +143,15 @@ function App() {
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [logoutSubmitting, setLogoutSubmitting] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
+
+  useEffect(() => {
+    if (!notice && !error) return;
+    const timer = window.setTimeout(() => {
+      setNotice('');
+      setError('');
+    }, 5000);
+    return () => window.clearTimeout(timer);
+  }, [notice, error]);
 
   const showError = (reason: unknown) => {
     setError(reason instanceof Error ? reason.message : 'Opération impossible.');
@@ -705,7 +717,7 @@ function App() {
     { id: 'dashboard', label: 'Tableau de bord', icon: '▦' },
     ...(currentUser?.role === 'ADMIN' ? [{ id: 'shops' as const, label: 'Boutiques', icon: '▣' }] : []),
     ...(currentUser?.role === 'MERCHANT' ? [{ id: 'my-shop' as const, label: 'Ma boutique', icon: '⌂' }] : []),
-    { id: 'categories', label: 'Catégories', icon: '▤' },
+    ...(currentUser?.isSuperAdmin || currentUser?.role === 'MERCHANT' ? [{ id: 'categories' as const, label: 'Catégories', icon: '▤' }] : []),
     { id: 'products', label: 'Produits', icon: '◇' },
     { id: 'members', label: 'Agents & permissions', icon: '♙' },
     { id: 'orders', label: 'Commandes', icon: '▱' },
@@ -855,6 +867,7 @@ function App() {
               onClick={() => {
                 setSection(item.id);
                 setSearch('');
+                setNotificationOrderGroupId('');
               }}
             >
               <span className="nav-icon" aria-hidden="true">{item.icon}</span><span className="nav-label">{item.label}</span>
@@ -889,15 +902,38 @@ function App() {
             </label>
           )}
           <div className="topbar-actions">
-            {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => { setSection(target as Section); setSearch(''); }} />}
+            {(currentUser.role === 'ADMIN' || currentUser.role === 'MERCHANT') && <NotificationsBell onNavigate={(target) => {
+              const url = new URL(target, window.location.origin);
+              const pathname = url.pathname.replace(/^\/+|\/+$/g, '');
+              const pathParts = pathname.split('/').filter(Boolean);
+              const basePath = pathParts[0] ?? '';
+              const sectionByPath: Record<string, Section> = {
+                orders: 'orders', claims: 'claims', products: 'products',
+                shops: 'shops', deliveries: 'deliveries', drivers: 'drivers',
+                users: 'users', customers: 'customers', finance: 'finance',
+                payments: 'payments', 'cash-collections': 'cash-collections',
+              };
+              const destination = sectionByPath[basePath] ?? (pathname === '' ? 'dashboard' : null);
+              if (!destination || !navItems.some((item) => item.id === destination)) {
+                setNotice('Cette destination de notification n’est pas disponible pour votre compte.');
+                return;
+              }
+              setSection(destination);
+              const groupId = url.searchParams.get('orderGroupId') ?? '';
+              setNotificationOrderGroupId(destination === 'orders' ? groupId : '');
+              setSearch(url.searchParams.get('orderId') ?? url.searchParams.get('claimId') ?? url.searchParams.get('paymentId') ?? url.searchParams.get('driverId') ?? url.searchParams.get('userId') ?? url.searchParams.get('productId') ?? url.searchParams.get('shopId') ?? pathParts[1] ?? '');
+              setDashboardRefresh((value) => value + 1);
+            }} />}
             <button className="ghost-btn" onClick={() => { void loadData(); if (section === 'users') void loadUsers(); setDashboardRefresh((value) => value + 1); }} disabled={working}>
             {working ? 'Actualisation…' : 'Actualiser'}
             </button>
           </div>
         </header>
 
-        {error && <div className="error-box global-message">{error}</div>}
-        {notice && <div className="success-box global-message">{notice}</div>}
+        {(error || notice) && <div className="toast-viewport admin-toast-viewport" aria-live="polite" aria-atomic="true">
+          {error && <div className="app-toast app-toast-error" role="alert"><span className="app-toast-icon">!</span><span>{error}</span><button type="button" aria-label="Fermer" onClick={() => setError('')}>×</button></div>}
+          {notice && <div className="app-toast app-toast-success" role="status"><span className="app-toast-icon">✓</span><span>{notice}</span><button type="button" aria-label="Fermer" onClick={() => setNotice('')}>×</button></div>}
+        </div>}
 
         {section === 'drivers' && (
           <DriversModule
@@ -1089,47 +1125,66 @@ function App() {
           </section>
         )}
 
-        {section === 'categories' && (
-          <section className="panel content-panel">
-            <PanelHeader
-              label="Organisation du catalogue"
-              title={`${categories.length} catégories`}
-              action={
-                <div className="panel-actions">
-                  <button className="ghost-btn" onClick={() => openCategoryForm(undefined, 'child')}>
-                    Ajouter une sous-catégorie
-                  </button>
-                  <button className="primary-btn" onClick={() => openCategoryForm(undefined, 'parent')}>
-                    Ajouter une catégorie principale
-                  </button>
-                </div>
-              }
+        {section === 'categories' && currentUser.role === 'ADMIN' && (
+          <>
+            <section className="panel content-panel category-admin-panel">
+              <PanelHeader
+                label="Organisation du catalogue"
+                title={`${categories.length} catégories`}
+                action={
+                  <div className="panel-actions">
+                    <button className="ghost-btn" onClick={() => openCategoryForm(undefined, 'child')}>
+                      Ajouter une sous-catégorie
+                    </button>
+                    <button className="primary-btn" onClick={() => openCategoryForm(undefined, 'parent')}>
+                      Ajouter une catégorie principale
+                    </button>
+                  </div>
+                }
+              />
+              <DataTable
+                columns={['Catégorie', 'Parent', 'Produits', 'Sous-catégories', 'Actions']}
+                empty="Aucune catégorie. Commencez par ajouter une catégorie principale."
+                rows={filtered(categories, (category) => `${category.name} ${category.slug} ${category.parent?.name ?? ''}`).map((category) => [
+                  <div key="name" className="category-tree-cell" style={{ paddingLeft: category.parent ? 22 : 0 }}>
+                    <EntityTitle
+                      title={category.parent ? `↳ ${category.name}` : category.name}
+                      subtitle={category.slug}
+                    />
+                  </div>,
+                  category.parent?.name ?? 'Catégorie principale',
+                  category._count?.products ?? 0,
+                  category._count?.children ?? 0,
+                  <RowActions
+                    key="actions"
+                    onEdit={() => openCategoryForm(category)}
+                    onDelete={() =>
+                      confirmDelete('Supprimer cette catégorie ?', () =>
+                        apiRequest(`/categories/${category.id}`, jsonOptions('DELETE')),
+                      )
+                    }
+                  />,
+                ])}
+              />
+            </section>
+            <CategoryGovernanceModule
+              user={currentUser}
+              shops={shops}
+              initialCategories={categories}
+              selectedShopId={selectedShopId}
+              onShopChange={setSelectedShopId}
             />
-            <DataTable
-              columns={['Catégorie', 'Parent', 'Produits', 'Sous-catégories', 'Actions']}
-              empty="Aucune catégorie. Commencez par ajouter une catégorie principale."
-              rows={filtered(categories, (category) => `${category.name} ${category.slug} ${category.parent?.name ?? ''}`).map((category) => [
-                <div key="name" className="category-tree-cell" style={{ paddingLeft: category.parent ? 22 : 0 }}>
-                  <EntityTitle
-                    title={category.parent ? `↳ ${category.name}` : category.name}
-                    subtitle={category.slug}
-                  />
-                </div>,
-                category.parent?.name ?? 'Catégorie principale',
-                category._count?.products ?? 0,
-                category._count?.children ?? 0,
-                <RowActions
-                  key="actions"
-                  onEdit={() => openCategoryForm(category)}
-                  onDelete={() =>
-                    confirmDelete('Supprimer cette catégorie ?', () =>
-                      apiRequest(`/categories/${category.id}`, jsonOptions('DELETE')),
-                    )
-                  }
-                />,
-              ])}
-            />
-          </section>
+          </>
+        )}
+
+        {section === 'categories' && currentUser.role !== 'ADMIN' && (
+          <CategoryGovernanceModule
+            user={currentUser}
+            shops={shops}
+            initialCategories={categories}
+            selectedShopId={selectedShopId}
+            onShopChange={setSelectedShopId}
+          />
         )}
 
         {section === 'members' && (
@@ -1172,13 +1227,16 @@ function App() {
         )}
 
         {section === 'deliveries' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.view_order') && (
-          <DeliveryOperationsModule search={search} canViewDriverLocations={currentUser.permissions.includes('users.view_user')} canAssignDrivers={currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.assign_driver') && currentUser.permissions.includes('users.view_user')} onOpenDrivers={() => { setSection('drivers'); setSearch(''); }} />
+          <DeliveryOperationsModule search={search} canViewDriverLocations={currentUser.permissions.includes('users.view_user')} canAssignDrivers={currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.assign_driver')} canManageDeliveryQuotes={currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.change_order_status')} onOpenDrivers={() => { setSection('drivers'); setSearch(''); }} />
         )}
 
         {section === 'orders' && (
           <OrdersModule
+            key={dashboardRefresh}
             search={search}
-            canAssignDriver={currentUser.permissions.includes('orders.assign_driver') && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user')}
+            targetOrderGroupId={notificationOrderGroupId}
+            onTargetOrderGroupHandled={() => setNotificationOrderGroupId('')}
+            canAssignDriver={currentUser.permissions.includes('orders.assign_driver') && currentUser.role === 'ADMIN'}
             canChangeStatus={currentUser.permissions.includes('orders.change_order_status')}
             canCancel={currentUser.permissions.includes('orders.cancel_order')}
           />
@@ -1627,6 +1685,8 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
   );
 }
 
+const makeSlug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
 function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel }: {
   category?: Category;
   categories: Category[];
@@ -1639,6 +1699,13 @@ function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel 
     slug: category?.slug ?? '',
     parentId: mode === 'parent' ? '' : category?.parentId ?? '',
   });
+  const [attributeTemplates, setAttributeTemplates] = useState<CategoryAttributeTemplate[]>(
+    (category?.attributeTemplates ?? []).map((field, index) =>
+      typeof field === 'string'
+        ? { key: makeSlug(field).replace(/-/g, '_') || `champ_${index + 1}`, label: field, type: 'text', required: false }
+        : { ...field, options: field.options ?? [] },
+    ),
+  );
   const isParent = mode === 'parent';
   const requiresParent = mode === 'child';
 
@@ -1660,13 +1727,14 @@ function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel 
   const availableParents = categories.filter((item) => !excludedParentIds.has(item.id));
   return (
     <form
-      className="crud-form"
+      className="crud-form category-form"
       onSubmit={(event) => {
         event.preventDefault();
         onSubmit({
           name: form.name,
           slug: form.slug || undefined,
           parentId: isParent ? null : form.parentId || null,
+          attributeTemplates,
         });
       }}
     >
@@ -1697,6 +1765,29 @@ function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel 
           {requiresParent && <small>Choisissez la catégorie dans laquelle cette sous-catégorie sera rangée.</small>}
         </label>
       )}
+      <div className="form-wide">
+        <div className="section-heading">
+          <div><strong>Caractéristiques de cette catégorie</strong><small>Ces champs guideront la saisie des fiches produits.</small></div>
+          <button type="button" className="ghost-btn" onClick={() => setAttributeTemplates((current) => [...current, { key: `champ_${Date.now()}`, label: '', type: 'text', required: false }])}>Ajouter un champ</button>
+        </div>
+        {attributeTemplates.length === 0 ? (
+          <p className="muted">Aucun champ spécifique. Les commerçants pourront renseigner les caractéristiques libres du produit.</p>
+        ) : (
+          <div className="list-stack">
+            {attributeTemplates.map((field, index) => (
+              <div className="variant-editor" key={field.key}>
+                <label>Nom affiché<input value={field.label} required onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, label: event.target.value, key: item.key || makeSlug(event.target.value).replace(/-/g, '_') } : item))} placeholder="Ex. Matière" /></label>
+                <label>Clé technique<input value={field.key} required pattern="[a-zA-Z0-9_-]+" onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, key: event.target.value } : item))} /></label>
+                <label>Type de champ<select value={field.type} onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, type: event.target.value as CategoryAttributeTemplate['type'], options: event.target.value === 'select' ? (item.options?.length ? item.options : ['Option 1']) : [] } : item))}><option value="text">Texte</option><option value="number">Nombre</option><option value="select">Liste de choix</option><option value="boolean">Oui / Non</option></select></label>
+                {field.type === 'number' && <label>Unité<input value={field.unit ?? ''} onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, unit: event.target.value } : item))} placeholder="Ex. cm, kg, Go" /></label>}
+                {field.type === 'select' && <label className="form-wide">Options (séparées par des virgules)<input value={(field.options ?? []).join(', ')} onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, options: event.target.value.split(',').map((option) => option.trim()).filter(Boolean) } : item))} placeholder="Ex. Coton, Lin, Polyester" /></label>}
+                <label className="checkbox-field"><input type="checkbox" checked={field.required} onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, required: event.target.checked } : item))} /> Obligatoire</label>
+                <button type="button" className="table-action danger" onClick={() => setAttributeTemplates((items) => items.filter((_, i) => i !== index))}>Supprimer</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       <FormActions onCancel={onCancel} />
     </form>
   );
@@ -1723,11 +1814,13 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
 }) {
   const variant = product?.variants[0];
   const [files, setFiles] = useState<File[]>([]);
+  const [shopCategories, setShopCategories] = useState<Array<{id:string;name:string;parentId:string|null}>>([]);
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(Boolean(product?.slug));
   const [validationError, setValidationError] = useState('');
   const [form, setForm] = useState({
     shopId: product?.shopId ?? shops[0]?.id ?? '',
     categoryId: product?.categoryId ?? '',
+    shopCategoryId: product?.shopCategoryId ?? '',
     name: product?.name ?? '',
     slug: product?.slug ?? '',
     description: product?.description ?? '',
@@ -1736,10 +1829,26 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
     price: Number(variant?.price ?? 0),
     stockQty: variant?.stockQty ?? 0,
   });
+  const [attributeValues, setAttributeValues] = useState<Record<string, string>>(
+    Object.fromEntries(Object.entries(product?.attributes ?? {}).map(([key, value]) => [key, String(value ?? '')])),
+  );
+  const [draftVariants, setDraftVariants] = useState<Array<{ size: string; color: string; sku: string; price: number; stockQty: number }>>(
+    product ? [] : [{ size: '', color: '', sku: '', price: Number(variant?.price ?? 1), stockQty: variant?.stockQty ?? 0 }],
+  );
+  const updateDraftVariant = (index: number, patch: Partial<(typeof draftVariants)[number]>) =>
+    setDraftVariants((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+
+  useEffect(() => { const shopId = product?.shopId ?? form.shopId; if (!shopId) { setShopCategories([]); return; } let active = true; void apiRequest<Array<{id:string;name:string;parentId:string|null}>>(`/shops/${shopId}/categories`).then(items => { if (active) setShopCategories(items); }).catch(() => { if (active) setShopCategories([]); }); return () => { active = false; }; }, [product?.shopId, form.shopId]);
+
   const selectedShop = shops.find(
     (shop) => shop.id === (product?.shopId ?? form.shopId),
   );
-  const makeSlug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+  const selectedCategory = categories.find((category) => category.id === form.categoryId);
+  const categoryFields: CategoryAttributeTemplate[] = (selectedCategory?.attributeTemplates ?? []).map((field, index) =>
+    typeof field === 'string'
+      ? { key: makeSlug(field).replace(/-/g, '_') || `champ_${index + 1}`, label: field, type: 'text', required: false }
+      : field,
+  );
   const submit = async () => {
     const normalizedName = form.name.trim();
     const finalSlug = (form.slug.trim() || makeSlug(normalizedName)).slice(0, 120);
@@ -1751,6 +1860,27 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
       setValidationError('Le slug doit contenir au moins 2 caractères. Saisissez un nom de produit valide.');
       return;
     }
+    const missingRequired = categoryFields.find((field) => field.required && !String(attributeValues[field.key] ?? '').trim());
+    if (missingRequired) {
+      setValidationError(`Le champ « ${missingRequired.label} » est obligatoire pour cette catégorie.`);
+      return;
+    }
+    if (!product) {
+      if (!draftVariants.length) {
+        setValidationError('Ajoutez au moins une variante au produit.');
+        return;
+      }
+      const skus = draftVariants.map((item) => item.sku.trim().toLowerCase()).filter(Boolean);
+      if (new Set(skus).size !== skus.length) {
+        setValidationError('Chaque variante doit avoir un SKU différent.');
+        return;
+      }
+      const invalidVariant = draftVariants.find((item) => !Number.isFinite(item.price) || item.price <= 0 || !Number.isInteger(item.stockQty) || item.stockQty < 0);
+      if (invalidVariant) {
+        setValidationError('Vérifiez le prix et le stock de chaque variante.');
+        return;
+      }
+    }
     setValidationError('');
     const uploaded = product ? [] : await uploadImages(files);
     if (product) {
@@ -1760,18 +1890,22 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
         description: form.description,
         minOrderQty: Number(form.minOrderQty),
         isPublished: form.isPublished,
-        categoryId: form.categoryId || null,
+        categoryId: form.categoryId,
+        shopCategoryId: form.shopCategoryId || null,
+        attributes: attributeValues,
       });
     } else {
       onSubmit({
         shopId: form.shopId,
-        categoryId: form.categoryId || undefined,
+        categoryId: form.categoryId,
+        shopCategoryId: form.shopCategoryId || undefined,
+        attributes: attributeValues,
         name: form.name.trim(),
         slug: finalSlug,
         description: form.description.trim(),
         minOrderQty: Number(form.minOrderQty),
         isPublished: form.isPublished,
-        variants: [{ price: Number(form.price), stockQty: Number(form.stockQty) }],
+        variants: draftVariants.map((item) => ({ ...item, size: item.size.trim(), color: item.color.trim(), sku: item.sku.trim() })),
         images: uploaded.map((image, position) => ({ url: image.url, position })),
       });
     }
@@ -1781,11 +1915,56 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
       {validationError && <div className="form-wide error-box" role="alert">{validationError}</div>}
       {!product && <label>Boutique<select required value={form.shopId} onChange={(e) => setForm({ ...form, shopId: e.target.value })}>{shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></label>}
       <label>Nom<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, ...(!slugManuallyEdited ? { slug: makeSlug(e.target.value) } : {}) })} /></label>
-      <label>Catégorie<select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}><option value="">Non classé</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parent ? `${category.parent.name} / ` : ''}{category.name}</option>)}</select></label>
+      <label>Catégorie globale<select required value={form.categoryId} onChange={(e) => { setForm({ ...form, categoryId: e.target.value }); setAttributeValues({}); }}><option value="">Sélectionner une catégorie</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parent ? `${category.parent.name} / ` : ''}{category.name}</option>)}</select></label><label>Sous-catégorie de la boutique (facultatif)<select value={form.shopCategoryId} onChange={e=>setForm({...form,shopCategoryId:e.target.value})}><option value="">Aucune</option>{shopCategories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
       <label>Slug<input value={form.slug} onChange={(e) => { setSlugManuallyEdited(true); setForm({ ...form, slug: e.target.value }); }} placeholder="Généré automatiquement depuis le nom" /></label>
       <label>Quantité minimale<input type="number" min={1} value={form.minOrderQty} onChange={(e) => setForm({ ...form, minOrderQty: Number(e.target.value) })} /></label>
-      {!product && <><label>Prix<input type="number" min={1} required value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} /></label><label>Stock<input type="number" min={0} required value={form.stockQty} onChange={(e) => setForm({ ...form, stockQty: Number(e.target.value) })} /></label></>}
-      <label className="form-wide">Description<textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+      {!product && (
+        <div className="form-wide">
+          <div className="section-heading">
+            <div><strong>Déclinaisons et variantes</strong><small>Chaque ligne représente une combinaison achetable (ex. taille + couleur), avec son propre SKU, prix et stock.</small></div>
+            <button type="button" className="ghost-btn" onClick={() => setDraftVariants((items) => [...items, { size: '', color: '', sku: '', price: 1, stockQty: 0 }])}>Ajouter une variante</button>
+          </div>
+          <div className="list-stack">
+            {draftVariants.map((item, index) => (
+              <div className="variant-editor" key={index}>
+                <strong>Variante {index + 1}</strong>
+                <label>Taille / capacité<input value={item.size} placeholder="Ex. M, 128 Go" onChange={(e) => updateDraftVariant(index, { size: e.target.value })} /></label>
+                <label>Couleur<input value={item.color} placeholder="Ex. Noir" onChange={(e) => updateDraftVariant(index, { color: e.target.value })} /></label>
+                <label>SKU (facultatif)<input value={item.sku} placeholder="Référence unique" onChange={(e) => updateDraftVariant(index, { sku: e.target.value })} /></label>
+                <label>Prix (FCFA)<input type="number" min={1} step="1" required value={item.price} onChange={(e) => updateDraftVariant(index, { price: Number(e.target.value) })} /></label>
+                <label>Stock<input type="number" min={0} step="1" required value={item.stockQty} onChange={(e) => updateDraftVariant(index, { stockQty: Number(e.target.value) })} /></label>
+                <button type="button" className="table-action danger" disabled={draftVariants.length <= 1} onClick={() => setDraftVariants((items) => items.filter((_, itemIndex) => itemIndex !== index))}>Retirer cette variante</button>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      {categoryFields.length > 0 && (
+        <div className="form-wide">
+          <div className="section-heading"><div><strong>Caractéristiques du produit</strong><small>Champs définis pour la catégorie {selectedCategory?.name}.</small></div></div>
+          <div className="crud-form">
+            {categoryFields.map((field) => (
+              <label key={field.key}>
+                {field.label}{field.required ? ' *' : ''}
+                {field.type === 'select' ? (
+                  <select required={field.required} value={attributeValues[field.key] ?? ''} onChange={(event) => setAttributeValues((values) => ({ ...values, [field.key]: event.target.value }))}>
+                    <option value="">Sélectionner</option>
+                    {(field.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                ) : field.type === 'boolean' ? (
+                  <select required={field.required} value={attributeValues[field.key] ?? ''} onChange={(event) => setAttributeValues((values) => ({ ...values, [field.key]: event.target.value }))}>
+                    <option value="">Sélectionner</option><option value="true">Oui</option><option value="false">Non</option>
+                  </select>
+                ) : (
+                  <input type={field.type === 'number' ? 'number' : 'text'} required={field.required} value={attributeValues[field.key] ?? ''} onChange={(event) => setAttributeValues((values) => ({ ...values, [field.key]: event.target.value }))} />
+                )}
+                {field.type === 'number' && field.unit && <small>Unité : {field.unit}</small>}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+            <label className="form-wide">Description<textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
       {!product && <label className="form-wide">Images du produit (plusieurs possibles)<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} /></label>}
       {!product && files.length > 0 && <ImagePreviews files={files} />}
       <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isPublished && !isShopAvailable(selectedShop)} onChange={(e) => setForm({ ...form, isPublished: e.target.checked })} /> Publier</label>

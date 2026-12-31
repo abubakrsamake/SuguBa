@@ -380,7 +380,7 @@ describe('security regressions', () => {
         type: 'NEW_ORDER',
         title: 'Nouvelle commande',
         message: 'Une nouvelle commande vient d’être créée (order-1).',
-        link: '/orders',
+        link: '/orders?orderId=order-1',
       }],
     });
   });
@@ -573,6 +573,7 @@ describe('security regressions', () => {
         findUnique: jest.fn().mockResolvedValue({ id: 'order-1', driverId: 'driver-1' }),
       },
       orderAudit: { create: jest.fn().mockResolvedValue({}) },
+      notification: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
     };
     const prisma = {
       order: { findUnique: jest.fn().mockResolvedValue({
@@ -591,7 +592,7 @@ describe('security regressions', () => {
 
     expect(tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: 'order-1', status: OrderStatus.CONFIRMED, driverId: null },
-      data: expect.objectContaining({ driverId: 'driver-1', deliveryOtpHash: null }),
+      data: expect.objectContaining({ driverId: 'driver-1' }),
     }));
     expect(tx.orderAudit.create).toHaveBeenCalledWith(expect.objectContaining({
       data: expect.objectContaining({

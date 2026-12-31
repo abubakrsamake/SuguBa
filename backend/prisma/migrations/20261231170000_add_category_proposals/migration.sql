@@ -1,0 +1,8 @@
+CREATE TYPE "CategoryProposalStatus" AS ENUM ('PENDING','APPROVED','REJECTED');
+CREATE TABLE "category_proposals" ("id" TEXT NOT NULL,"shopId" TEXT NOT NULL,"createdById" TEXT NOT NULL,"reviewedById" TEXT,"name" TEXT NOT NULL,"slug" TEXT NOT NULL,"description" TEXT,"status" "CategoryProposalStatus" NOT NULL DEFAULT 'PENDING',"reviewNote" TEXT,"categoryId" TEXT,"createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,"updatedAt" TIMESTAMP(3) NOT NULL,"reviewedAt" TIMESTAMP(3),CONSTRAINT "category_proposals_pkey" PRIMARY KEY ("id"));
+CREATE INDEX "category_proposals_status_createdAt_idx" ON "category_proposals"("status","createdAt");
+CREATE INDEX "category_proposals_shopId_createdAt_idx" ON "category_proposals"("shopId","createdAt");
+ALTER TABLE "category_proposals" ADD CONSTRAINT "category_proposals_shopId_fkey" FOREIGN KEY ("shopId") REFERENCES "shops"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "category_proposals" ADD CONSTRAINT "category_proposals_createdById_fkey" FOREIGN KEY ("createdById") REFERENCES "users"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "category_proposals" ADD CONSTRAINT "category_proposals_reviewedById_fkey" FOREIGN KEY ("reviewedById") REFERENCES "users"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+ALTER TABLE "category_proposals" ADD CONSTRAINT "category_proposals_categoryId_fkey" FOREIGN KEY ("categoryId") REFERENCES "categories"("id") ON DELETE SET NULL ON UPDATE CASCADE;

@@ -177,6 +177,56 @@ export class ProductsService {
     return product;
   }
 
+  async listQuestions(productId: string) {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, isPublished: true, shop: publicShopWhere() },
+      select: { id: true },
+    });
+    if (!product) throw new NotFoundException('Produit public introuvable.');
+    return this.prisma.productQuestion.findMany({
+      where: { productId },
+      select: {
+        id: true, question: true, answer: true, createdAt: true, answeredAt: true,
+        author: { select: { name: true } },
+        answerer: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async askQuestion(user: RequestUser, productId: string, question: string) {
+    if (user.role !== Role.CLIENT) throw new ForbiddenException('Seuls les clients peuvent poser une question.');
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, isPublished: true, shop: publicShopWhere() },
+      select: { id: true },
+    });
+    if (!product) throw new NotFoundException('Produit public introuvable.');
+    return this.prisma.productQuestion.create({
+      data: { productId, authorId: user.id, question },
+      select: { id: true, question: true, answer: true, createdAt: true, answeredAt: true, author: { select: { name: true } }, answerer: { select: { name: true } } },
+    });
+  }
+
+  async answerQuestion(user: RequestUser, productId: string, questionId: string, answer: string) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { id: true, shopId: true },
+    });
+    if (!product) throw new NotFoundException('Produit introuvable.');
+    await assertShopPermission(this.prisma, user, product.shopId, PERMISSIONS.products.change_product);
+    const question = await this.prisma.productQuestion.findFirst({
+      where: { id: questionId, productId },
+      select: { id: true },
+    });
+    if (!question) throw new NotFoundException('Question introuvable pour ce produit.');
+    return this.prisma.productQuestion.update({
+      where: { id: questionId },
+      data: { answer, answererId: user.id, answeredAt: new Date() },
+      select: { id: true, question: true, answer: true, createdAt: true, answeredAt: true, author: { select: { name: true } }, answerer: { select: { name: true } } },
+    });
+  }
+
   async create(user: RequestUser, dto: CreateProductDto) {
     const shop = dto.shopId
       ? { id: dto.shopId }
@@ -190,6 +240,10 @@ export class ProductsService {
     });
 
     if (!shopWithProducts) throw new NotFoundException('Boutique introuvable.');
+
+    const globalCategory = await this.prisma.category.findUnique({ where: { id: dto.categoryId } });
+    if (!globalCategory) throw new BadRequestException('Une catégorie globale valide est obligatoire.');
+    if (dto.shopCategoryId) { const sc = await this.prisma.shopCategory.findUnique({ where: { id: dto.shopCategoryId } }); if (!sc || sc.shopId !== shop.id) throw new BadRequestException('La sous-catégorie doit appartenir à la boutique du produit.'); }
 
     const slugExists = await this.prisma.product.findFirst({
       where: { shopId: shop.id, slug: dto.slug },
@@ -214,10 +268,12 @@ export class ProductsService {
     const createdProduct = await this.prisma.product.create({
       data: {
         shopId: shop.id,
-        categoryId: dto.categoryId || null,
+        categoryId: dto.categoryId,
+        shopCategoryId: dto.shopCategoryId || null,
         name: dto.name,
         slug: dto.slug,
         description: dto.description ?? null,
+        attributes: (dto.attributes ?? {}) as Prisma.InputJsonValue,
         minOrderQty: dto.minOrderQty ?? 1,
         isPublished: dto.isPublished ?? false,
         variants: {
@@ -247,7 +303,7 @@ export class ProductsService {
       type: 'PRODUCT_CREATED',
       title: 'Nouveau produit',
       message: `Le produit « ${createdProduct.name} » a été ajouté au catalogue.`,
-      link: '/products',
+      link: `/products?productId=${createdProduct.id}`,
     });
     return createdProduct;
   }
@@ -262,6 +318,10 @@ export class ProductsService {
     await assertShopPermission(this.prisma, user, product.shopId, PERMISSIONS.products.change_product);
 
 
+    const nextCategoryId = dto.categoryId ?? product.categoryId;
+    if (!nextCategoryId) throw new BadRequestException('Une catégorie globale valide est obligatoire.');
+    if (dto.categoryId && !(await this.prisma.category.findUnique({ where: { id: dto.categoryId } }))) throw new BadRequestException('Catégorie globale introuvable.');
+    if (dto.shopCategoryId) { const sc = await this.prisma.shopCategory.findUnique({ where: { id: dto.shopCategoryId } }); if (!sc || sc.shopId !== product.shopId) throw new BadRequestException('La sous-catégorie doit appartenir à la boutique du produit.'); }
     if (dto.slug) {
       const slugExists = await this.prisma.product.findFirst({
         where: { shopId: product.shopId, slug: dto.slug },
@@ -275,9 +335,11 @@ export class ProductsService {
       where: { id: productId },
       data: {
         categoryId: dto.categoryId ?? undefined,
+        shopCategoryId: dto.shopCategoryId === undefined ? undefined : dto.shopCategoryId,
         name: dto.name,
         slug: dto.slug,
         description: dto.description,
+        attributes: dto.attributes === undefined ? undefined : dto.attributes as Prisma.InputJsonValue,
         minOrderQty: dto.minOrderQty,
         isPublished: dto.isPublished,
       },
@@ -290,7 +352,7 @@ export class ProductsService {
         message: dto.isPublished
           ? `Le produit « ${updatedProduct.name} » est maintenant publié.`
           : `Le produit « ${updatedProduct.name} » n’est plus publié.`,
-        link: '/products',
+        link: `/products?productId=${updatedProduct.id}`,
       });
     }
     return updatedProduct;
@@ -353,8 +415,13 @@ export class ProductsService {
       throw new NotFoundException('Variante introuvable.');
     }
 
-    if (dto.sku && dto.sku !== variant.sku) {
-      const existingSku = await this.prisma.productVariant.findUnique({ where: { sku: dto.sku } });
+    const normalizedSku = dto.sku !== undefined
+      ? (dto.sku.trim() || null)
+      : variant.sku;
+    if (normalizedSku && normalizedSku !== variant.sku) {
+      const existingSku = await this.prisma.productVariant.findUnique({
+        where: { sku: normalizedSku },
+      });
       if (existingSku && existingSku.id !== variant.id) {
         throw new ConflictException('Ce SKU est déjà utilisé.');
       }
@@ -365,9 +432,9 @@ export class ProductsService {
     const updatedVariant = await this.prisma.productVariant.update({
       where: { id: variantId },
       data: {
-        size: dto.size ?? variant.size,
-        color: dto.color ?? variant.color,
-        sku: dto.sku ?? variant.sku,
+        size: dto.size !== undefined ? (dto.size.trim() || null) : variant.size,
+        color: dto.color !== undefined ? (dto.color.trim() || null) : variant.color,
+        sku: normalizedSku,
         price,
         stockQty: dto.stockQty ?? variant.stockQty,
         pricingMode: dto.pricingMode,

@@ -7,6 +7,26 @@ import { getEffectiveShopPermissions } from '../lib/permissions';
 export class NotificationsService {
   constructor(private readonly prisma: PrismaService) {}
 
+  async registerDevice(user: RequestUser, input: { token: string; platform: string; deviceId?: string }) {
+    const token = input.token.trim();
+    const existing = await this.prisma.pushDevice.findUnique({ where: { token }, select: { id: true, userId: true } });
+    if (existing && existing.userId !== user.id) {
+      await this.prisma.pushDevice.update({ where: { token }, data: { userId: user.id, platform: input.platform, deviceId: input.deviceId ?? null, lastSeenAt: new Date(), revokedAt: null } });
+    } else {
+      await this.prisma.pushDevice.upsert({
+        where: { token },
+        create: { userId: user.id, token, platform: input.platform, deviceId: input.deviceId },
+        update: { platform: input.platform, deviceId: input.deviceId ?? null, lastSeenAt: new Date(), revokedAt: null },
+      });
+    }
+    return { success: true };
+  }
+
+  async revokeDevice(user: RequestUser, token: string) {
+    await this.prisma.pushDevice.updateMany({ where: { userId: user.id, token, revokedAt: null }, data: { revokedAt: new Date() } });
+    return { success: true };
+  }
+
   async list(user: RequestUser) {
     const [items, unreadCount] = await Promise.all([
       this.prisma.notification.findMany({

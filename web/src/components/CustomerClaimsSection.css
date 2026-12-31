@@ -1,0 +1,45 @@
+.customer-claims-page{max-width:1120px;margin:0 auto;padding:12px 22px 48px;color:#18231f}.claims-breadcrumb{display:flex;align-items:center;gap:9px;margin:0 0 18px;font-size:12px;color:#738079}.claims-breadcrumb button{padding:0;background:none;color:inherit;font-size:12px;font-weight:500}.claims-breadcrumb strong{color:#26352e}.customer-claims-layout{display:grid;grid-template-columns:minmax(0,1.85fr) minmax(270px,.92fr);gap:16px;align-items:start}.claims-form-card,.claims-side-card,.claims-login{background:#fff;border:1px solid #e5ebe7;border-radius:10px;box-shadow:0 4px 18px rgba(22,49,36,.045)}.claims-form-card{padding:20px 22px}.claims-kicker{display:inline-flex;padding:4px 9px;border-radius:20px;background:#fff1ed;color:#a84735;font-size:11px;font-weight:700}.claims-form-card h1,.claims-login h1{font-size:23px;line-height:1.25;margin:8px 0 4px;letter-spacing:-.45px}.claims-intro{font-size:12px;color:#65736b;margin-bottom:16px}.claims-field{display:flex;flex-direction:column;gap:5px;margin:0 0 12px;font-size:12px;font-weight:650;color:#26342d}.claims-field b{color:#c45136}.claims-field input:not([type=file]),.claims-field select,.claims-field textarea{width:100%;border:1px solid #d9e1dc;border-radius:7px;background:#fff;padding:9px 10px;color:#27352e;font:inherit;font-weight:400;font-size:12px;min-height:37px}.claims-field textarea{resize:vertical;min-height:86px;line-height:1.5}.claims-field input:focus,.claims-field select:focus,.claims-field textarea:focus{outline:2px solid rgba(18,105,78,.14);border-color:#147453}.claims-order-status{display:flex;justify-content:space-between;margin:-5px 0 12px;padding:7px 10px;background:#fff9e8;border-radius:6px;color:#79601c;font-size:11px}.claims-file-input{display:none}.claims-upload-zone{width:100%;min-height:72px;border:1px dashed #cbd7cf;border-radius:8px;background:#fbfcfb;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;color:#506258;padding:10px;font-size:11px}.claims-upload-zone span{font-size:18px;color:#147453}.claims-upload-zone small{font-weight:400;color:#87938c}.claims-file-list{display:flex;gap:6px;flex-wrap:wrap;margin-top:7px}.claims-file-list>span{display:flex;align-items:center;gap:8px;background:#f2f6f3;border:1px solid #e1e9e3;padding:5px 8px;border-radius:6px;font-size:10px}.claims-file-list button{padding:0;background:none;color:#9b4334;font-size:15px}.claims-resolution{border:0;border-top:1px solid #edf0ed;margin:14px 0 12px;padding:12px 0 0;display:flex;gap:8px 16px;flex-wrap:wrap}.claims-resolution legend{font-size:12px;font-weight:700;padding:0 0 8px}.claims-resolution label{display:flex;align-items:center;gap:5px;font-size:11px;color:#3e4d44}.claims-resolution input{accent-color:#126b4e}.claims-submit,.claims-login>button{width:100%;border-radius:7px;background:#075b43;color:#fff;padding:11px 14px;font-size:12px;font-weight:700}.claims-submit:hover,.claims-login>button:hover{background:#064a37}.claims-privacy{text-align:center;font-size:10px;color:#7c8981;margin-top:9px}.claims-sidebar{display:flex;flex-direction:column;gap:14px}.claims-side-card{padding:16px}.claims-side-card h2{font-size:13px;font-weight:750;margin:0 0 10px}.claims-side-card ol{margin:0 0 14px;padding-left:19px;font-size:11px;line-height:1.9;color:#34433a}.claims-side-card>p{border-top:1px solid #edf0ed;padding-top:10px;font-size:10px;line-height:1.6;color:#68756d}.claims-side-card>p strong{font-size:11px;color:#263b30}.claims-previous{display:flex;flex-direction:column;gap:8px}.claims-history-item{position:relative;border:1px solid #e8eeea;border-radius:7px;padding:9px 10px;display:flex;flex-direction:column;gap:4px}.claims-history-item small{font-size:9px;color:#7b8880}.claims-history-item>strong{font-size:11px;color:#28372f}.claims-history-item time{position:absolute;right:9px;bottom:9px;font-size:9px;color:#7b8880}.claims-status{align-self:flex-start;border-radius:20px;padding:3px 7px;font-size:9px;background:#fff5dc;color:#85631b}.claims-status.status-resolved,.claims-status.status-closed{background:#e8f6ed;color:#27704b}.claims-status.status-rejected{background:#fff0ed;color:#a34739}.claims-history-item p{font-size:10px;color:#59675e;padding-right:30px}.claims-muted{font-size:11px;color:#859188}.claims-alert{padding:9px 11px;border-radius:7px;font-size:11px;margin:0 0 12px}.claims-alert.error{background:#fff0ed;color:#a43e31}.claims-alert.success{background:#eaf7ee;color:#256d45}.claims-login{max-width:520px;margin:70px auto;padding:28px;text-align:center}.claims-login p{font-size:13px;color:#64736a;margin:8px 0 20px}.claims-login>button{max-width:200px}@media(max-width:760px){.customer-claims-page{padding:10px 12px 32px}.customer-claims-layout{grid-template-columns:1fr}.claims-form-card{padding:16px}.claims-resolution{flex-direction:column}.claims-side-card{padding:14px}}
+
+/* Layout alignment and independently scrollable information panels. */
+.customer-claims-page{width:100%;max-width:1440px;box-sizing:border-box;margin:0 auto;padding:12px clamp(16px,4vw,56px) 48px;color:#18231f}
+.customer-claims-layout{grid-template-columns:minmax(0,1.85fr) minmax(280px,.92fr);gap:18px;align-items:start}
+.claims-form-card,.claims-side-card{min-width:0}
+.claims-sidebar{min-width:0}
+@media(max-width:760px){.customer-claims-page{padding:10px 12px 32px}}
+
+/* Keep the claims page inside the same centered storefront content container
+   as Catalogue and Boutiques, without an oversized inner gutter. */
+.customer-claims-page{width:100%;max-width:1280px;box-sizing:border-box;margin:0 auto;padding:12px 24px 48px;color:#18231f}
+.customer-claims-layout{grid-template-columns:minmax(0,1.85fr) minmax(270px,.92fr);gap:18px;align-items:start}
+.claims-form-card,.claims-side-card{min-width:0}
+.claims-form-card{padding:20px 22px}
+.claims-sidebar{min-width:0}
+@media(max-width:760px){.customer-claims-page{padding:10px 12px 32px}.customer-claims-layout{grid-template-columns:minmax(0,1fr)}.claims-form-card{padding:16px}}
+
+
+/* Claims page inherits the exact same content width and gutters as Catalogue
+   and Boutiques from .page-shell.storefront-shell. */
+.storefront-shell .customer-claims-page{
+  width:100%!important;
+  max-width:none!important;
+  margin:0!important;
+  padding:12px 0 48px!important;
+  box-sizing:border-box;
+}
+@media(max-width:760px){
+  .storefront-shell .customer-claims-page{padding:10px 0 32px!important}
+}
+
+
+/* Use the shared .storefront-shell container exactly like Orders.
+   Do not nest another centered/narrow container inside the global shell. */
+.storefront-shell .customer-claims-page{
+  width:100%!important;
+  max-width:none!important;
+  margin:18px 0 64px!important;
+  padding:0!important;
+  box-sizing:border-box!important;
+}
+@media(max-width:560px){
+  .storefront-shell .customer-claims-page{margin:14px 0 40px!important;padding:0!important}
+}

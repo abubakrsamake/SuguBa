@@ -25,6 +25,6 @@ import { ResendEmailOtpProvider } from './resend-email-otp.provider';
   ],
   controllers: [AuthController],
   providers: [AuthService, JwtStrategy, GoogleIdentityService, EmailOtpService, ResendEmailOtpProvider],
-  exports: [AuthService, JwtModule],
+  exports: [AuthService, JwtModule, JwtStrategy],
 })
 export class AuthModule {}

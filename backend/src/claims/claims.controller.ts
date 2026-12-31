@@ -1,8 +1,10 @@
 import {
   Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe,
-  Patch, Post, Query, SetMetadata, UseGuards,
+  Patch, Post, Query, SetMetadata, UseGuards, StreamableFile,
 } from '@nestjs/common';
 import { ClaimCategory, ClaimPriority, ClaimStatus, Role } from '@prisma/client';
+import { readFile } from 'fs/promises';
+import { join } from 'path';
 import { z } from 'zod';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
@@ -63,6 +65,21 @@ export class ClaimsController {
   findOne(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
     this.assertView(user);
     return this.claims.findOne(id);
+  }
+
+  @Get(':id/attachments/:attachmentId')
+  async downloadAttachment(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('attachmentId', ParseUUIDPipe) attachmentId: string,
+  ) {
+    this.assertView(user);
+    const attachment = await this.claims.getAttachment(id, attachmentId);
+    const file = await readFile(join(process.cwd(), 'private-claims', attachment.storageKey));
+    return new StreamableFile(file, {
+      type: attachment.mimeType,
+      disposition: `attachment; filename*=UTF-8''${encodeURIComponent(attachment.originalName)}`,
+    });
   }
 
   @Patch(':id/assignment')

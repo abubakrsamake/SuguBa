@@ -47,6 +47,33 @@ export class ProductsController {
     return this.productsService.listMerchantProducts(user, query);
   }
 
+  @Get(':id/questions')
+  @RequireRoles(Role.ADMIN, Role.MERCHANT, Role.CLIENT)
+  async listQuestions(@Param('id', ParseUUIDPipe) id: string) {
+    return this.productsService.listQuestions(id);
+  }
+
+  @Post(':id/questions')
+  async askQuestion(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({ question: z.string().trim().min(5).max(1000) })))
+    body: { question: string },
+  ) {
+    return this.productsService.askQuestion(user, id, body.question);
+  }
+
+  @Patch(':id/questions/:questionId')
+  async answerQuestion(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('questionId', ParseUUIDPipe) questionId: string,
+    @Body(new ZodValidationPipe(z.object({ answer: z.string().trim().min(2).max(2000) })))
+    body: { answer: string },
+  ) {
+    return this.productsService.answerQuestion(user, id, questionId, body.answer);
+  }
+
   @Post()
   async create(@CurrentUser() user: RequestUser, @Body(new ZodValidationPipe(createProductSchema)) dto: CreateProductDto) {
     return this.productsService.create(user, dto);

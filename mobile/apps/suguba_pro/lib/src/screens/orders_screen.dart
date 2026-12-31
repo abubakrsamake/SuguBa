@@ -9,8 +9,9 @@ import 'package:suguba_shared/suguba_shared.dart';
 import '../providers.dart';
 
 class MerchantOrdersScreen extends ConsumerStatefulWidget {
-  const MerchantOrdersScreen({required this.shopId, super.key});
+  const MerchantOrdersScreen({required this.shopId, this.initialOrderId, super.key});
   final String shopId;
+  final String? initialOrderId;
   @override
   ConsumerState<MerchantOrdersScreen> createState() =>
       _MerchantOrdersScreenState();
@@ -28,7 +29,11 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
   @override
   void initState() {
     super.initState();
-    Future.microtask(_load);
+    Future.microtask(() async {
+      await _load();
+      final orderId = widget.initialOrderId;
+      if (orderId != null && orderId.isNotEmpty && mounted) await _detail(orderId);
+    });
   }
 
   @override
@@ -61,15 +66,13 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
           );
       if (mounted && requestId == _requestId) {
         setState(() {
-          _orders = (result['items'] as List)
-              .map((e) => Map<String, dynamic>.from(e as Map))
-              .toList();
-          _total = (result['total'] as num).toInt();
+          _orders = _mapList(result['items']);
+          _total = _intValue(result['total']);
         });
       }
-    } on ApiException catch (error) {
+    } catch (error) {
       if (mounted && requestId == _requestId) {
-        setState(() => _error = error.message);
+        setState(() => _error = error is ApiException ? error.message : 'Impossible de charger les commandes.');
       }
     } finally {
       if (mounted && requestId == _requestId) setState(() => _loading = false);
@@ -85,10 +88,8 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
             parser: (data) => Map<String, dynamic>.from(data as Map),
           );
       if (!mounted) return;
-      final customer = Map<String, dynamic>.from(order['customer'] as Map);
-      final items = (order['items'] as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
+      final customer = _mapValue(order['customer']);
+      final items = _mapList(order['items']);
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -109,18 +110,32 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
                   Text('Instructions : ${order['notes']}'),
                 const Divider(),
                 for (final item in items)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
-                    title: Text('${(item['product'] as Map)['name']}'),
-                    subtitle: Text(
-                      '${[(item['variant'] as Map)['size'], (item['variant'] as Map)['color']].whereType<String>().join(' / ')} · ${item['quantity']} × ${formatFcfa(double.parse('${item['unitPrice']}'))}',
-                    ),
-                    trailing: Text(
-                      formatFcfa(double.parse('${item['totalPrice']}')),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${(item['product'] as Map)['name']}',
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${[(item['variant'] as Map)['size'], (item['variant'] as Map)['color']].whereType<String>().join(' / ')} · ${item['quantity']} × ${formatFcfa(_numberValue(item['unitPrice']))}',
+                          softWrap: true,
+                        ),
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: Text(
+                            formatFcfa(_numberValue(item['totalPrice'])),
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 Text(
-                  'Total : ${formatFcfa(double.parse('${order['totalAmount']}'))}',
+                  'Total : ${formatFcfa(_numberValue(order['totalAmount']))}',
                 ),
               ],
             ),
@@ -133,8 +148,8 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
           ],
         ),
       );
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = error is ApiException ? error.message : 'Impossible d’afficher le détail de cette commande.');
     }
   }
 
@@ -385,6 +400,14 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
     );
   }
 }
+
+Map<String, dynamic> _mapValue(dynamic value) => value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+List<Map<String, dynamic>> _mapList(dynamic value) => value is List ? value.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList() : <Map<String, dynamic>>[];
+
+int _intValue(dynamic value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
+
+double _numberValue(dynamic value) => value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '') ?? 0;
 
 String _statusLabel(String status) => switch (status) {
   'PENDING' => 'En attente',

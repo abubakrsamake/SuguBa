@@ -328,3 +328,120 @@ select:focus, input:focus, textarea:focus { border-color:var(--sg-gold); }
   .admin-topbar .topbar-actions { width: 100%; }
 }
 
+/* Modales admin : empêcher les collisions et uniformiser les contrôles */
+.modal-backdrop {
+  padding: clamp(10px, 2.5vw, 28px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.modal-card {
+  display: flex;
+  flex-direction: column;
+  width: min(900px, 100%);
+  max-height: min(88dvh, 920px);
+  min-height: 0;
+  overflow: hidden;
+  border: 1px solid var(--sg-border);
+  border-radius: 18px;
+}
+.modal-header {
+  flex: 0 0 auto;
+  gap: 16px;
+  padding: 16px 20px;
+}
+.modal-header h3 {
+  min-width: 0;
+  flex: 1 1 auto;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+  font-size: 1.08rem;
+}
+.modal-header button {
+  flex: 0 0 36px;
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
+}
+.modal-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: clamp(14px, 2.2vw, 22px);
+}
+.modal-body,
+.modal-body * {
+  min-width: 0;
+}
+.modal-body p,
+.modal-body h4,
+.modal-body small,
+.modal-body label,
+.modal-body span,
+.modal-body strong,
+.modal-body td,
+.modal-body th {
+  overflow-wrap: anywhere;
+}
+.crud-form {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: 14px 16px;
+}
+.crud-form label,
+.variant-editor label,
+.modal-body .inline-field {
+  min-width: 0;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.crud-form input,
+.crud-form select,
+.crud-form textarea,
+.variant-editor input,
+.modal-body input:not([type="checkbox"]):not([type="radio"]),
+.modal-body select,
+.modal-body textarea {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  min-height: 42px;
+  padding: 9px 11px;
+  font-size: .9rem;
+  line-height: 1.35;
+}
+.crud-form textarea,
+.modal-body textarea {
+  min-height: 88px;
+}
+.form-actions {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+}
+.modal-body .primary-btn,
+.modal-body .ghost-btn,
+.modal-body .filter-button,
+.modal-body .table-action {
+  min-height: 38px;
+  padding: 8px 13px;
+  line-height: 1.25;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.permission-picker {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 680px) {
+  .modal-backdrop { place-items: start center; padding: 10px; }
+  .modal-card { width: 100%; max-height: calc(100dvh - 20px); border-radius: 14px; }
+  .modal-header { padding: 13px 15px; }
+  .modal-body { padding: 14px; }
+  .crud-form,
+  .permission-picker { grid-template-columns: minmax(0, 1fr); }
+  .crud-form .form-wide { grid-column: auto; }
+  .form-actions { justify-content: stretch; }
+  .form-actions > button { flex: 1 1 120px; }
+}
+

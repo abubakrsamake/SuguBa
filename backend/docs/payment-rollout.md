@@ -21,11 +21,11 @@ Mais la création de commande refuse actuellement `CASH_ON_DELIVERY`, et le DTO 
 1. Le client crée la commande avec `CASH_ON_DELIVERY`. Aucune date `paidAt` n'est définie à la création.
 2. Le commerçant accepte la commande ; celle-ci peut être affectée à un livreur.
 3. Le livreur collecte le montant exact en espèces au moment de la remise.
-4. Le flux doit enregistrer une déclaration de collecte liée à la commande, au livreur, au montant attendu et à l'heure. Le client confirme ensuite la remise avec le mécanisme de confirmation de livraison existant.
+4. Le flux doit enregistrer une déclaration de collecte liée à la commande, au livreur, au montant attendu et à l'heure. Le client confirme ensuite la réception depuis son compte SuguBa ; en cas de dépôt sans présence, le livreur transmet une photo privée, les coordonnées GPS et son attestation électronique, puis le client confirme ou signale un problème.
 5. Le backend ne marque la commande comme encaissée et ne crée les écritures de règlement qu'après validation de toutes les conditions de collecte et de livraison.
 6. Si la collecte n'est pas confirmée ou si le montant diffère, la commande doit rester en état d'exception et ne doit pas libérer le séquestre.
 
-**À implémenter avant activation :** un état de collecte explicite et idempotent, une autorisation dédiée au livreur affecté, un montant immuable dérivé de la commande (jamais fourni librement par le client), une piste d'audit et des tests de concurrence. La preuve OTP confirme la remise au client ; elle ne prouve pas à elle seule que l'argent a été encaissé.
+**À implémenter avant activation :** un état de collecte explicite et idempotent, une autorisation dédiée au livreur affecté, un montant immuable dérivé de la commande (jamais fourni librement par le client), une piste d'audit et des tests de concurrence. La confirmation hybride établit la remise au client ; elle ne prouve pas à elle seule que l'argent COD a été encaissé.
 
 ### B. Mobile Money manuel
 
@@ -70,7 +70,7 @@ Pour le futur connecteur CinetPay au Mali (`ML`), le périmètre demandé est Or
 
 1. **Modèle Prisma :** ajouter une entité de collecte hors ligne / rapprochement avec statut explicite, mode (`CASH_ON_DELIVERY` ou `MANUAL_MOBILE_MONEY`), montant, devise, référence externe, opérateur, vérificateur, horodatages, motif de rejet et clé d'idempotence unique. Ne pas réutiliser `PaymentTransaction` avec un faux fournisseur.
 2. **Comptabilité :** définir des comptes de grand livre distincts pour espèces et Mobile Money manuel. Pour l'option A, le compte de compensation Mobile Money représente les fonds centralisés par SuguBa ; les sommes dues aux commerçants et la commission SuguBa doivent être ventilées dans le même journal équilibré. La création du séquestre, la libération, les reversements, les annulations et les remboursements doivent rester équilibrés.
-3. **API :** séparer la déclaration de collecte du livreur, la confirmation de réception manuelle par le commerçant / administrateur et la confirmation de livraison par OTP. Vérifier le propriétaire de boutique ou le livreur assigné à chaque route.
+3. **API :** séparer la déclaration de collecte du livreur, la confirmation de réception manuelle par le commerçant / administrateur et la confirmation de livraison hybride. Vérifier le propriétaire de boutique ou le livreur assigné à chaque route.
 4. **Transitions :** permettre les transitions non payées uniquement pour les commandes COD et seulement selon le workflow prévu. Les commandes Mobile Money manuelles restent bloquées jusqu'à vérification par un administrateur autorisé du compte officiel SuguBa. La déclaration client (référence, capture ou numéro expéditeur) ne doit jamais mettre `paidAt` à jour.
 5. **Remboursements :** ne pas appeler le remboursement CinetPay pour les paiements hors ligne. Prévoir un processus manuel audité, avec plafond sur le montant effectivement encaissé.
 6. **Tests :** couvrir permissions, mauvais montant, référence dupliquée, double confirmation, double OTP, annulation avant/après collecte, paiement rejeté, concurrence et cohérence du ledger.

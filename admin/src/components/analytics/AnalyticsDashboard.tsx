@@ -40,14 +40,24 @@ export default function AnalyticsDashboard({user,profile,refresh}:{user:AuthUser
  const [loading,setLoading]=useState(false);
  const [exporting,setExporting]=useState(false);
  const [requestVersion,setRequestVersion]=useState(0);
+ const [lastUpdated,setLastUpdated]=useState<Date|null>(null);
  const path=user.role==='ADMIN'?'/analytics/admin':shopId?`/analytics/shops/${shopId}`:'';
  useEffect(()=>{const shops=profile?.accessibleShops.filter(s=>s.isOwner)??[];setShopId(current=>shops.some(s=>s.shopId===current)?current:shops[0]?.shopId??'');},[profile]);
- useEffect(()=>{if(!path)return;const controller=new AbortController();setLoading(true);setError('');apiRequest<Report>(`${path}?days=${days}`,{signal:controller.signal}).then(setData).catch((err:unknown)=>{if(!controller.signal.aborted)setError(err instanceof Error?err.message:'Statistiques indisponibles.');}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});return()=>controller.abort();},[path,days,refresh,requestVersion]);
+ useEffect(()=>{if(!path)return;const controller=new AbortController();setLoading(true);setError('');apiRequest<Report>(`${path}?days=${days}`,{signal:controller.signal}).then(result=>{setData(result);setLastUpdated(new Date());}).catch((err:unknown)=>{if(!controller.signal.aborted)setError(err instanceof Error?err.message:'Statistiques indisponibles.');}).finally(()=>{if(!controller.signal.aborted)setLoading(false);});return()=>controller.abort();},[path,days,refresh,requestVersion]);
+ useEffect(()=>{
+  if(!path)return;
+  const timer=window.setInterval(()=>{
+   if(document.visibilityState==='visible')setRequestVersion(value=>value+1);
+  },60000);
+  const onFocus=()=>{if(document.visibilityState==='visible')setRequestVersion(value=>value+1);};
+  window.addEventListener('focus',onFocus);
+  return()=>{window.clearInterval(timer);window.removeEventListener('focus',onFocus);};
+ },[path]);
  const dateLabel=useMemo(()=>{const end=new Date(),start=new Date();start.setDate(end.getDate()-days+1);return `Du ${start.toLocaleDateString('fr-FR',{day:'2-digit',month:'short'})} au ${end.toLocaleDateString('fr-FR',{day:'2-digit',month:'short',year:'numeric'})}`;},[days]);
  const download=async()=>{setExporting(true);setError('');try{const token=localStorage.getItem('suguba-admin-token');if(!token)throw new Error('Session expirée. Reconnectez-vous.');const response=await fetch(`${API_BASE}/orders/export${user.role==='ADMIN'?'':`?shopId=${encodeURIComponent(shopId)}`}`,{headers:{Authorization:`Bearer ${token}`}});if(!response.ok)throw new Error(`Export impossible (HTTP ${response.status}).`);const url=URL.createObjectURL(await response.blob());const link=document.createElement('a');link.href=url;link.download='commandes-suguba.csv';link.click();URL.revokeObjectURL(url);}catch(err){setError(err instanceof Error?err.message:'Export impossible.');}finally{setExporting(false);}};
  if(!path)return <section className="panel content-panel"><p>Les statistiques de boutique sont réservées à son propriétaire.</p></section>;
  return <div className="suguba-dashboard">
-  <div className="suguba-dashboard-heading"><div><p className="suguba-eyebrow">Votre plateforme en un coup d’œil</p><h2>👋 Bonjour, {user.name.split(' ')[0]} !</h2><p>Voici un aperçu de l’activité sur SuguBa aujourd’hui.</p></div><div className="suguba-dashboard-tools"><span className="suguba-date-label">▦ {dateLabel}</span><select aria-label="Période des statistiques" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={7}>7 jours</option><option value={30}>30 jours</option><option value={90}>90 jours</option></select><button className="suguba-export-btn" onClick={()=>void download()} disabled={exporting}>{exporting?'Export…':'↓ Exporter'}</button></div></div>
+  <div className="suguba-dashboard-heading"><div><p className="suguba-eyebrow">Votre plateforme en un coup d’œil</p><h2>👋 Bonjour, {user.name.split(' ')[0]} !</h2><p>Voici un aperçu de l’activité sur SuguBa aujourd’hui.</p></div><div className="suguba-dashboard-tools"><span className="suguba-date-label">▦ {dateLabel}{lastUpdated&&<small className="suguba-last-updated"> · Mis à jour à {lastUpdated.toLocaleTimeString("fr-FR",{hour:"2-digit",minute:"2-digit"})}</small>}</span><select aria-label="Période des statistiques" value={days} onChange={e=>setDays(Number(e.target.value))}><option value={7}>7 jours</option><option value={30}>30 jours</option><option value={90}>90 jours</option></select><button className="suguba-export-btn" onClick={()=>void download()} disabled={exporting}>{exporting?'Export…':'↓ Exporter'}</button></div></div>
   {user.role!=='ADMIN'&&<label className="suguba-shop-select">Boutique <select value={shopId} onChange={e=>setShopId(e.target.value)}>{ownerShops.map(s=><option key={s.shopId} value={s.shopId}>{s.shopName}</option>)}</select></label>}
   {error&&<div className="error-box" role="alert">{error}</div>}{loading&&<div className="suguba-loading">Actualisation des indicateurs…</div>}
   {data&&<>

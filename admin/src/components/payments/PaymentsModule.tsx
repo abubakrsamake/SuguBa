@@ -52,6 +52,13 @@ export default function PaymentsModule({ search }: { search: string }) {
   useEffect(() => { void loadDashboard(); }, [loadDashboard]);
   useEffect(() => { setPage(1); }, [filters, search]);
 
+  useEffect(() => {
+    const targetId = search.trim();
+    if (!targetId) return;
+    const target = items.find((item) => item.id === targetId || item.orderId === targetId);
+    if (target && selected?.id !== target.id) void open(target);
+  }, [items, search]);
+
   const open = async (item: PaymentTransaction) => {
     setDetailLoading(true);
     try { setSelected(await apiRequest<PaymentTransactionDetail>(`/admin/payments/${item.id}`)); }

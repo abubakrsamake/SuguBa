@@ -1,0 +1,362 @@
+[
+  {
+    "name": "Mode & Textile",
+    "slug": "mode-textile",
+    "children": [
+      [
+        "Vêtements femme",
+        "vetements-femme"
+      ],
+      [
+        "Vêtements homme",
+        "vetements-homme"
+      ],
+      [
+        "Vêtements enfant",
+        "vetements-enfant"
+      ],
+      [
+        "Pagnes & tissus",
+        "pagnes-tissus"
+      ],
+      [
+        "Chaussures",
+        "chaussures"
+      ],
+      [
+        "Sacs & maroquinerie",
+        "sacs-maroquinerie"
+      ],
+      [
+        "Bijoux & accessoires",
+        "bijoux-accessoires"
+      ],
+      [
+        "Tenues traditionnelles",
+        "tenues-traditionnelles"
+      ]
+    ]
+  },
+  {
+    "name": "Électronique",
+    "slug": "electronique",
+    "children": [
+      [
+        "Téléphones & smartphones",
+        "telephones-smartphones"
+      ],
+      [
+        "Ordinateurs & tablettes",
+        "ordinateurs-tablettes"
+      ],
+      [
+        "Télévisions & audio",
+        "televisions-audio"
+      ],
+      [
+        "Photo & vidéo",
+        "photo-video"
+      ],
+      [
+        "Accessoires téléphoniques",
+        "accessoires-telephoniques"
+      ],
+      [
+        "Jeux vidéo & consoles",
+        "jeux-video-consoles"
+      ],
+      [
+        "Équipements réseau",
+        "equipements-reseau"
+      ]
+    ]
+  },
+  {
+    "name": "Alimentation & Gros",
+    "slug": "alimentation-gros",
+    "children": [
+      [
+        "Céréales & féculents",
+        "cereales-feculents"
+      ],
+      [
+        "Riz & pâtes",
+        "riz-pates"
+      ],
+      [
+        "Huiles & condiments",
+        "huiles-condiments"
+      ],
+      [
+        "Fruits & légumes",
+        "fruits-legumes"
+      ],
+      [
+        "Viandes & poissons",
+        "viandes-poissons"
+      ],
+      [
+        "Boissons",
+        "boissons"
+      ],
+      [
+        "Produits laitiers",
+        "produits-laitiers"
+      ],
+      [
+        "Épicerie & conserves",
+        "epicerie-conserves"
+      ],
+      [
+        "Vente en gros",
+        "vente-en-gros"
+      ]
+    ]
+  },
+  {
+    "name": "Maison & Cuisine",
+    "slug": "maison-cuisine",
+    "children": [
+      [
+        "Meubles",
+        "meubles"
+      ],
+      [
+        "Literie & linge de maison",
+        "literie-linge-maison"
+      ],
+      [
+        "Cuisine & ustensiles",
+        "cuisine-ustensiles"
+      ],
+      [
+        "Électroménager",
+        "electromenager"
+      ],
+      [
+        "Décoration",
+        "decoration"
+      ],
+      [
+        "Éclairage",
+        "eclairage"
+      ],
+      [
+        "Rangement & organisation",
+        "rangement-organisation"
+      ],
+      [
+        "Entretien & nettoyage",
+        "entretien-nettoyage"
+      ]
+    ]
+  },
+  {
+    "name": "Beauté & Soins",
+    "slug": "beaute-soins",
+    "children": [
+      [
+        "Maquillage",
+        "maquillage"
+      ],
+      [
+        "Soins du visage",
+        "soins-visage"
+      ],
+      [
+        "Soins du corps",
+        "soins-corps"
+      ],
+      [
+        "Soins capillaires",
+        "soins-capillaires"
+      ],
+      [
+        "Parfums",
+        "parfums"
+      ],
+      [
+        "Coiffure & accessoires",
+        "coiffure-accessoires"
+      ]
+    ]
+  },
+  {
+    "name": "Santé & Bien-être",
+    "slug": "sante-bien-etre",
+    "children": [
+      [
+        "Hygiène & protection",
+        "hygiene-protection"
+      ],
+      [
+        "Matériel médical",
+        "materiel-medical"
+      ],
+      [
+        "Premiers secours",
+        "premiers-secours"
+      ],
+      [
+        "Bien-être",
+        "bien-etre"
+      ]
+    ]
+  },
+  {
+    "name": "Bébé & Enfant",
+    "slug": "bebe-enfant",
+    "children": [
+      [
+        "Vêtements bébé",
+        "vetements-bebe"
+      ],
+      [
+        "Puériculture",
+        "puericulture"
+      ],
+      [
+        "Alimentation bébé",
+        "alimentation-bebe"
+      ],
+      [
+        "Jouets & jeux",
+        "jouets-jeux"
+      ],
+      [
+        "Fournitures scolaires",
+        "fournitures-scolaires"
+      ]
+    ]
+  },
+  {
+    "name": "Sport & Loisirs",
+    "slug": "sport-loisirs",
+    "children": [
+      [
+        "Vêtements de sport",
+        "vetements-sport"
+      ],
+      [
+        "Équipements sportifs",
+        "equipements-sportifs"
+      ],
+      [
+        "Fitness",
+        "fitness"
+      ],
+      [
+        "Jeux & loisirs",
+        "jeux-loisirs"
+      ],
+      [
+        "Instruments de musique",
+        "instruments-musique"
+      ]
+    ]
+  },
+  {
+    "name": "Auto & Moto",
+    "slug": "auto-moto",
+    "children": [
+      [
+        "Pièces détachées",
+        "pieces-detachees"
+      ],
+      [
+        "Accessoires auto",
+        "accessoires-auto"
+      ],
+      [
+        "Accessoires moto",
+        "accessoires-moto"
+      ],
+      [
+        "Pneus & batteries",
+        "pneus-batteries"
+      ],
+      [
+        "Entretien véhicule",
+        "entretien-vehicule"
+      ]
+    ]
+  },
+  {
+    "name": "Bricolage & Jardin",
+    "slug": "bricolage-jardin",
+    "children": [
+      [
+        "Outillage",
+        "outillage"
+      ],
+      [
+        "Matériaux de construction",
+        "materiaux-construction"
+      ],
+      [
+        "Plomberie",
+        "plomberie"
+      ],
+      [
+        "Électricité",
+        "electricite"
+      ],
+      [
+        "Peinture",
+        "peinture"
+      ],
+      [
+        "Jardinage",
+        "jardinage"
+      ]
+    ]
+  },
+  {
+    "name": "Agriculture & Élevage",
+    "slug": "agriculture-elevage",
+    "children": [
+      [
+        "Semences & plants",
+        "semences-plants"
+      ],
+      [
+        "Engrais & amendements",
+        "engrais-amendements"
+      ],
+      [
+        "Matériel agricole",
+        "materiel-agricole"
+      ],
+      [
+        "Aliments pour animaux",
+        "aliments-animaux"
+      ],
+      [
+        "Élevage",
+        "elevage"
+      ]
+    ]
+  },
+  {
+    "name": "Livres & Fournitures",
+    "slug": "livres-fournitures",
+    "children": [
+      [
+        "Livres",
+        "livres"
+      ],
+      [
+        "Papeterie",
+        "papeterie"
+      ],
+      [
+        "Fournitures de bureau",
+        "fournitures-bureau"
+      ],
+      [
+        "Matériel scolaire",
+        "materiel-scolaire"
+      ]
+    ]
+  }
+]

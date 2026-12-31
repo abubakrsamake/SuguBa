@@ -118,6 +118,23 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                 const SizedBox(height: 12),
                 Text(item.description!),
               ],
+              if (item.attributes.isNotEmpty) ...[
+                const SizedBox(height: 16),
+                Text('Caractéristiques', style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 8),
+                for (final entry in item.attributes.entries)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 4),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(child: Text(entry.key, style: const TextStyle(fontWeight: FontWeight.w600))),
+                        const SizedBox(width: 12),
+                        Expanded(child: Text(entry.value, textAlign: TextAlign.end)),
+                      ],
+                    ),
+                  ),
+              ],
               const SizedBox(height: 16),
               Text('Variante', style: Theme.of(context).textTheme.titleMedium),
               Wrap(
@@ -126,10 +143,10 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                     .map(
                       (entry) => ChoiceChip(
                         label: Text(
-                          [
+                          '${[
                             entry.size,
                             entry.color,
-                          ].whereType<String>().join(' / ').ifEmpty('Standard'),
+                          ].whereType<String>().join(' / ').ifEmpty('Standard')} · ${formatFcfa(entry.price)}',
                         ),
                         selected: entry.id == variant?.id,
                         onSelected: entry.stockQty < item.minOrderQty
@@ -142,6 +159,11 @@ class _ProductScreenState extends ConsumerState<ProductScreen> {
                     )
                     .toList(),
               ),
+              if (variant?.sku != null && variant!.sku!.isNotEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text('Référence : ${variant.sku}'),
+                ),
               const SizedBox(height: 8),
               if (variant != null && variant.priceTiers.isNotEmpty) ...[
                 Text(

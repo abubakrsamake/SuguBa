@@ -29,10 +29,12 @@ import { PaymentReconciliationModule } from './payment-reconciliation/payment-re
 import { NotificationSettingsModule } from './notification-settings/notification-settings.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PromotionsModule } from './promotions/promotions.module';
+import { QueuesModule } from './queues/queues.module';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
+    QueuesModule,
     PrismaModule,
     AuthModule,
     ShopsModule,

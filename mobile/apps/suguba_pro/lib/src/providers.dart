@@ -1,4 +1,5 @@
-import 'package:flutter/foundation.dart';
+import 'dart:async';
+import 'package:flutter/foundation.dart' hide Category;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
 
@@ -7,8 +8,12 @@ const _configuredApiBaseUrl = String.fromEnvironment(
   defaultValue: '',
 );
 
+// Android emulator default; physical devices should pass the PC LAN URL via --dart-define.
 String get apiBaseUrl {
-  if (_configuredApiBaseUrl.isNotEmpty) return _configuredApiBaseUrl;
+  final configured = _configuredApiBaseUrl.trim();
+  if (configured.isNotEmpty) {
+    return configured.replaceAll(RegExp(r'/+$'), '');
+  }
   if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
     return 'http://10.0.2.2:3000/api/v1';
   }
@@ -33,12 +38,15 @@ class AuthController extends StateNotifier<AsyncValue<AuthMeResponse?>> {
   Future<void> restore() async {
     if (await _client.readToken() == null) return;
     state = const AsyncLoading();
-    state = await AsyncValue.guard(loadMe);
+    state = await AsyncValue.guard(() async {
+      final me = await loadMe();
+      try { await PushNotificationsService.register(_client); } catch (_) { /* Retry next session. */ }
+      return me;
+    });
   }
 
   Future<void> login({
-    required String id,
-    required String phone,
+    required String identifier,
     required String password,
   }) async {
     state = const AsyncLoading();
@@ -47,8 +55,7 @@ class AuthController extends StateNotifier<AsyncValue<AuthMeResponse?>> {
         method: 'POST',
         path: '/auth/login',
         data: {
-          if (id.isNotEmpty) 'id': id,
-          if (phone.isNotEmpty) 'phone': phone,
+          'identifier': identifier.trim(),
           'password': password,
         },
         parser: (data) =>
@@ -56,6 +63,7 @@ class AuthController extends StateNotifier<AsyncValue<AuthMeResponse?>> {
       );
       await _client.saveToken(token);
       final me = await loadMe();
+      try { await PushNotificationsService.register(_client); } catch (_) { /* Push must not block sign-in. */ }
       if (me.accessibleShops.isEmpty) {
         await _client.clearToken();
         throw StateError(
@@ -87,6 +95,7 @@ class AuthController extends StateNotifier<AsyncValue<AuthMeResponse?>> {
   }
 
   Future<void> logout() async {
+    try { await PushNotificationsService.unregister(_client); } catch (_) { /* Logout must remain available offline. */ }
     await _client.clearToken();
     _ref.read(activeShopIdProvider.notifier).state = null;
     state = const AsyncData(null);
@@ -191,4 +200,29 @@ final teamProvider = FutureProvider.autoDispose<List<TeamMember>>((ref) {
             )
             .toList(),
       );
+});
+
+final realtimeMessagesClientProvider = Provider<RealtimeMessagesClient>((ref) {
+  final realtime = RealtimeMessagesClient(apiBaseUrl: apiBaseUrl);
+  ref.listen(authControllerProvider, (_, next) {
+    if (next.valueOrNull == null) {
+      realtime.disconnect();
+    } else {
+      unawaited(ref.read(apiClientProvider).readToken().then((token) {
+        if (token != null && token.isNotEmpty) realtime.connect(token);
+      }));
+    }
+  });
+  ref.onDispose(() => unawaited(realtime.dispose()));
+  return realtime;
+});
+
+
+final merchantCategoriesProvider = FutureProvider.autoDispose<List<Category>>((ref) {
+  return ref.watch(apiClientProvider).request<List<Category>>(
+    path: '/categories',
+    parser: (data) => (data as List)
+        .map((item) => Category.fromJson(Map<String, dynamic>.from(item as Map)))
+        .toList(),
+  );
 });

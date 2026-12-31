@@ -29,7 +29,7 @@ export default function OrdersTable({ items, loading, onOpen }: {
         <tbody>
           {items.length ? items.map((order) => (
             <tr key={order.id}>
-              <td><strong>#{order.id.slice(0, 8)}</strong><small className="order-subtitle">{orderDate(order.createdAt)}</small></td>
+              <td><strong>#{order.id.slice(0, 8)}</strong><small className="order-subtitle">{orderDate(order.createdAt)}</small>{(order.orderGroup?.orders?.length ?? 0) > 1 && <small className="order-subtitle">Commande groupée · {order.orderGroup!.orders!.length} boutiques</small>}</td>
               <td><strong>{order.customer?.name ?? 'Client inconnu'}</strong><small className="order-subtitle">{order.shop?.name ?? 'Boutique inconnue'}</small></td>
               <td className="order-amount">{orderMoney.format(Number(order.totalAmount))}</td>
               <td><span>{order.paymentMethod}</span><small className="order-subtitle">{order.paidAt ? 'Payée · ' + orderDate(order.paidAt) : 'Non confirmée'}</small></td>

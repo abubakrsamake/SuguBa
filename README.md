@@ -124,19 +124,22 @@ La permission dédiée `orders.assign_driver` est accordée au propriétaire
 marchand, à l'administrateur et au rôle de gestionnaire de boutique ; elle
 n'est pas accordée aux agents commerciaux par défaut.
 
-Le client (ou le marchand lorsqu'il est le client de la commande) demande le
-code via `POST /api/v1/delivery/orders/:id/otp`. Le livreur affecté le saisit
-via `POST /api/v1/delivery/orders/:id/confirm` avec `{ "otp": "123456" }`.
-Le code est haché avec HMAC-SHA256, expire après 5 minutes, est limité à cinq
-tentatives et les renvois sont espacés d'au moins 60 secondes. En
-développement, l'API retourne `developmentOtp` pour permettre les tests.
+La confirmation suit un parcours hybride, sans code OTP :
+- **Client présent :** le client confirme la réception depuis son compte SuguBa.
+- **Client absent :** le livreur dépose une photo dans un espace privé, avec les coordonnées GPS, la date de dépôt et son attestation électronique. Le client est notifié et peut confirmer ou signaler un problème.
+- **Litige :** le signalement bloque la validation. Un administrateur examine le dossier et prend une décision explicite, motivée et auditée.
+- **Clôture :** aucune clôture automatique n’est effectuée. L’administration clôture explicitement le dossier après traitement.
 
-**Prérequis production :** l'envoi SMS/WhatsApp n'est pas encore intégré.
-L'émission du code est donc désactivée en production tant qu'un fournisseur
-de notification n'est pas configuré. Définir `DELIVERY_OTP_SECRET` avec au
-moins 32 caractères aléatoires dans l'environnement backend ; ne jamais
-committer cette valeur. Ne pas activer les livraisons réelles avant
-l'intégration et le test du canal de notification.
+Routes principales :
+- `POST /api/v1/delivery/orders/:id/customer-confirmation`
+- `POST /api/v1/delivery/orders/:id/unattended-proof` (multipart : photo, latitude, longitude, capturedAt, attestation)
+- `GET /api/v1/delivery/orders/:id/confirmation`
+- `GET /api/v1/delivery/orders/:id/proofs/:proofId/file` (accès privé et contrôlé)
+- `POST /api/v1/delivery/orders/:id/dispute`
+- `POST /api/v1/delivery/orders/:id/admin-review`
+- `POST /api/v1/delivery/orders/:id/confirmation-close`
+
+Le dépôt de la preuve ne libère jamais le séquestre. Le règlement Mobile Money intervient uniquement après confirmation client ou validation administrative explicite. La confirmation d’une remise COD reste distincte de la collecte et du reversement des espèces.
 
 ## Interfaces React
 

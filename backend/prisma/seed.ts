@@ -1,5 +1,7 @@
 import { PrismaClient, Role, UserStatus, SellerType, MerchantPlan, SubscriptionStatus, OrderStatus, PaymentMethod, ShopMemberRole } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 
 const prisma = new PrismaClient();
 
@@ -186,24 +188,38 @@ async function main() {
     },
   });
 
-  // Categories tree
-  const modeTextile = await prisma.category.upsert({
-    where: { slug: 'mode-textile' },
-    update: { name: 'Mode & Textile' },
-    create: { name: 'Mode & Textile', slug: 'mode-textile' },
-  });
+  // Global category catalogue (idempotent): one shared taxonomy for the marketplace.
+  const categoryCatalog: Array<{
+    name: string;
+    slug: string;
+    children: Array<{ name: string; slug: string }>;
+  }> = JSON.parse(
+    readFileSync(join(__dirname, 'category-catalog.json'), 'utf8'),
+  );
 
-  const electronique = await prisma.category.upsert({
-    where: { slug: 'electronique' },
-    update: { name: 'Électronique' },
-    create: { name: 'Électronique', slug: 'electronique' },
-  });
+  const categoryIds = new Map<string, string>();
+  for (const category of categoryCatalog) {
+    const parent = await prisma.category.upsert({
+      where: { slug: category.slug },
+      update: { name: category.name, parentId: null },
+      create: { name: category.name, slug: category.slug },
+    });
+    categoryIds.set(category.slug, parent.id);
 
-  const gros = await prisma.category.upsert({
-    where: { slug: 'alimentation-gros' },
-    update: { name: 'Alimentation & Gros' },
-    create: { name: 'Alimentation & Gros', slug: 'alimentation-gros' },
-  });
+    for (const child of category.children) {
+      const savedChild = await prisma.category.upsert({
+        where: { slug: child.slug },
+        update: { name: child.name, parentId: parent.id },
+        create: { name: child.name, slug: child.slug, parentId: parent.id },
+      });
+      categoryIds.set(child.slug, savedChild.id);
+    }
+  }
+
+  // Keep stable references used by the existing demonstration products.
+  const modeTextile = { id: categoryIds.get('mode-textile')! };
+  const electronique = { id: categoryIds.get('electronique')! };
+  const gros = { id: categoryIds.get('alimentation-gros')! };
 
   // Shops
   const shopModeAci = await prisma.shop.upsert({

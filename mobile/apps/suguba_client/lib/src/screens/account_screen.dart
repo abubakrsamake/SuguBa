@@ -49,13 +49,16 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
 
   Future<void> _restore() async {
     final client = ref.read(apiClientProvider);
-    if (await client.readToken() == null) return;
+    final savedToken = await client.readToken();
+    if (savedToken == null) return;
+    ref.read(clientRealtimeMessagesProvider).connect(savedToken);
     try {
       final me = await client.request<Map<String, dynamic>>(
         path: '/auth/me',
         parser: (data) =>
             Map<String, dynamic>.from((data as Map)['user'] as Map),
       );
+      try { await PushNotificationsService.register(client); } catch (_) { /* Push can retry on next session. */ }
       if (mounted) {
         setState(() {
           _userName = me['name'] as String;
@@ -91,7 +94,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           'Utilisez un compte client ou marchand.',
         );
       }
-      await client.saveToken(result['access_token'] as String);
+      final accessToken = result['access_token'] as String;
+      await client.saveToken(accessToken);
+      try { await PushNotificationsService.register(client); } catch (_) { /* Push setup must not block sign-in. */ }
+      ref.read(clientRealtimeMessagesProvider).connect(accessToken);
       ref.invalidate(clientOrdersProvider);
       _password.clear();
       if (mounted) {
@@ -249,7 +255,9 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             onPressed: _busy
                 ? null
                 : () async {
+                    try { await PushNotificationsService.unregister(ref.read(apiClientProvider)); } catch (_) { /* Logout must remain available offline. */ }
                     await ref.read(apiClientProvider).clearToken();
+                    ref.read(clientRealtimeMessagesProvider).disconnect();
                     ref.read(cartProvider.notifier).clear();
                     ref.invalidate(clientOrdersProvider);
                     if (mounted) {

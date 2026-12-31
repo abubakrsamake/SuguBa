@@ -10,6 +10,7 @@ export type ClaimAudit = {
   id: string; action: string; fromStatus?: ClaimStatus | null; toStatus?: ClaimStatus | null;
   note?: string | null; createdAt: string; actor: ClaimActor;
 };
+export type ClaimAttachment = { id: string; originalName: string; mimeType: string; size: number; createdAt: string };
 export type Claim = {
   id: string; customerId: string; orderId?: string | null; assignedToId?: string | null;
   category: ClaimCategory; priority: ClaimPriority; status: ClaimStatus;
@@ -18,7 +19,7 @@ export type Claim = {
   customer?: { id: string; name: string; phone?: string | null; email?: string | null; photoUrl?: string | null };
   assignedTo?: { id: string; name: string; email?: string | null } | null;
   order?: { id: string; status: string; totalAmount: string; createdAt?: string } | null;
-  messages?: ClaimMessage[]; audits?: ClaimAudit[];
+  messages?: ClaimMessage[]; audits?: ClaimAudit[]; attachments?: ClaimAttachment[];
   _count?: { messages: number };
 };
 export type ClaimFilters = {

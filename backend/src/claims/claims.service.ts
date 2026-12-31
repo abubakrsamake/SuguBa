@@ -15,6 +15,7 @@ type CreateClaimInput = {
   priority?: ClaimPriority;
   subject: string;
   description: string;
+  preferredResolution?: string;
 };
 type ClaimListInput = {
   page: number;
@@ -48,7 +49,8 @@ export class ClaimsService {
           priority: input.priority ?? ClaimPriority.NORMAL,
           subject: input.subject,
           description: input.description,
-          audits: { create: { actorId: actor.id, action: 'CREATED', note: 'Réclamation créée depuis l’administration.' } },
+          preferredResolution: input.preferredResolution,
+          audits: { create: { actorId: actor.id, action: 'CREATED', note: actor.role === Role.CLIENT ? 'Réclamation déposée par le client.' : 'Réclamation créée depuis l’administration.' } },
         },
         include: this.detailInclude(),
       });
@@ -58,9 +60,41 @@ export class ClaimsService {
       type: 'NEW_CLAIM',
       title: 'Nouvelle réclamation',
       message: input.subject,
-      link: '/customers',
+      link: `/claims?claimId=${createdClaim.id}`,
     });
     return createdClaim;
+  }
+
+
+  async addCustomerAttachments(claimId: string, customerId: string, files: Array<{
+    id: string; storageKey: string; originalName: string; mimeType: string; size: number;
+  }>) {
+    const claim = await this.prisma.claim.findUnique({ where: { id: claimId }, select: { id: true, customerId: true } });
+    if (!claim) throw new NotFoundException('Réclamation introuvable.');
+    if (claim.customerId !== customerId) throw new BadRequestException('Cette réclamation ne vous appartient pas.');
+    await this.prisma.claimAttachment.createMany({
+      data: files.map((file) => ({ ...file, claimId, uploadedById: customerId })),
+    });
+    return this.prisma.claimAttachment.findMany({
+      where: { claimId, id: { in: files.map((file) => file.id) } },
+      select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true },
+      orderBy: { createdAt: 'asc' },
+    });
+  }
+
+  async getCustomerAttachment(claimId: string, attachmentId: string, customerId: string) {
+    const claim = await this.prisma.claim.findUnique({ where: { id: claimId }, select: { customerId: true } });
+    if (!claim) throw new NotFoundException('Réclamation introuvable.');
+    if (claim.customerId !== customerId) throw new BadRequestException('Cette réclamation ne vous appartient pas.');
+    return this.getAttachment(claimId, attachmentId);
+  }
+
+  async getAttachment(claimId: string, attachmentId: string) {
+    const attachment = await this.prisma.claimAttachment.findFirst({
+      where: { id: attachmentId, claimId },
+    });
+    if (!attachment) throw new NotFoundException('Pièce jointe introuvable.');
+    return attachment;
   }
 
   async list(query: ClaimListInput) {
@@ -139,7 +173,7 @@ export class ClaimsService {
           type: 'CLAIM_ASSIGNED',
           title: 'Réclamation affectée',
           message: `La réclamation « ${claim.subject} » vous a été affectée.`,
-          link: '/claims',
+          link: `/claims?claimId=${id}`,
         },
       });
     }
@@ -194,7 +228,7 @@ export class ClaimsService {
         message: status === ClaimStatus.RESOLVED || status === ClaimStatus.REJECTED
           ? `Votre réclamation « ${current.subject} » a été traitée : ${resolution?.trim()}.`
           : `Le statut de votre réclamation « ${current.subject} » a changé : ${status}.`,
-        link: '/?view=my-claims',
+        link: `/?view=my-claims&claimId=${id}`,
       },
     });
     if (current.assignedToId && current.assignedToId !== actor.id) {
@@ -204,7 +238,7 @@ export class ClaimsService {
           type: 'CLAIM_STATUS_CHANGED',
           title: 'Réclamation mise à jour',
           message: `La réclamation « ${current.subject} » est maintenant au statut ${status}.`,
-          link: '/claims',
+          link: `/claims?claimId=${id}`,
         },
       });
     }
@@ -226,6 +260,7 @@ export class ClaimsService {
       customer: { select: { id: true, name: true, phone: true, email: true, photoUrl: true } },
       assignedTo: { select: { id: true, name: true, email: true } },
       order: { select: { id: true, status: true, totalAmount: true, createdAt: true } },
+      attachments: { select: { id: true, originalName: true, mimeType: true, size: true, createdAt: true }, orderBy: { createdAt: 'asc' as const } },
       messages: {
         include: { sender: { select: { id: true, name: true, role: true } } },
         orderBy: { createdAt: 'asc' as const },

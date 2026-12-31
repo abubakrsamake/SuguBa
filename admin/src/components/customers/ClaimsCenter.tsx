@@ -52,6 +52,21 @@ export default function ClaimsCenter({ compact = false, customerId, canManage = 
   useEffect(() => { void load(); }, [load]);
 
   useEffect(() => {
+    const targetId = search.trim();
+    if (!targetId) return;
+    const target = claims.find((claim) => claim.id === targetId);
+    if (!target || selected?.id === target.id) return;
+    let active = true;
+    setDetailLoading(true);
+    claimsApi.get(target.id)
+      .then((detail) => { if (active) setSelected(detail); })
+      .catch((reason) => { if (active) setError(reason instanceof Error ? reason.message : 'Détails de la réclamation indisponibles.'); })
+      .finally(() => { if (active) setDetailLoading(false); });
+    return () => { active = false; };
+  }, [claims, search, selected?.id]);
+
+
+  useEffect(() => {
     if (!canAssign) { setAdmins([]); return; }
     let active = true;
     setLoadingAdmins(true);
@@ -104,6 +119,14 @@ export default function ClaimsCenter({ compact = false, customerId, canManage = 
       </button>)}</div>
       {selected && <div className="claim-detail-pane">{detailLoading ? <div className="empty-state">Chargement du dossier…</div> : <>
         <ClaimDetails claim={selected}/>
+        {selected.attachments?.length ? <section className="claim-history">
+          <div className="claims-section-heading"><h4>Pièces justificatives</h4><span>{selected.attachments.length} fichier(s)</span></div>
+          {selected.attachments.map((attachment) => <p key={attachment.id}>
+            <button type="button" className="ghost-btn" onClick={() => void claimsApi.downloadAttachment(selected.id, attachment.id, attachment.originalName).catch((reason) => setError(reason instanceof Error ? reason.message : 'Téléchargement impossible.'))}>
+              {attachment.originalName} · {(attachment.size / 1024 / 1024).toFixed(2)} Mo
+            </button>
+          </p>)}
+        </section> : null}
         {canAssign && <div className="claim-assignment"><label htmlFor="claim-assignee">Responsable du dossier</label><select id="claim-assignee" value={selected.assignedToId ?? ''} disabled={assigning || loadingAdmins} onChange={(event) => void assignClaim(event.target.value)}><option value="">Non attribuée</option>{admins.map((admin) => <option key={admin.id} value={admin.id}>{admin.name}{admin.id === selected.assignedToId ? ' (actuel)' : ''}</option>)}</select>{loadingAdmins && <small>Chargement des administrateurs…</small>}</div>}
         {selected.status !== 'CLOSED' && selected.status !== 'RESOLVED' && selected.status !== 'REJECTED' && canManage && <button className="primary-btn" type="button" onClick={() => setResolving(selected)}>Traiter la réclamation</button>}
         <section className="claim-conversation"><div className="claims-section-heading"><h4>Échanges</h4><span>{selected.messages?.length ?? 0} message(s)</span></div>

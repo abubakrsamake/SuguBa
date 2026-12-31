@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
@@ -8,15 +9,23 @@ class MessagesScreen extends ConsumerStatefulWidget {
   const MessagesScreen({
     required this.shopId,
     required this.canReply,
+    this.initialConversationId,
     super.key,
   });
 
   final String shopId;
   final bool canReply;
+  final String? initialConversationId;
 
   @override
   ConsumerState<MessagesScreen> createState() => _MessagesScreenState();
 }
+
+List<Map<String, dynamic>> _mapList(dynamic value) => value is List
+    ? value.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+    : <Map<String, dynamic>>[];
+
+int _intValue(dynamic value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
 
 class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   final _message = TextEditingController();
@@ -30,15 +39,52 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   int _messageTotal = 0;
   bool _loading = false;
   bool _sending = false;
+  StreamSubscription<Map<String, dynamic>>? _realtimeSubscription;
+  StreamSubscription<Map<String, dynamic>>? _readReceiptSubscription;
+  StreamSubscription<Map<String, dynamic>>? _presenceSubscription;
+  StreamSubscription<Map<String, dynamic>>? _typingSubscription;
+  Timer? _typingTimer;
+  String? _typingUserId;
+  final Set<String> _onlineUserIds = <String>{};
 
   @override
   void initState() {
     super.initState();
+    _selected = widget.initialConversationId;
+    _realtimeSubscription = ref.read(realtimeMessagesClientProvider).messages.listen((_) {
+      if (mounted) _load();
+    });
+    _readReceiptSubscription = ref.read(realtimeMessagesClientProvider).readReceipts.listen((_) {
+      if (mounted) _load();
+    });
+    _presenceSubscription = ref.read(realtimeMessagesClientProvider).presence.listen((event) {
+      if (!mounted) return;
+      setState(() {
+        final userId = event['userId'] as String?;
+        if (userId == null) return;
+        if (event['status'] == 'ONLINE') {
+          _onlineUserIds.add(userId);
+        } else {
+          _onlineUserIds.remove(userId);
+        }
+      });
+    });
+    _typingSubscription = ref.read(realtimeMessagesClientProvider).typing.listen((event) {
+      if (!mounted || event['kind'] != 'SHOP') return;
+      final reference = event['referenceId']?.toString();
+      if (reference != _selected) return;
+      setState(() => _typingUserId = event['typing'] == true ? event['userId']?.toString() : null);
+    });
     Future.microtask(_load);
   }
 
   @override
   void dispose() {
+    _realtimeSubscription?.cancel();
+    _readReceiptSubscription?.cancel();
+    _presenceSubscription?.cancel();
+    _typingSubscription?.cancel();
+    _typingTimer?.cancel();
     _message.dispose();
     super.dispose();
   }
@@ -69,22 +115,36 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _conversations = (conversations['items'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        _conversationTotal = (conversations['total'] as num).toInt();
+        _conversations = _mapList(conversations['items']);
+        _conversationTotal = _intValue(conversations['total']);
         if (messages != null) {
-          _messages = (messages['items'] as List)
-              .map((e) => Map<String, dynamic>.from(e as Map))
-              .toList();
-          _messageTotal = (messages['total'] as num).toInt();
+          _messages = _mapList(messages['items']);
+          _messageTotal = _intValue(messages['total']);
         }
       });
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) {
+        final message = error is ApiException ? error.message : 'Impossible de charger les discussions. Vérifiez votre connexion puis réessayez.';
+        setState(() => _error = message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  void _onMessageChanged(String value) {
+    final referenceId = _selected;
+    if (referenceId == null) return;
+    final realtime = ref.read(realtimeMessagesClientProvider);
+    _typingTimer?.cancel();
+    if (value.trim().isEmpty) {
+      realtime.setTyping(kind: 'SHOP', referenceId: referenceId, typing: false);
+      return;
+    }
+    realtime.setTyping(kind: 'SHOP', referenceId: referenceId, typing: true);
+    _typingTimer = Timer(const Duration(seconds: 2), () {
+      realtime.setTyping(kind: 'SHOP', referenceId: referenceId, typing: false);
+    });
   }
 
   Future<void> _send() async {
@@ -99,18 +159,24 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
             data: {'body': _message.text.trim()},
             parser: (_) {},
           );
+      _typingTimer?.cancel();
+      if (_selected != null) ref.read(realtimeMessagesClientProvider).setTyping(kind: 'SHOP', referenceId: _selected!, typing: false);
       _message.clear();
       _messagePage = 1;
       await _load();
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) {
+        final message = error is ApiException ? error.message : 'Votre message n’a pas pu être envoyé. Réessayez.';
+        setState(() => _error = message);
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
   }
 
   @override
-  Widget build(BuildContext context) => ListView(
+  Widget build(BuildContext context) => Scaffold(
+    body: ListView(
     padding: const EdgeInsets.all(16),
     children: [
       Row(
@@ -133,20 +199,24 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       if (!_loading && _conversations.isEmpty) const Text('Aucune discussion.'),
       for (final conversation in _conversations)
         ListTile(
-          title: Text((conversation['customer'] as Map)['name'] as String),
+          title: Text((((conversation['customer'] as Map?)?['name']) ?? 'Client').toString()),
+          subtitle: Text(_onlineUserIds.contains(((conversation['customer'] as Map?)?['id'])?.toString()) ? 'Client en ligne' : 'Discussion'),
           selected: conversation['id'] == _selected,
           onTap: _loading
               ? null
               : () {
                   setState(() {
-                    _selected = conversation['id'] as String;
+                    _selected = conversation['id']?.toString();
                     _messagePage = 1;
                     _messages = [];
                   });
                   _load();
                 },
         ),
-      Row(
+      Wrap(
+        alignment: WrapAlignment.center,
+        crossAxisAlignment: WrapCrossAlignment.center,
+        spacing: 8,
         children: [
           TextButton(
             onPressed: _loading || _conversationPage <= 1
@@ -173,10 +243,12 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         const Divider(),
         for (final message in _messages)
           ListTile(
-            title: Text((message['sender'] as Map)['name'] as String),
-            subtitle: Text(message['body'] as String),
+            title: Text((((message['sender'] as Map?)?['name']) ?? 'Utilisateur').toString()),
+            subtitle: Text((message['body'] ?? '').toString()),
           ),
-        Row(
+        Wrap(
+          alignment: WrapAlignment.center,
+          spacing: 8,
           children: [
             TextButton(
               onPressed: _loading || _messagePage <= 1
@@ -201,8 +273,9 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         if (widget.canReply) ...[
           TextField(
             controller: _message,
+            onChanged: _onMessageChanged,
             maxLength: 2000,
-            decoration: const InputDecoration(labelText: 'Votre réponse'),
+            decoration: InputDecoration(labelText: 'Votre réponse', helperText: _typingUserId != null ? 'Votre interlocuteur écrit…' : null),
           ),
           FilledButton(
             onPressed: _sending ? null : _send,
@@ -211,5 +284,6 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         ],
       ],
     ],
+    ),
   );
 }

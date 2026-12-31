@@ -1,5 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { apiRequest } from '../../services/api';
+import {
+  DRIVER_LOCATION_FRESH_MS,
+  formatLocationAge,
+  isFreshPosition,
+  isWithinMali,
+} from '../../utils/driverLocation';
 
 type FleetDriver = {
   id: string;
@@ -14,15 +20,12 @@ type DriversResponse = { items: FleetDriver[]; total: number };
 type MapView = { x: number; y: number; zoom: number };
 type DragState = { pointerId: number; clientX: number; clientY: number; centerX: number; centerY: number };
 
-const FRESH_MS = 5 * 60 * 1000;
+const FRESH_MS = DRIVER_LOCATION_FRESH_MS;
 const TILE_SIZE = 256;
 const VIEW_WIDTH = 900;
 const VIEW_HEIGHT = 500;
 const MIN_ZOOM = 7;
 const MAX_ZOOM = 18;
-// Enveloppe géographique indicative du Mali : évite qu'un GPS de simulateur
-// positionné par défaut à l'étranger déplace toute la carte de la flotte.
-const MALI_BOUNDS = { minLatitude: 10.1, maxLatitude: 25.1, minLongitude: -12.5, maxLongitude: 4.3 };
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -36,26 +39,9 @@ function worldPoint(latitude: number, longitude: number, zoom: number) {
     y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale,
   };
 }
-function isWithinMali(driver: FleetDriver) {
-  const latitude = driver.driverLastLatitude;
-  const longitude = driver.driverLastLongitude;
-  return latitude != null && longitude != null
-    && latitude >= MALI_BOUNDS.minLatitude && latitude <= MALI_BOUNDS.maxLatitude
-    && longitude >= MALI_BOUNDS.minLongitude && longitude <= MALI_BOUNDS.maxLongitude;
-}
-function isFresh(driver: FleetDriver, now: number) {
-  if (driver.driverLastLatitude == null || driver.driverLastLongitude == null || !driver.driverLocationUpdatedAt) return false;
-  const timestamp = new Date(driver.driverLocationUpdatedAt).getTime();
-  const age = now - timestamp;
-  return Number.isFinite(timestamp) && age >= -60_000 && age <= FRESH_MS;
-}
-function formatAge(value: string | null) {
-  if (!value) return 'Aucune position';
-  const timestamp = new Date(value).getTime();
-  if (!Number.isFinite(timestamp)) return 'Date inconnue';
-  const age = Math.max(0, Math.floor((Date.now() - timestamp) / 60_000));
-  return age < 1 ? 'À l’instant' : `Il y a ${age} min`;
-}
+const isFresh = isFreshPosition;
+const formatAge = formatLocationAge;
+void FRESH_MS;
 
 export default function DriverFleetMap() {
   const [drivers, setDrivers] = useState<FleetDriver[]>([]);

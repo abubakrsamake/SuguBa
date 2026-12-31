@@ -1,13 +1,19 @@
 
 import 'dart:async';
+import 'dart:typed_data';
 import 'package:dio/dio.dart';
-import 'package:geolocator/geolocator.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:signature/signature.dart';
+import 'package:geolocator/geolocator.dart';
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers.dart';
 import 'cash_collections_screen.dart';
+import 'driver_messages_screen.dart';
+import 'driver_message_detail_screen.dart';
 
 const _types = <String, String>{
   'IDENTITY_CARD': 'Pièce d’identité', 'DRIVING_LICENSE': 'Permis de conduire',
@@ -15,139 +21,133 @@ const _types = <String, String>{
   'VEHICLE_DOCUMENT': 'Document du véhicule', 'OTHER': 'Autre document',
 };
 class DriverDashboardScreen extends ConsumerStatefulWidget {
-  const DriverDashboardScreen({super.key});
+  const DriverDashboardScreen({
+    super.key,
+    this.onOpenEarnings,
+    this.onOpenHistory,
+  });
+
+  final VoidCallback? onOpenEarnings;
+  final VoidCallback? onOpenHistory;
+
   @override
   ConsumerState<DriverDashboardScreen> createState() => _DriverDashboardScreenState();
 }
 class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> with WidgetsBindingObserver {
+  Timer? _proofSyncTimer;
+  final Set<String> _reportedFailedProofIds = <String>{};
+  int _reportedPendingProofCount = 0;
   String _selectedType = 'IDENTITY_CARD';
   bool _uploading = false;
+  bool? _available;
+  bool _availabilityUpdating = false;
   String? _uploadError;
-  bool _sharingLocation = false;
-  bool _startingLocation = false;
-  String? _locationError;
-  DateTime? _lastLocationSentAt;
-  StreamSubscription<Position>? _locationSubscription;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _available = ref.read(driverAuthProvider).valueOrNull?.available ?? false;
+    Future.microtask(_resumeActiveDeliveryTracking);
+    Future.microtask(_syncQueuedDeliveryProofs);
+    _proofSyncTimer = Timer.periodic(const Duration(seconds: 30), (_) => _syncQueuedDeliveryProofs());
   }
 
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    _locationSubscription?.cancel();
-    super.dispose();
+  Future<void> _resumeActiveDeliveryTracking() async {
+    try {
+      const pageSize = 100;
+      var page = 1;
+      var total = 0;
+      var hasActiveDelivery = false;
+      do {
+        final result = await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
+          path: '/orders',
+          queryParameters: {'page': page, 'limit': pageSize},
+          parser: (data) => Map<String, dynamic>.from(data as Map),
+        );
+        final orders = result['items'] as List? ?? const [];
+        total = (result['total'] as num?)?.toInt() ?? orders.length;
+        hasActiveDelivery = orders.any((raw) =>
+          raw is Map && raw['status'] == 'DELIVERING');
+        page += 1;
+      } while (!hasActiveDelivery && (page - 1) * pageSize < total);
+      final tracking = ref.read(driverLocationTrackingProvider);
+      if (hasActiveDelivery) {
+        await tracking.start();
+      } else {
+        await tracking.stop();
+      }
+    } catch (error) {
+      debugPrint('Impossible de restaurer le suivi GPS actif : $error');
+    }
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (!_sharingLocation) return;
-    if (state == AppLifecycleState.paused || state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.detached) {
-      _locationSubscription?.cancel();
-      _locationSubscription = null;
-    } else if (state == AppLifecycleState.resumed) {
-      unawaited(_resumeLocationStream());
+    if (state == AppLifecycleState.resumed) _syncQueuedDeliveryProofs();
+  }
+
+  Future<void> _syncQueuedDeliveryProofs() async {
+    try {
+      final queue = ref.read(deliveryProofQueueProvider);
+      final result = await queue.flush();
+      if (result.sent > 0) debugPrint('SuguBa: ${result.sent} preuve(s) de livraison synchronisée(s).');
+      if (mounted && result.pending != _reportedPendingProofCount) {
+        _reportedPendingProofCount = result.pending;
+        if (result.pending > 0) {
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('${result.pending} preuve(s) de livraison attendent une connexion réseau.'),
+          ));
+        }
+      }
+      final failedItems = (await queue.readAll()).where((item) => item.isFailed);
+      for (final item in failedItems) {
+        if (_reportedFailedProofIds.add(item.id) && mounted) {
+          final orderLabel = item.orderId.length > 8 ? item.orderId.substring(0, 8) : item.orderId;
+          ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text('Preuve de la commande $orderLabel bloquée : ${item.lastError ?? 'vérification nécessaire'}.'),
+            duration: const Duration(seconds: 8),
+          ));
+        }
+      }
+    } catch (error) {
+      debugPrint('SuguBa delivery proof queue unavailable: $error');
     }
   }
 
-  Future<void> _sendLocation(Position position) async {
+  @override
+  void dispose() {
+    _proofSyncTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  Future<void> _setAvailability(bool available) async {
+    if (_availabilityUpdating) return;
+    final previous = _available ?? false;
+    setState(() { _availabilityUpdating = true; _available = available; });
     try {
       await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
         method: 'PATCH',
-        path: '/drivers/me/location',
-        data: {'latitude': position.latitude, 'longitude': position.longitude},
+        path: '/drivers/me/availability',
+        data: {'available': available},
         parser: (data) => Map<String, dynamic>.from(data as Map),
       );
       if (mounted) {
-        setState(() {
-          _lastLocationSentAt = DateTime.now();
-          _locationError = null;
-        });
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(available ? 'Vous êtes disponible pour les livraisons.' : 'Vous êtes maintenant indisponible.'),
+        ));
       }
-    } catch (error) {
-      if (mounted) setState(() => _locationError = 'Envoi GPS impossible : $error');
-    }
-  }
-
-  Future<void> _resumeLocationStream() async {
-    if (!_sharingLocation || _locationSubscription != null) return;
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        if (mounted) setState(() => _locationError = 'Activez le service de localisation du téléphone.');
-        return;
-      }
-      final permission = await Geolocator.checkPermission();
-      if (permission != LocationPermission.whileInUse && permission != LocationPermission.always) {
-        if (mounted) setState(() => _locationError = 'Autorisation GPS indisponible. Réactivez le partage de position.');
-        return;
-      }
-      _locationSubscription = Geolocator.getPositionStream(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          distanceFilter: 25,
-        ),
-      ).listen(
-        (position) => unawaited(_sendLocation(position)),
-        onError: (Object error) {
-          if (mounted) setState(() => _locationError = 'Lecture GPS interrompue : $error');
-        },
-      );
-    } catch (error) {
-      if (mounted) setState(() => _locationError = 'Suivi GPS indisponible : $error');
-    }
-  }
-
-  Future<void> _startLocationSharing() async {
-    if (_startingLocation || _sharingLocation) return;
-    setState(() { _startingLocation = true; _locationError = null; });
-    try {
-      if (!await Geolocator.isLocationServiceEnabled()) {
-        await Geolocator.openLocationSettings();
-        throw StateError('Activez la localisation puis réessayez.');
-      }
-      var permission = await Geolocator.checkPermission();
-      if (permission == LocationPermission.denied) {
-        permission = await Geolocator.requestPermission();
-      }
-      if (permission == LocationPermission.deniedForever) {
-        await Geolocator.openAppSettings();
-        throw StateError('Autorisation refusée. Modifiez-la dans les paramètres de l’application.');
-      }
-      if (permission == LocationPermission.denied) {
-        throw StateError('Autorisation GPS refusée.');
-      }
-      if (mounted) setState(() => _sharingLocation = true);
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 20),
-        ),
-      );
-      await _sendLocation(position);
-      await _resumeLocationStream();
     } catch (error) {
       if (mounted) {
-        setState(() {
-          _sharingLocation = false;
-          _locationError = error.toString().replaceFirst('Bad state: ', '');
-        });
+        setState(() => _available = previous);
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
       }
-      await _locationSubscription?.cancel();
-      _locationSubscription = null;
     } finally {
-      if (mounted) setState(() => _startingLocation = false);
+      if (mounted) setState(() => _availabilityUpdating = false);
     }
   }
 
-  Future<void> _stopLocationSharing() async {
-    setState(() { _sharingLocation = false; _locationError = null; });
-    await _locationSubscription?.cancel();
-    _locationSubscription = null;
-  }
   Future<void> _upload() async {
     final selection = await FilePicker.platform.pickFiles(type: FileType.custom,
       allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png']);
@@ -170,14 +170,14 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
   Widget build(BuildContext context) {
     final session = ref.watch(driverAuthProvider).valueOrNull;
     final documents = ref.watch(driverDocumentsProvider);
-    return Scaffold(appBar: AppBar(title: const Text('Mes justificatifs'),
+    return Scaffold(appBar: AppBar(title: const Text('Mon profil'),
       actions: [
         IconButton(
-          tooltip: 'Mes collectes COD',
-          onPressed: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const CashCollectionsScreen()),
-          ),
-          icon: const Icon(Icons.payments_outlined),
+          tooltip: 'Actualiser le profil',
+          onPressed: () {
+            ref.invalidate(driverDocumentsProvider);
+          },
+          icon: const Icon(Icons.refresh),
         ),
         IconButton(tooltip: 'Déconnexion', onPressed: () => ref.read(driverAuthProvider.notifier).logout(), icon: const Icon(Icons.logout)),
       ]),
@@ -186,26 +186,60 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
           Card(child: ListTile(leading: const CircleAvatar(child: Icon(Icons.person_outline)),
             title: Text(session?.name ?? 'Livreur'), subtitle: Text(session?.phone ?? ''),
             trailing: Chip(label: Text(session?.status ?? '')))),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           Card(child: SwitchListTile(
-            secondary: const Icon(Icons.my_location),
-            title: const Text('Partager ma position'),
-            subtitle: Text(_locationError ??
-              (_sharingLocation
-                ? (_lastLocationSentAt == null
-                    ? 'Partage actif pendant l’utilisation de l’application.'
-                    : 'Partage actif · Envoyée à ${TimeOfDay.fromDateTime(_lastLocationSentAt!).format(context)}')
-                : 'Désactivé. Activez-le pendant vos livraisons.')),
-            value: _sharingLocation,
-            onChanged: _startingLocation ? null : (enabled) {
-              if (enabled) {
-                unawaited(_startLocationSharing());
-              } else {
-                unawaited(_stopLocationSharing());
-              }
-            },
+            secondary: Icon(_available == true ? Icons.check_circle_outline : Icons.pause_circle_outline),
+            title: const Text('Disponible pour les livraisons'),
+            subtitle: Text(_available == true
+              ? 'Vous pouvez recevoir de nouvelles affectations.'
+              : 'Vous ne recevrez pas de nouvelles affectations.'),
+            value: _available ?? (session?.available ?? false),
+            onChanged: _availabilityUpdating ? null : _setAvailability,
           )),
-          const SizedBox(height: 16), Text('Déposer un document', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 18),
+          Text('Mon espace livreur', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          if (widget.onOpenEarnings != null)
+            Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+              leading: const Icon(Icons.account_balance_wallet_outlined, color: Color(0xFF147A45)),
+              title: const Text('Mes gains'),
+              subtitle: const Text('Consulter mes rémunérations et mon portefeuille'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: widget.onOpenEarnings,
+            )),
+          if (widget.onOpenHistory != null)
+            Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+              leading: const Icon(Icons.history, color: Color(0xFF147A45)),
+              title: const Text('Historique des courses'),
+              subtitle: const Text('Retrouver les livraisons terminées et annulées'),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: widget.onOpenHistory,
+            )),
+          Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+            leading: const Icon(Icons.local_shipping_outlined, color: Color(0xFF147A45)),
+            title: const Text('Mes livraisons'),
+            subtitle: const Text('Voir les courses affectées et leur avancement'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DriverDeliveriesScreen())),
+          )),
+          Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+            leading: const Icon(Icons.payments_outlined, color: Color(0xFF147A45)),
+            title: const Text('Collectes espèces (COD)'),
+            subtitle: const Text('Suivre les encaissements à remettre'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const CashCollectionsScreen())),
+          )),
+          Card(margin: const EdgeInsets.only(bottom: 8), child: ListTile(
+            leading: const Icon(Icons.chat_bubble_outline, color: Color(0xFF147A45)),
+            title: const Text('Mes messages'),
+            subtitle: const Text('Accéder aux discussions de livraison'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const DriverMessagesScreen())),
+          )),
+          const SizedBox(height: 12),
+          Text('Documents et justificatifs', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          Text('Déposer un document', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8), const Text('PDF, JPG ou PNG · 10 Mo maximum. Après un refus, vous pouvez transmettre une nouvelle version ; l’historique précédent est conservé.'),
           const SizedBox(height: 12),
           DropdownButtonFormField<String>(initialValue: _selectedType,
@@ -248,4 +282,722 @@ class _DocumentTile extends StatelessWidget {
       ]), isThreeLine: true));
   }
   String _date(DateTime d) => '${d.day.toString().padLeft(2, '0')}/${d.month.toString().padLeft(2, '0')}/${d.year}';
+}
+
+
+class _DeliveryAttestationDialog extends StatefulWidget {
+  const _DeliveryAttestationDialog();
+
+  @override
+  State<_DeliveryAttestationDialog> createState() => _DeliveryAttestationDialogState();
+}
+
+class _DeliveryAttestationDialogState extends State<_DeliveryAttestationDialog> {
+  final _controller = TextEditingController();
+  final _formKey = GlobalKey<FormState>();
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Attestation de dépôt'),
+    content: Form(
+      key: _formKey,
+      child: TextFormField(
+        controller: _controller,
+        autofocus: true,
+        minLines: 3,
+        maxLines: 5,
+        maxLength: 2000,
+        decoration: const InputDecoration(
+          labelText: 'Décrivez où et comment la commande a été déposée',
+          border: OutlineInputBorder(),
+        ),
+        validator: (value) => (value?.trim().length ?? 0) >= 20
+          ? null : 'L’attestation doit contenir au moins 20 caractères.',
+      ),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Annuler')),
+      FilledButton(
+        onPressed: () {
+          if (_formKey.currentState!.validate()) {
+            Navigator.pop(context, _controller.text.trim());
+          }
+        },
+        child: const Text('Attester et envoyer'),
+      ),
+    ],
+  );
+}
+
+class _DriverOrder {
+  const _DriverOrder({required this.id, required this.status, required this.shopName,
+    required this.customerName, required this.paymentMethod, required this.totalAmount,
+    required this.deliveryAddress, required this.deliveryNeighborhood,
+    required this.deliveryLatitude, required this.deliveryLongitude});
+  factory _DriverOrder.fromJson(Map<String, dynamic> json) {
+    int amount(dynamic value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
+    final shop = Map<String, dynamic>.from(json['shop'] as Map? ?? const {});
+    final customer = Map<String, dynamic>.from(json['customer'] as Map? ?? const {});
+    return _DriverOrder(
+      id: json['id'] as String,
+      status: json['status'] as String? ?? 'UNKNOWN',
+      shopName: shop['name'] as String? ?? 'Boutique',
+      customerName: customer['name'] as String? ?? 'Client',
+      paymentMethod: json['paymentMethod'] as String? ?? '',
+      totalAmount: amount(json['totalAmount']),
+      deliveryAddress: json['deliveryAddress'] as String? ?? '',
+      deliveryNeighborhood: json['deliveryNeighborhood'] as String? ?? '',
+      deliveryLatitude: (json['deliveryLatitude'] as num?)?.toDouble(),
+      deliveryLongitude: (json['deliveryLongitude'] as num?)?.toDouble(),
+    );
+  }
+  final String id, status, shopName, customerName, paymentMethod;
+  final String deliveryAddress, deliveryNeighborhood;
+  final double? deliveryLatitude, deliveryLongitude;
+  final int totalAmount;
+}
+
+class DriverDeliveriesScreen extends ConsumerStatefulWidget {
+  const DriverDeliveriesScreen({super.key});
+  @override
+  ConsumerState<DriverDeliveriesScreen> createState() => _DriverDeliveriesScreenState();
+}
+
+class _DriverDeliveriesScreenState extends ConsumerState<DriverDeliveriesScreen> {
+  bool _loading = true;
+  String? _error;
+  List<_DriverOrder> _orders = const [];
+  String _filter = 'ACTIVE';
+
+  String _money(int value) {
+    final digits = value.toString();
+    final out = StringBuffer();
+    for (var i = 0; i < digits.length; i++) {
+      if (i > 0 && (digits.length - i) % 3 == 0) out.write(' ');
+      out.write(digits[i]);
+    }
+    return '$out F CFA';
+  }
+
+  Future<void> _load() async {
+    if (mounted) setState(() { _loading = true; _error = null; });
+    try {
+      final result = await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
+        path: '/orders',
+        queryParameters: {'page': 1, 'limit': 50},
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      final items = (result['items'] as List? ?? const [])
+        .map((row) => _DriverOrder.fromJson(Map<String, dynamic>.from(row as Map)))
+        .where((order) => order.status == 'CONFIRMED' || order.status == 'DELIVERING')
+        .toList();
+      if (mounted) setState(() => _orders = items);
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  @override
+  void initState() { super.initState(); Future.microtask(_load); }
+
+  @override
+  Widget build(BuildContext context) {
+    final readyCount = _orders.where((order) => order.status == 'CONFIRMED').length;
+    final activeCount = _orders.where((order) => order.status == 'DELIVERING').length;
+    final visible = _orders.where((order) => _filter == 'READY'
+      ? order.status == 'CONFIRMED' : order.status == 'DELIVERING').toList();
+    return Scaffold(
+      appBar: AppBar(
+        title: const Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('SuguBa Livreur', style: TextStyle(fontWeight: FontWeight.w800)),
+          Text('Bamako, Mali · Missions affectées', style: TextStyle(fontSize: 11, fontWeight: FontWeight.normal)),
+        ]),
+        actions: [
+          IconButton(tooltip: 'Actualiser', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
+        ],
+      ),
+      body: RefreshIndicator(onRefresh: _load, child: ListView(
+        padding: const EdgeInsets.fromLTRB(14, 8, 14, 18),
+        children: [
+          Row(children: [
+            Expanded(child: Text('Mes courses', style: Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w800))),
+            Text('${_orders.length} mission(s)', style: const TextStyle(color: Colors.black54, fontSize: 12)),
+          ]),
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(4),
+            decoration: BoxDecoration(color: const Color(0xFFECEFEB), borderRadius: BorderRadius.circular(13)),
+            child: Row(children: [
+              _courseFilter('En cours', 'ACTIVE', activeCount),
+              _courseFilter('À démarrer', 'READY', readyCount),
+            ]),
+          ),
+          const SizedBox(height: 14),
+          if (_loading && _orders.isEmpty)
+            const Padding(padding: EdgeInsets.all(36), child: Center(child: CircularProgressIndicator())),
+          if (_error != null && _orders.isEmpty)
+            Card(child: Padding(padding: const EdgeInsets.all(16), child: Column(children: [
+              const Icon(Icons.cloud_off_outlined, size: 38),
+              const SizedBox(height: 8), Text(_error!, textAlign: TextAlign.center),
+              TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('Réessayer')),
+            ]))),
+          if (!_loading && visible.isEmpty && _error == null)
+            const Card(child: Padding(padding: EdgeInsets.all(24), child: Column(children: [
+              Icon(Icons.delivery_dining_outlined, size: 42, color: Colors.black38),
+              SizedBox(height: 10),
+              Text('Aucune course dans cette catégorie.', textAlign: TextAlign.center),
+              SizedBox(height: 4),
+              Text('Les nouvelles missions affectées apparaîtront ici.', textAlign: TextAlign.center, style: TextStyle(color: Colors.black54, fontSize: 12)),
+            ]))),
+          for (final order in visible) _courseCard(order),
+        ],
+      )),
+    );
+  }
+
+  Widget _courseFilter(String label, String value, int count) => Expanded(child: InkWell(
+    borderRadius: BorderRadius.circular(10),
+    onTap: () => setState(() => _filter = value),
+    child: AnimatedContainer(
+      duration: const Duration(milliseconds: 160),
+      padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 5),
+      decoration: BoxDecoration(
+        color: _filter == value ? const Color(0xFF147A45) : Colors.transparent,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+        Flexible(child: Text(label, overflow: TextOverflow.ellipsis,
+          style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700,
+            color: _filter == value ? Colors.white : const Color(0xFF526057)))),
+        const SizedBox(width: 5),
+        Container(padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          decoration: BoxDecoration(color: _filter == value ? Colors.white : const Color(0xFFDCE5DD), borderRadius: BorderRadius.circular(10)),
+          child: Text('$count', style: TextStyle(fontSize: 10, fontWeight: FontWeight.w800,
+            color: _filter == value ? const Color(0xFF147A45) : const Color(0xFF526057)))),
+      ]),
+    ),
+  ));
+
+  Widget _courseCard(_DriverOrder order) {
+    final active = order.status == 'DELIVERING';
+    final location = [order.deliveryNeighborhood, order.deliveryAddress]
+      .where((value) => value.trim().isNotEmpty).join(', ');
+    final payment = order.paymentMethod.isEmpty ? 'Non précisé' : order.paymentMethod;
+    return Card(
+      margin: const EdgeInsets.only(bottom: 11),
+      elevation: 1,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14), side: const BorderSide(color: Color(0xFFE3E8E3))),
+      child: Padding(padding: const EdgeInsets.all(14), child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Container(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+              decoration: BoxDecoration(color: const Color(0xFFFFF1C7), borderRadius: BorderRadius.circular(6)),
+              child: Text(active ? 'MISSION EN COURS' : 'MISSION AFFECTÉE',
+                style: const TextStyle(color: Color(0xFF846514), fontSize: 10, fontWeight: FontWeight.w800))),
+            const Spacer(),
+            Text(_money(order.totalAmount), style: const TextStyle(color: Color(0xFF147A45), fontWeight: FontWeight.w800)),
+          ]),
+          const SizedBox(height: 9),
+          Text('Livraison · CMD-${order.id.length > 8 ? order.id.substring(order.id.length - 8).toUpperCase() : order.id.toUpperCase()}',
+            style: const TextStyle(fontWeight: FontWeight.w700)),
+          const SizedBox(height: 8),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.storefront_outlined, size: 17, color: Color(0xFFD0A72E)),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Enlèvement : ${order.shopName}', style: const TextStyle(fontSize: 13))),
+          ]),
+          const SizedBox(height: 5),
+          Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            const Icon(Icons.location_on_outlined, size: 17, color: Color(0xFF147A45)),
+            const SizedBox(width: 8),
+            Expanded(child: Text('Livraison : ${location.isEmpty ? 'Adresse à confirmer' : location}', style: const TextStyle(fontSize: 13))),
+          ]),
+          const Divider(height: 18),
+          Text('Client : ${order.customerName}  ·  Paiement : $payment', style: const TextStyle(fontSize: 12, color: Colors.black87)),
+          const SizedBox(height: 10),
+          SizedBox(width: double.infinity, child: FilledButton.icon(
+            style: FilledButton.styleFrom(backgroundColor: const Color(0xFF147A45), foregroundColor: Colors.white),
+            onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+              builder: (_) => DriverDeliveryDetailScreen(orderId: order.id, onChanged: _load),
+            )),
+            icon: Icon(active ? Icons.navigation_outlined : Icons.arrow_forward),
+            label: Text(active ? 'Reprendre la livraison' : 'Voir la course'),
+          )),
+        ],
+      )),
+    );
+  }
+}
+
+class DriverDeliveryDetailScreen extends ConsumerStatefulWidget {
+  const DriverDeliveryDetailScreen({super.key, required this.orderId, required this.onChanged});
+  final String orderId;
+  final Future<void> Function() onChanged;
+  @override
+  ConsumerState<DriverDeliveryDetailScreen> createState() => _DriverDeliveryDetailScreenState();
+}
+
+class _DriverDeliveryDetailScreenState extends ConsumerState<DriverDeliveryDetailScreen> {
+  Map<String, dynamic>? _depositAuthorization;
+  bool _handoverSignatureSubmitted = false;
+  bool _loading = true;
+  bool _busy = false;
+  String? _error;
+  Map<String, dynamic>? _order;
+  Timer? _customerActionsExpiryTimer;
+  @override
+  void dispose() {
+    _customerActionsExpiryTimer?.cancel();
+    super.dispose();
+  }
+
+  Future<void> _startDeliveryLocationSharing() async {
+    try {
+      await ref.read(driverLocationTrackingProvider).start();
+      if (mounted) setState(() => _error = null);
+    } catch (error) {
+      if (mounted) setState(() => _error = 'Démarrage du GPS impossible : $error');
+    }
+  }
+
+  Future<void> _stopDeliveryLocationSharing() async {
+    await ref.read(driverLocationTrackingProvider).stop();
+  }
+
+  Future<void> _load() async {
+    try {
+      final result = await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
+        path: '/orders/${widget.orderId}',
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      Map<String, dynamic>? authorization;
+      try {
+        final rawAuthorization = await ref.read(driverApiClientProvider).request<dynamic>(
+          path: '/delivery/orders/${widget.orderId}/delivery-authorization',
+          parser: (data) => data,
+        );
+        if (rawAuthorization is Map) authorization = Map<String, dynamic>.from(rawAuthorization);
+      } catch (error) {
+        debugPrint('Lecture de l’autorisation de dépôt impossible : $error');
+      }
+      var handoverSignatureSubmitted = false;
+      try {
+        final rawConfirmation = await ref.read(driverApiClientProvider).request<dynamic>(
+          path: '/delivery/orders/${widget.orderId}/confirmation',
+          parser: (data) => data,
+        );
+        if (rawConfirmation is Map) {
+          final proofs = (rawConfirmation['proofs'] as List? ?? const []);
+          handoverSignatureSubmitted = proofs.any((proof) =>
+            proof is Map && proof['type'] == 'HANDOVER_SIGNATURE');
+        }
+      } catch (error) {
+        debugPrint('Lecture de la confirmation de livraison impossible : $error');
+      }
+      if (mounted) {
+        _customerActionsExpiryTimer?.cancel();
+        final deliveredAt = DateTime.tryParse(result['deliveredAt']?.toString() ?? result['updatedAt']?.toString() ?? '');
+        if (result['status'] == 'DELIVERED' && deliveredAt != null) {
+          final remaining = const Duration(hours: 1) - DateTime.now().difference(deliveredAt);
+          if (remaining > Duration.zero) {
+            _customerActionsExpiryTimer = Timer(remaining + const Duration(seconds: 1), () {
+              if (mounted) setState(() {});
+            });
+          }
+        }
+        setState(() { _order = result; _depositAuthorization = authorization; _handoverSignatureSubmitted = handoverSignatureSubmitted; _error = null; });
+        if (result['status'] == 'DELIVERING') {
+          await _startDeliveryLocationSharing();
+        } else {
+          await _stopDeliveryLocationSharing();
+        }
+      }
+    } catch (error) {
+      if (mounted) setState(() => _error = error.toString());
+    } finally {
+      if (mounted) setState(() => _loading = false);
+    }
+  }
+
+  Future<void> _navigateToCustomer(Map<String, dynamic> order) async {
+    final address = (order['deliveryAddress'] as String? ?? '').trim();
+    final neighborhood = (order['deliveryNeighborhood'] as String? ?? '').trim();
+    final latitude = (order['deliveryLatitude'] as num?)?.toDouble();
+    final longitude = (order['deliveryLongitude'] as num?)?.toDouble();
+    final hasCoordinates = latitude != null && longitude != null;
+    final destination = hasCoordinates
+      ? '${latitude.toString()},${longitude.toString()}'
+      : [address, neighborhood, 'Bamako, Mali'].where((part) => part.isNotEmpty).join(', ');
+    if (destination.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Aucune adresse de livraison n’est enregistrée pour cette commande.')),
+      );
+      return;
+    }
+    final uri = Uri.https('www.google.com', '/maps/dir/', {
+      'api': '1',
+      'destination': destination,
+      'travelmode': 'driving',
+    });
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible d’ouvrir une application de navigation sur ce téléphone.')),
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Ouverture de la navigation impossible.')),
+        );
+      }
+    }
+  }
+
+  Future<void> _startDelivery() async {
+    setState(() => _busy = true);
+    try {
+      await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
+        method: 'PATCH', path: '/orders/${widget.orderId}/status',
+        data: {'status': 'DELIVERING'},
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      await _load();
+      await widget.onChanged();
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Livraison démarrée.')),
+        );
+      }
+    } catch (error) {
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error.toString())));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submitHandoverSignature() async {
+    final controller = SignatureController(
+      penStrokeWidth: 3,
+      penColor: Colors.black,
+      exportBackgroundColor: Colors.white,
+    );
+    Uint8List? signatureBytes;
+    try {
+      signatureBytes = await showDialog<Uint8List>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Signature électronique du livreur'),
+          content: SizedBox(
+            width: double.maxFinite,
+            height: 220,
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white,
+                border: Border.all(color: Colors.black26),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Signature(controller: controller, backgroundColor: Colors.white),
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: controller.clear, child: const Text('Effacer')),
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Annuler')),
+            ValueListenableBuilder(
+              valueListenable: controller,
+              builder: (context, points, _) => FilledButton(
+                onPressed: points.isEmpty
+                  ? null
+                  : () async {
+                      final bytes = await controller.toPngBytes();
+                      if (bytes != null && dialogContext.mounted) {
+                        Navigator.of(dialogContext).pop(bytes);
+                      }
+                    },
+                child: const Text('Valider la signature'),
+              ),
+            ),
+          ],
+        ),
+      );
+    } finally {
+      controller.dispose();
+    }
+    if (signatureBytes == null || signatureBytes.isEmpty || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      final queue = ref.read(deliveryProofQueueProvider);
+      await queue.enqueueSignature(
+        orderId: widget.orderId,
+        pngBytes: signatureBytes,
+        capturedAt: DateTime.now().toUtc(),
+      );
+      final result = await queue.flush();
+      if (result.sent > 0) {
+        await _load();
+        await widget.onChanged();
+      }
+      if (mounted) {
+        final message = result.failed > 0
+            ? 'Preuve conservée, mais une erreur métier nécessite une intervention.'
+            : result.pending > 0
+                ? 'Signature enregistrée sur ce téléphone. Envoi en attente du réseau.'
+                : 'Signature transmise. Le client doit confirmer la réception.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Impossible d’enregistrer la signature : $error'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submitUnattendedProof() async {
+    // La preuve de dépôt doit être capturée sur le moment : aucune sélection galerie/fichier.
+    final XFile? photo;
+    try {
+      photo = await ImagePicker().pickImage(
+        source: ImageSource.camera,
+        imageQuality: 85,
+        maxWidth: 2000,
+      );
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Ouverture de la caméra impossible : $error')),
+        );
+      }
+      return;
+    }
+    if (photo == null) {
+      return; // Le livreur a annulé la prise de photo.
+    }
+    final capturedAt = DateTime.now().toUtc();
+    final photoPath = photo.path;
+    final photoSize = await photo.length();
+    if (photoPath.isEmpty) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Impossible de lire la photo capturée.')),
+        );
+      }
+      return;
+    }
+    if (photoSize > 8 * 1024 * 1024) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('La photo dépasse la limite de 8 Mo.')),
+        );
+      }
+      return;
+    }
+    if (!mounted) return;
+    final attestation = await showDialog<String>(
+      context: context,
+      builder: (_) => const _DeliveryAttestationDialog(),
+    );
+    if (!mounted || attestation == null) {
+      return;
+    }
+
+    setState(() => _busy = true);
+    try {
+      final position = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high),
+      );
+      final queue = ref.read(deliveryProofQueueProvider);
+      await queue.enqueueUnattendedPhoto(
+        orderId: widget.orderId,
+        sourcePath: photoPath,
+        capturedAt: capturedAt,
+        latitude: position.latitude,
+        longitude: position.longitude,
+        attestation: attestation,
+      );
+      final result = await queue.flush();
+      if (result.sent > 0) {
+        await _load();
+        await widget.onChanged();
+      }
+      if (mounted) {
+        final message = result.failed > 0
+            ? 'Preuve conservée, mais une erreur métier nécessite une intervention.'
+            : result.pending > 0
+                ? 'Photo et GPS enregistrés sur ce téléphone. Envoi en attente du réseau.'
+                : 'Preuve transmise. Le client doit maintenant confirmer la réception.';
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+      }
+    } catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text('Impossible d’enregistrer la preuve : $error'),
+        ));
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  void initState() { super.initState(); Future.microtask(_load); }
+
+  @override
+  Widget build(BuildContext context) {
+    final order = _order;
+    final status = order?['status'] as String? ?? '';
+    final items = order?['items'] as List? ?? const [];
+    final shop = Map<String, dynamic>.from(order?['shop'] as Map? ?? const {});
+    final customer = Map<String, dynamic>.from(order?['customer'] as Map? ?? const {});
+    final deliveryAddress = (order?['deliveryAddress'] as String? ?? '').trim();
+    final deliveryNeighborhood = (order?['deliveryNeighborhood'] as String? ?? '').trim();
+    final deliveryLatitude = (order?['deliveryLatitude'] as num?)?.toDouble();
+    final deliveryLongitude = (order?['deliveryLongitude'] as num?)?.toDouble();
+    final hasDestination = deliveryAddress.isNotEmpty ||
+      (deliveryLatitude != null && deliveryLongitude != null);
+    final deliveredAt = DateTime.tryParse(
+      order?['deliveredAt']?.toString() ?? order?['updatedAt']?.toString() ?? '');
+    final customerActionsAvailable = status != 'DELIVERED' ||
+      (deliveredAt != null && DateTime.now().difference(deliveredAt) < const Duration(hours: 1));
+    return Scaffold(
+      appBar: AppBar(title: const Text('Détail de la livraison')),
+      body: _loading
+        ? const Center(child: CircularProgressIndicator())
+        : _error != null
+          ? Center(child: Padding(padding: const EdgeInsets.all(20), child: Text(_error!, textAlign: TextAlign.center)))
+          : ListView(padding: const EdgeInsets.all(16), children: [
+              Card(child: ListTile(
+                title: Text('Commande #SB-${widget.orderId.length > 16 ? widget.orderId.substring(widget.orderId.length - 8).toUpperCase() : widget.orderId.toUpperCase()}'),
+                subtitle: Text('Statut : $status'),
+                trailing: IconButton(tooltip: 'Actualiser', onPressed: _load, icon: const Icon(Icons.refresh)),
+              )),
+              Card(child: Column(children: [
+                ListTile(leading: const Icon(Icons.storefront_outlined), title: Text(shop['name'] as String? ?? 'Boutique')),
+                ListTile(leading: const Icon(Icons.person_outline), title: Text(customer['name'] as String? ?? 'Client')),
+                ListTile(
+                  leading: const Icon(Icons.location_on_outlined),
+                  title: Text(deliveryAddress.isEmpty ? 'Adresse non renseignée' : deliveryAddress),
+                  subtitle: deliveryNeighborhood.isEmpty ? null : Text(deliveryNeighborhood),
+                ),
+                if (deliveryLatitude != null && deliveryLongitude != null)
+                  ListTile(
+                    leading: const Icon(Icons.my_location),
+                    title: Text('${deliveryLatitude.toStringAsFixed(6)}, ${deliveryLongitude.toStringAsFixed(6)}'),
+                  ),
+                ListTile(leading: const Icon(Icons.payments_outlined), title: Text(order?['paymentMethod'] as String? ?? 'Paiement')),
+                ListTile(leading: const Icon(Icons.receipt_long_outlined), title: Text('${order?['totalAmount'] ?? '—'} F CFA')),
+              ])),
+              if (_depositAuthorization?['status'] == 'ACTIVE') Card(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      const Icon(Icons.verified_user_outlined, color: Colors.green),
+                      const SizedBox(width: 8),
+                      Expanded(child: Text('Dépôt sans présence autorisé', style: Theme.of(context).textTheme.titleMedium)),
+                    ]),
+                    const SizedBox(height: 8),
+                    Text('Adresse autorisée : ${_depositAuthorization?['depositAddress'] ?? '—'}'),
+                    if ((_depositAuthorization?['depositInstructions'] as String?)?.isNotEmpty == true)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text('Consignes : ${_depositAuthorization?['depositInstructions']}'),
+                      ),
+                    if (_depositAuthorization?['latitude'] != null && _depositAuthorization?['longitude'] != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text('Coordonnées du dépôt : ${(_depositAuthorization?['latitude'] as num).toStringAsFixed(5)}, ${(_depositAuthorization?['longitude'] as num).toStringAsFixed(5)}'),
+                      ),
+                    if ((_depositAuthorization?['recipientName'] as String?)?.isNotEmpty == true ||
+                        (_depositAuthorization?['recipientPhone'] as String?)?.isNotEmpty == true)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 6),
+                        child: Text('Tiers désigné : ${[_depositAuthorization?['recipientName'], _depositAuthorization?['recipientPhone']].where((value) => value != null && value.toString().isNotEmpty).join(' · ')}'),
+                      ),
+                    const SizedBox(height: 8),
+                    const Text('Une photo du dépôt, votre position GPS et une attestation sont obligatoires. La commande ne sera pas clôturée automatiquement.'),
+                  ]),
+                ),
+              ),
+              if (status == 'DELIVERING' && _depositAuthorization?['status'] != 'ACTIVE')
+                const Card(child: ListTile(
+                  leading: Icon(Icons.info_outline),
+                  title: Text('Dépôt sans présence non autorisé'),
+                  subtitle: Text('Le client n’a pas donné son accord. Remettez la commande au client en main propre.'),
+                )),
+              if (hasDestination && customerActionsAvailable)
+                Padding(
+                  padding: const EdgeInsets.only(top: 12),
+                  child: FilledButton.icon(
+                    onPressed: _busy ? null : () => _navigateToCustomer(order!),
+                    icon: const Icon(Icons.navigation_outlined),
+                    label: const Text('Naviguer vers le client'),
+                  ),
+                ),
+              if (customerActionsAvailable) const SizedBox(height: 12),
+              if (customerActionsAvailable) OutlinedButton.icon(
+                onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
+                  builder: (_) => DriverMessageDetailScreen(orderId: widget.orderId),
+                )),
+                icon: const Icon(Icons.chat_bubble_outline),
+                label: const Text('Discuter avec le client'),
+              ),
+              if (!customerActionsAvailable) const Card(child: ListTile(
+                leading: Icon(Icons.lock_clock_outlined),
+                title: Text('Contact direct clôturé'),
+                subtitle: Text('Le délai de contact direct après confirmation de livraison est dépassé.'),
+              )),
+              Text('Articles', style: Theme.of(context).textTheme.titleLarge),
+              ...items.map((raw) {
+                final item = Map<String, dynamic>.from(raw as Map);
+                return ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(item['product'] is Map
+                    ? (item['product']['name'] as String? ?? 'Article') : 'Article'),
+                  subtitle: Text('Quantité : ${item['quantity'] ?? '—'}'),
+                );
+              }),
+              const SizedBox(height: 12),
+              if (status == 'CONFIRMED')
+                FilledButton.icon(
+                  onPressed: _busy ? null : _startDelivery,
+                  icon: const Icon(Icons.play_arrow),
+                  label: Text(_busy ? 'Mise à jour…' : 'Démarrer la livraison'),
+                ),
+              if (status == 'DELIVERING' && _depositAuthorization?['status'] != 'ACTIVE' && !_handoverSignatureSubmitted)
+                FilledButton.icon(
+                  onPressed: _busy ? null : _submitHandoverSignature,
+                  icon: const Icon(Icons.draw_outlined),
+                  label: Text(_busy ? 'Envoi de la signature…' : 'Signer la remise en main propre'),
+                ),
+              if (status == 'DELIVERING' && _handoverSignatureSubmitted)
+                const ListTile(
+                  leading: Icon(Icons.draw_outlined, color: Colors.green),
+                  title: Text('Signature transmise'),
+                  subtitle: Text('En attente de la confirmation du client.'),
+                ),
+              if (status == 'DELIVERING' && _depositAuthorization?['status'] == 'ACTIVE')
+                FilledButton.icon(
+                  onPressed: _busy ? null : _submitUnattendedProof,
+                  icon: const Icon(Icons.verified_outlined),
+                  label: Text(_busy ? 'Envoi de la preuve…' : 'Déposer une preuve photo'),
+                ),
+              if (status == 'DELIVERED')
+                const ListTile(leading: Icon(Icons.check_circle, color: Colors.green), title: Text('Livraison terminée')),
+            ]),
+    );
+  }
 }

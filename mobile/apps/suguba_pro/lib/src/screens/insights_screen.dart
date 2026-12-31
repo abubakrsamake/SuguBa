@@ -31,7 +31,8 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   Widget build(BuildContext context) {
     final query = (shopId: widget.shopId, days: _days);
     final report = ref.watch(_reportProvider(query));
-    return report.when(
+    return Scaffold(
+      body: report.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(
         child: Column(
@@ -50,33 +51,28 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         ),
       ),
       data: (data) {
-        final summary = Map<String, dynamic>.from(data['summary'] as Map);
-        final daily = (data['daily'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        final statuses = (data['status'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        final payments = (data['payments'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        final products = (data['topProducts'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        final salesCount = (summary['salesOrders'] as num).toInt();
-        final volume = (summary['salesVolume'] as num).toDouble();
+        final summary = _mapValue(data['summary']);
+        final daily = _mapList(data['daily']);
+        final statuses = _mapList(data['status']);
+        final payments = _mapList(data['payments']);
+        final products = _mapList(data['topProducts']);
+        final salesCount = _intValue(summary['salesOrders']);
+        final volume = _doubleValue(summary['salesVolume']);
         return RefreshIndicator(
           onRefresh: () => ref.refresh(_reportProvider(query).future),
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
                 children: [
                   Text(
                     'Tableau de bord',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  const Spacer(),
                   DropdownButton<int>(
                     value: _days,
                     items: [7, 30, 90]
@@ -103,14 +99,14 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 children: [
                   _Metric('Volume confirmé', formatFcfa(volume)),
                   _Metric('Commandes confirmées', '$salesCount'),
-                  _Metric('Commandes créées', '${summary['orders']}'),
+                  _Metric('Commandes créées', '${_intValue(summary['orders'])}'),
                   _Metric(
                     'Panier moyen confirmé',
                     formatFcfa(salesCount == 0 ? 0 : volume / salesCount),
                   ),
-                  _Metric('Produits', '${summary['products']}'),
-                  _Metric('Ruptures', '${summary['outOfStock']}'),
-                  _Metric('Stock faible', '${summary['lowStock']}'),
+                  _Metric('Produits', '${_intValue(summary['products'])}'),
+                  _Metric('Ruptures', '${_intValue(summary['outOfStock'])}'),
+                  _Metric('Stock faible', '${_intValue(summary['lowStock'])}'),
                 ],
               ),
               _History(
@@ -129,8 +125,8 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 rows: statuses
                     .map(
                       (row) => (
-                        label: _statusLabel(row['status'] as String),
-                        value: (row['count'] as num).toDouble(),
+                        label: _statusLabel(_stringValue(row['status'])),
+                        value: _doubleValue(row['count']),
                         detail: '${row['count']}',
                       ),
                     )
@@ -141,10 +137,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 rows: payments
                     .map(
                       (row) => (
-                        label: _paymentLabel(row['method'] as String),
-                        value: (row['count'] as num).toDouble(),
+                        label: _paymentLabel(_stringValue(row['method'])),
+                        value: _doubleValue(row['count']),
                         detail:
-                            '${row['count']} · ${formatFcfa((row['volume'] as num).toDouble())}',
+                            '${_intValue(row['count'])} · ${formatFcfa(_doubleValue(row['volume']))}',
                       ),
                     )
                     .toList(),
@@ -154,10 +150,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 rows: products
                     .map(
                       (row) => (
-                        label: row['name'] as String,
-                        value: (row['quantity'] as num).toDouble(),
+                        label: _stringValue(row['name'], fallback: 'Produit'),
+                        value: _doubleValue(row['quantity']),
                         detail:
-                            '${row['quantity']} unité(s) · ${formatFcfa((row['volume'] as num).toDouble())}',
+                            '${_doubleValue(row['quantity'])} unité(s) · ${formatFcfa(_doubleValue(row['volume']))}',
                       ),
                     )
                     .toList(),
@@ -167,12 +163,12 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 rows: [
                   (
                     label: 'Rupture',
-                    value: (summary['outOfStock'] as num).toDouble(),
+                    value: _doubleValue(summary['outOfStock']),
                     detail: '${summary['outOfStock']}',
                   ),
                   (
                     label: 'Stock faible',
-                    value: (summary['lowStock'] as num).toDouble(),
+                    value: _doubleValue(summary['lowStock']),
                     detail: '${summary['lowStock']}',
                   ),
                 ],
@@ -181,9 +177,20 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           ),
         );
       },
+      ),
     );
   }
 }
+
+Map<String, dynamic> _mapValue(dynamic value) => value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+List<Map<String, dynamic>> _mapList(dynamic value) => value is List ? value.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList() : <Map<String, dynamic>>[];
+
+double _doubleValue(dynamic value) => value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '') ?? 0;
+
+int _intValue(dynamic value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
+
+String _stringValue(dynamic value, {String fallback = '—'}) => value is String && value.isNotEmpty ? value : fallback;
 
 String _statusLabel(String status) => switch (status) {
   'PENDING' => 'En attente',
@@ -246,9 +253,17 @@ class _Bars extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: Text(row.label)),
-                        Text(row.detail),
+                        Expanded(child: Text(row.label, softWrap: true)),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            row.detail,
+                            textAlign: TextAlign.end,
+                            softWrap: true,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -279,7 +294,7 @@ class _History extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final max = daily.fold<double>(1, (current, row) {
-      final value = (row[metric] as num).toDouble();
+      final value = _doubleValue(row[metric]);
       return value > current ? value : current;
     });
     return Card(
@@ -295,7 +310,7 @@ class _History extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: daily.map((row) {
-                  final value = (row[metric] as num).toDouble();
+                  final value = _doubleValue(row[metric]);
                   final label = monetary
                       ? formatFcfa(value)
                       : '${value.toInt()}';

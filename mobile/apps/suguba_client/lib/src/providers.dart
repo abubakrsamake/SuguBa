@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
@@ -145,4 +146,10 @@ final clientOrdersProvider = FutureProvider.autoDispose<List<Order>>((ref) {
             )
             .toList(),
       );
+});
+
+final clientRealtimeMessagesProvider = Provider<RealtimeMessagesClient>((ref) {
+  final realtime = RealtimeMessagesClient(apiBaseUrl: apiBaseUrl);
+  ref.onDispose(() => unawaited(realtime.dispose()));
+  return realtime;
 });

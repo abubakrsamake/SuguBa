@@ -48,6 +48,8 @@ export default function ProductDetailSection({
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [imageZoomOpen, setImageZoomOpen] = useState(false);
   const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [reviewCount, setReviewCount] = useState(0);
+  const [reviewAverage, setReviewAverage] = useState<number | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
   const [reviewComment, setReviewComment] = useState('');
   const [reviewBusy, setReviewBusy] = useState(false);
@@ -59,11 +61,11 @@ export default function ProductDetailSection({
     setImageZoomOpen(false);
     setReviewError('');
     setReviewNotice('');
-    if (!product) { setReviews([]); return; }
+    if (!product) { setReviews([]); setReviewCount(0); setReviewAverage(null); return; }
     let active = true;
     request<Product>(`/catalog/products/${product.id}`)
-      .then((detail) => { if (active) setReviews(detail.reviews ?? []); })
-      .catch(() => { if (active) setReviews([]); });
+      .then((detail) => { if (active) { setReviews(detail.reviews ?? []); setReviewCount(detail.ratingCount ?? 0); setReviewAverage(detail.ratingAverage ?? null); } })
+      .catch(() => { if (active) { setReviews([]); setReviewCount(product.ratingCount ?? 0); setReviewAverage(product.ratingAverage ?? null); } });
     return () => { active = false; };
   }, [product?.id]);
 
@@ -81,6 +83,8 @@ export default function ProductDetailSection({
       });
       const detail = await request<Product>(`/catalog/products/${product.id}`);
       setReviews(detail.reviews ?? []);
+      setReviewCount(detail.ratingCount ?? 0);
+      setReviewAverage(detail.ratingAverage ?? null);
       setReviewComment('');
       setReviewNotice('Votre avis a été enregistré.');
     } catch (error) {
@@ -145,7 +149,7 @@ export default function ProductDetailSection({
       </div>
       <section className="product-information"><h3>Description</h3><p>{product.description || 'Description non renseignée par le marchand.'}</p><h4>Caractéristiques disponibles</h4><div className="spec-grid">{product.category?.name && <span>Catégorie<strong>{product.category.name}</strong></span>}{variant?.color && <span>Couleur<strong>{variant.color}</strong></span>}{variant?.size && <span>Taille / dimension<strong>{variant.size}</strong></span>}<span>Commande minimale<strong>{product.minOrderQty}</strong></span><span>Stock de la variante<strong>{variant?.stockQty ?? 0} disponible(s)</strong></span></div></section>
       <section className="product-reviews" aria-labelledby="product-reviews-title">
-        <div className="product-reviews-heading"><div><h3 id="product-reviews-title">Avis des clients</h3><p>{product.ratingCount ? `${product.ratingCount} avis client(s)` : 'Aucun avis publié pour le moment.'}</p></div><strong>★ {reviews.length ? (reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1) : (product.ratingAverage?.toFixed(1) ?? '—')}<small>/ 5</small></strong></div>
+        <div className="product-reviews-heading"><div><h3 id="product-reviews-title">Avis des clients</h3><p>{reviewCount ? `${reviewCount} avis client(s)` : 'Aucun avis publié pour le moment.'}</p></div><strong>★ {reviewAverage?.toFixed(1) ?? '—'}<small>/ 5</small></strong></div>
         <div className="product-reviews-list">
           {reviews.map((review, index) => <article className="product-review" key={`${review.updatedAt}-${index}`}><div className="product-review-top"><strong>{review.user.name}</strong><span>{'★'.repeat(review.rating)}<span className="review-stars-empty">{'☆'.repeat(5 - review.rating)}</span></span><time>{new Date(review.updatedAt).toLocaleDateString('fr-FR')}</time></div>{review.comment && <p>{review.comment}</p>}</article>)}
         </div>

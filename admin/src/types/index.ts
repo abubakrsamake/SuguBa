@@ -151,6 +151,7 @@ export type Category = {
   slug: string;
   parentId?: string | null;
   parent?: { id: string; name: string } | null;
+  attributeTemplates?: string[];
   _count?: { children: number; products: number };
 };
 

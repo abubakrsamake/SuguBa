@@ -112,6 +112,32 @@ class _SugubaProAppState extends ConsumerState<SugubaProApp> {
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF0B6E5A)),
         useMaterial3: true,
+        visualDensity: VisualDensity.standard,
+        inputDecorationTheme: const InputDecorationTheme(
+          isDense: true,
+          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
+          border: OutlineInputBorder(),
+        ),
+        dialogTheme: const DialogTheme(
+          insetPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+          titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: Color(0xFF17211D)),
+          contentTextStyle: TextStyle(fontSize: 14, height: 1.4, color: Color(0xFF34413B)),
+          actionsPadding: EdgeInsets.fromLTRB(20, 8, 20, 16),
+        ),
+        textButtonTheme: TextButtonThemeData(
+          style: TextButton.styleFrom(
+            minimumSize: const Size(64, 44),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+        ),
+        filledButtonTheme: FilledButtonThemeData(
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(88, 46),
+            padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
+            tapTargetSize: MaterialTapTargetSize.padded,
+          ),
+        ),
       ),
       home: auth.when(
         loading: () =>

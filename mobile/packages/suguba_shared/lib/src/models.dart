@@ -188,7 +188,14 @@ class Category {
     id: json['id'] as String,
     name: json['name'] as String? ?? '',
     slug: json['slug'] as String? ?? '',
-    attributeTemplates: (json['attributeTemplates'] as List? ?? const []).whereType<String>().toList(),
+    attributeTemplates: (json['attributeTemplates'] as List? ?? const [])
+        .map((item) => item is String
+            ? item
+            : item is Map
+                ? item['label'] as String? ?? ''
+                : '')
+        .where((label) => label.isNotEmpty)
+        .toList(),
   );
 
   final String id;

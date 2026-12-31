@@ -352,7 +352,11 @@ model Category {
   @@map("categories")
 }
 
-enum CategoryProposalStatus { PENDING APPROVED REJECTED }
+enum CategoryProposalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+}
 
 model CategoryProposal {
   id String @id @default(uuid())

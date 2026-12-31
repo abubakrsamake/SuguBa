@@ -94,6 +94,8 @@ model User {
   paymentReconciliationDecisions PaymentReconciliationDecision[] @relation("ReconciliationDecisionActor")
   createdPayoutReconciliationBatches PayoutReconciliationBatch[] @relation("PayoutReconciliationCreator")
   createdPromotions Promotion[] @relation("PromotionCreator")
+  categoryProposalsCreated CategoryProposal[] @relation("CategoryProposalCreator")
+  categoryProposalsReviewed CategoryProposal[] @relation("CategoryProposalReviewer")
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])
@@ -238,6 +240,7 @@ model Shop {
   products          Product[]
   documents         ShopDocument[]
   shop_categories   ShopCategory[]
+  categoryProposals CategoryProposal[]
   conversations     ShopConversation[]
   followers         ShopFollow[]
   members           ShopMember[]
@@ -343,9 +346,35 @@ model Category {
   parent   Category?  @relation("CategoryTree", fields: [parentId], references: [id])
   children Category[] @relation("CategoryTree")
   products Product[]
+  proposals CategoryProposal[]
 
   @@index([parentId])
   @@map("categories")
+}
+
+enum CategoryProposalStatus { PENDING APPROVED REJECTED }
+
+model CategoryProposal {
+  id String @id @default(uuid())
+  shopId String
+  createdById String
+  reviewedById String?
+  name String
+  slug String
+  description String?
+  status CategoryProposalStatus @default(PENDING)
+  reviewNote String?
+  categoryId String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  reviewedAt DateTime?
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  createdBy User @relation("CategoryProposalCreator", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy User? @relation("CategoryProposalReviewer", fields: [reviewedById], references: [id], onDelete: SetNull)
+  category Category? @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  @@index([status, createdAt])
+  @@index([shopId, createdAt])
+  @@map("category_proposals")
 }
 
 model ShopCategory {

@@ -114,8 +114,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
     switch (value) {
       case 'insights':
         page = InsightsScreen(shopId: shop.shopId);
+        break;
       case 'team':
         page = const TeamScreen();
+        break;
       case 'messages':
         if (canMessages) {
           page = MessagesScreen(
@@ -123,8 +125,10 @@ class _DashboardScreenState extends ConsumerState<DashboardScreen> {
             canReply: PermissionChecker.isOwner(shop) || hasShopPermission(shop, SugubaPermissions.replyMessage),
           );
         }
+        break;
       case 'profile':
         page = ShopProfileScreen(shopId: shop.shopId);
+        break;
       case 'logout':
         ref.read(activeShopIdProvider.notifier).state = null;
         ref.read(authControllerProvider.notifier).logout();

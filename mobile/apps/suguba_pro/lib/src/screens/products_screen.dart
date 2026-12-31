@@ -214,7 +214,17 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                 const SizedBox(height: 16),
                 const Align(
                   alignment: Alignment.centerLeft,
-                  child: Text('Caractéristiques (facultatif)'),
+                  child: Text(
+                    'Caractéristiques propres à la catégorie',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                ),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text(
+                    'Les champs proposés changent selon la catégorie. Vous pouvez aussi ajouter vos propres caractéristiques.',
+                    style: TextStyle(fontSize: 12),
+                  ),
                 ),
                 for (var index = 0; index < attributes.length; index++)
                   Row(
@@ -222,7 +232,24 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       Expanded(
                         child: TextField(
                           controller: attributes[index].key,
-                          decoration: const InputDecoration(labelText: 'Nom (ex. Matière)'),
+                          readOnly: selectedCategoryId != null &&
+                              categories.any((category) =>
+                                  category.id == selectedCategoryId &&
+                                  category.attributeTemplates.contains(
+                                    attributes[index].key.text,
+                                  )),
+                          decoration: InputDecoration(
+                            labelText: 'Caractéristique',
+                            hintText: 'Ex. Matière',
+                            helperText: selectedCategoryId != null &&
+                                    categories.any((category) =>
+                                        category.id == selectedCategoryId &&
+                                        category.attributeTemplates.contains(
+                                          attributes[index].key.text,
+                                        ))
+                                ? 'Définie par la catégorie'
+                                : 'Caractéristique personnalisée',
+                          ),
                         ),
                       ),
                       const SizedBox(width: 8),

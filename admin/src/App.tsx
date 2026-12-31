@@ -1665,6 +1665,8 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
   );
 }
 
+const makeSlug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+
 function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel }: {
   category?: Category;
   categories: Category[];
@@ -1808,7 +1810,6 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   const [attributeValues, setAttributeValues] = useState<Record<string, string>>(
     Object.fromEntries(Object.entries(product?.attributes ?? {}).map(([key, value]) => [key, String(value ?? '')])),
   );
-  const makeSlug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const selectedShop = shops.find(
     (shop) => shop.id === (product?.shopId ?? form.shopId),
   );

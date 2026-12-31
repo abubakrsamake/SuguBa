@@ -160,7 +160,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     final attributes = <({TextEditingController key, TextEditingController value})>[];
     String? selectedCategoryId;
     final categories = await ref.read(merchantCategoriesProvider.future);
-    if (!mounted) return;
+    if (!context.mounted) return;
     void addAttribute() => attributes.add((
       key: TextEditingController(),
       value: TextEditingController(),

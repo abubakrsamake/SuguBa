@@ -1,130 +1,20 @@
-import {
-  ConflictException,
-  Injectable,
-  NotFoundException,
-} from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { ConflictException, ForbiddenException, Injectable, NotFoundException, BadRequestException } from '@nestjs/common';
+import { Prisma, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
-import {
-  CreateCategoryInput,
-  UpdateCategoryInput,
-} from '../common/validation/schemas';
-
+import { RequestUser } from '../common/types/request-user.type';
+import { CreateCategoryInput, UpdateCategoryInput } from '../common/validation/schemas';
+import { PERMISSIONS, assertShopPermission } from '../lib/permissions';
 @Injectable()
 export class CategoriesService {
-  constructor(private readonly prisma: PrismaService) {}
-
-  list() {
-    return this.prisma.category.findMany({
-      include: {
-        parent: { select: { id: true, name: true } },
-        _count: { select: { children: true, products: true } },
-      },
-      orderBy: [{ parentId: 'asc' }, { name: 'asc' }],
-    });
-  }
-
-  async create(dto: CreateCategoryInput) {
-    const slug = dto.slug || this.slugify(dto.name);
-    await this.assertValidParent(dto.parentId, undefined);
-    try {
-      return await this.prisma.category.create({
-        data: {
-          name: dto.name,
-          slug,
-          parentId: dto.parentId || null,
-          attributeTemplates: (dto.attributeTemplates ?? []) as Prisma.InputJsonValue,
-        },
-      });
-    } catch (error) {
-      this.rethrowConflict(error);
-    }
-  }
-
-  async update(id: string, dto: UpdateCategoryInput) {
-    const category = await this.prisma.category.findUnique({ where: { id } });
-    if (!category) throw new NotFoundException('Catégorie introuvable.');
-    await this.assertValidParent(dto.parentId, id);
-
-    try {
-      return await this.prisma.category.update({
-        where: { id },
-        data: {
-          name: dto.name,
-          slug: dto.slug || (dto.name ? this.slugify(dto.name) : undefined),
-          parentId:
-            dto.parentId === undefined ? undefined : dto.parentId || null,
-          attributeTemplates: dto.attributeTemplates === undefined
-            ? undefined
-            : dto.attributeTemplates as Prisma.InputJsonValue,
-        },
-      });
-    } catch (error) {
-      this.rethrowConflict(error);
-    }
-  }
-
-  async remove(id: string) {
-    const category = await this.prisma.category.findUnique({
-      where: { id },
-      select: {
-        id: true,
-        _count: { select: { children: true, products: true } },
-      },
-    });
-    if (!category) throw new NotFoundException('Catégorie introuvable.');
-    if (category._count.children || category._count.products) {
-      throw new ConflictException(
-        'Déplacez les sous-catégories et produits avant de supprimer cette catégorie.',
-      );
-    }
-    await this.prisma.category.delete({ where: { id } });
-    return { ok: true };
-  }
-
-  private async assertValidParent(parentId: string | null | undefined, id?: string) {
-    if (!parentId) return;
-    if (parentId === id) {
-      throw new ConflictException('Une catégorie ne peut pas être son propre parent.');
-    }
-    let currentId: string | null = parentId;
-    const visited = new Set<string>();
-    while (currentId) {
-      if (currentId === id) {
-        throw new ConflictException('Cette relation créerait une boucle de catégories.');
-      }
-      if (visited.has(currentId)) {
-        throw new ConflictException('La hiérarchie de catégories contient déjà une boucle.');
-      }
-      visited.add(currentId);
-      const parent: { parentId: string | null } | null =
-        await this.prisma.category.findUnique({
-          where: { id: currentId },
-          select: { parentId: true },
-        });
-      if (!parent) {
-        throw new NotFoundException('Catégorie parente introuvable.');
-      }
-      currentId = parent.parentId;
-    }
-  }
-
-  private rethrowConflict(error: unknown): never {
-    if (
-      error instanceof Prisma.PrismaClientKnownRequestError &&
-      error.code === 'P2002'
-    ) {
-      throw new ConflictException('Ce slug de catégorie est déjà utilisé.');
-    }
-    throw error;
-  }
-
-  private slugify(value: string) {
-    return value
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .toLowerCase()
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '');
-  }
+ constructor(private readonly prisma:PrismaService){}
+ list(){return this.prisma.category.findMany({include:{parent:{select:{id:true,name:true}},_count:{select:{children:true,products:true}}},orderBy:[{parentId:'asc'},{name:'asc'}]});}
+ async create(dto:CreateCategoryInput){const slug=dto.slug||this.slugify(dto.name);await this.assertValidParent(dto.parentId,undefined);try{return await this.prisma.category.create({data:{name:dto.name,slug,parentId:dto.parentId||null,attributeTemplates:(dto.attributeTemplates??[]) as Prisma.InputJsonValue}});}catch(e){this.rethrowConflict(e);}}
+ async update(id:string,dto:UpdateCategoryInput){const category=await this.prisma.category.findUnique({where:{id}});if(!category)throw new NotFoundException('Catégorie introuvable.');await this.assertValidParent(dto.parentId,id);try{return await this.prisma.category.update({where:{id},data:{name:dto.name,slug:dto.slug||(dto.name?this.slugify(dto.name):undefined),parentId:dto.parentId===undefined?undefined:dto.parentId||null,attributeTemplates:dto.attributeTemplates===undefined?undefined:dto.attributeTemplates as Prisma.InputJsonValue}});}catch(e){this.rethrowConflict(e);}}
+ async propose(user:RequestUser,dto:{shopId:string;name:string;description?:string}){if(user.role!==Role.MERCHANT)throw new ForbiddenException('Seuls les marchands peuvent proposer une catégorie.');await assertShopPermission(this.prisma,user,dto.shopId,PERMISSIONS.products.change_product);const name=dto.name.trim();if(name.length<2||name.length>100)throw new BadRequestException('Le nom doit contenir entre 2 et 100 caractères.');const slug=this.slugify(name);if(await this.prisma.categoryProposal.findFirst({where:{slug,status:'PENDING'}}))throw new ConflictException('Une proposition similaire est déjà en attente.');return this.prisma.categoryProposal.create({data:{shopId:dto.shopId,createdById:user.id,name,slug,description:dto.description?.trim()||null}});}
+ async listProposals(user:RequestUser){if(user.isSuperAdmin)return this.prisma.categoryProposal.findMany({include:{shop:{select:{id:true,name:true}},createdBy:{select:{id:true,name:true}}},orderBy:{createdAt:'desc'}});if(user.role!==Role.MERCHANT)throw new ForbiddenException('Accès réservé au marchand et au superadministrateur.');const shops=await this.prisma.shop.findMany({where:{OR:[{userId:user.id},{members:{some:{userId:user.id,isActive:true}}}]},select:{id:true}});return this.prisma.categoryProposal.findMany({where:{shopId:{in:shops.map(s=>s.id)}},orderBy:{createdAt:'desc'}});}
+ async reviewProposal(user:RequestUser,id:string,dto:{decision:'APPROVED'|'REJECTED';reviewNote?:string}){if(!user.isSuperAdmin)throw new ForbiddenException('Seul le superadministrateur peut valider les propositions.');if(!['APPROVED','REJECTED'].includes(dto.decision))throw new BadRequestException('Décision invalide.');return this.prisma.$transaction(async tx=>{const p=await tx.categoryProposal.findUnique({where:{id}});if(!p)throw new NotFoundException('Proposition introuvable.');if(p.status!=='PENDING')throw new ConflictException('Cette proposition a déjà été traitée.');let categoryId:string|null=null;if(dto.decision==='APPROVED'){if(await tx.category.findUnique({where:{slug:p.slug}}))throw new ConflictException('Une catégorie globale utilise déjà ce slug.');const c=await tx.category.create({data:{name:p.name,slug:p.slug}});categoryId=c.id;}return tx.categoryProposal.update({where:{id},data:{status:dto.decision,reviewNote:dto.reviewNote?.trim()||null,reviewedById:user.id,reviewedAt:new Date(),categoryId},include:{shop:{select:{id:true,name:true}}}});});}
+ async remove(id:string){const c=await this.prisma.category.findUnique({where:{id},select:{id:true,_count:{select:{children:true,products:true}}}});if(!c)throw new NotFoundException('Catégorie introuvable.');if(c._count.children||c._count.products)throw new ConflictException('Déplacez les sous-catégories et produits avant de supprimer cette catégorie.');await this.prisma.category.delete({where:{id}});return{ok:true};}
+ private async assertValidParent(parentId:string|null|undefined,id?:string){if(!parentId)return;if(parentId===id)throw new ConflictException('Une catégorie ne peut pas être son propre parent.');let current:string|null=parentId;const seen=new Set<string>();while(current){if(current===id)throw new ConflictException('Cette relation créerait une boucle de catégories.');if(seen.has(current))throw new ConflictException('La hiérarchie contient une boucle.');seen.add(current);const p=await this.prisma.category.findUnique({where:{id:current},select:{parentId:true}});if(!p)throw new NotFoundException('Catégorie parente introuvable.');current=p.parentId;}}
+ private rethrowConflict(e:unknown):never{if(e instanceof Prisma.PrismaClientKnownRequestError&&e.code==='P2002')throw new ConflictException('Ce slug de catégorie est déjà utilisé.');throw e;}
+ private slugify(v:string){return v.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'');}
 }

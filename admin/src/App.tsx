@@ -1805,8 +1805,17 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
     price: Number(variant?.price ?? 0),
     stockQty: variant?.stockQty ?? 0,
   });
+  const [attributeValues, setAttributeValues] = useState<Record<string, string>>(
+    Object.fromEntries(Object.entries(product?.attributes ?? {}).map(([key, value]) => [key, String(value ?? '')])),
+  );
   const selectedShop = shops.find(
     (shop) => shop.id === (product?.shopId ?? form.shopId),
+  );
+  const selectedCategory = categories.find((category) => category.id === form.categoryId);
+  const categoryFields: CategoryAttributeTemplate[] = (selectedCategory?.attributeTemplates ?? []).map((field, index) =>
+    typeof field === 'string'
+      ? { key: makeSlug(field).replace(/-/g, '_') || `champ_${index + 1}`, label: field, type: 'text', required: false }
+      : field,
   );
   const makeSlug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const submit = async () => {
@@ -1820,6 +1829,11 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
       setValidationError('Le slug doit contenir au moins 2 caractères. Saisissez un nom de produit valide.');
       return;
     }
+    const missingRequired = categoryFields.find((field) => field.required && !String(attributeValues[field.key] ?? '').trim());
+    if (missingRequired) {
+      setValidationError(`Le champ « ${missingRequired.label} » est obligatoire pour cette catégorie.`);
+      return;
+    }
     setValidationError('');
     const uploaded = product ? [] : await uploadImages(files);
     if (product) {
@@ -1830,11 +1844,13 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
         minOrderQty: Number(form.minOrderQty),
         isPublished: form.isPublished,
         categoryId: form.categoryId || null,
+        attributes: attributeValues,
       });
     } else {
       onSubmit({
         shopId: form.shopId,
         categoryId: form.categoryId || undefined,
+        attributes: attributeValues,
         name: form.name.trim(),
         slug: finalSlug,
         description: form.description.trim(),
@@ -1850,11 +1866,36 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
       {validationError && <div className="form-wide error-box" role="alert">{validationError}</div>}
       {!product && <label>Boutique<select required value={form.shopId} onChange={(e) => setForm({ ...form, shopId: e.target.value })}>{shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></label>}
       <label>Nom<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, ...(!slugManuallyEdited ? { slug: makeSlug(e.target.value) } : {}) })} /></label>
-      <label>Catégorie<select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}><option value="">Non classé</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parent ? `${category.parent.name} / ` : ''}{category.name}</option>)}</select></label>
+      <label>Catégorie<select value={form.categoryId} onChange={(e) => { setForm({ ...form, categoryId: e.target.value }); setAttributeValues({}); }}><option value="">Non classé</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parent ? `${category.parent.name} / ` : ''}{category.name}</option>)}</select></label>
       <label>Slug<input value={form.slug} onChange={(e) => { setSlugManuallyEdited(true); setForm({ ...form, slug: e.target.value }); }} placeholder="Généré automatiquement depuis le nom" /></label>
       <label>Quantité minimale<input type="number" min={1} value={form.minOrderQty} onChange={(e) => setForm({ ...form, minOrderQty: Number(e.target.value) })} /></label>
       {!product && <><label>Prix<input type="number" min={1} required value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} /></label><label>Stock<input type="number" min={0} required value={form.stockQty} onChange={(e) => setForm({ ...form, stockQty: Number(e.target.value) })} /></label></>}
-      <label className="form-wide">Description<textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
+      {categoryFields.length > 0 && (
+        <div className="form-wide">
+          <div className="section-heading"><div><strong>Caractéristiques du produit</strong><small>Champs définis pour la catégorie {selectedCategory?.name}.</small></div></div>
+          <div className="crud-form">
+            {categoryFields.map((field) => (
+              <label key={field.key}>
+                {field.label}{field.required ? ' *' : ''}
+                {field.type === 'select' ? (
+                  <select required={field.required} value={attributeValues[field.key] ?? ''} onChange={(event) => setAttributeValues((values) => ({ ...values, [field.key]: event.target.value }))}>
+                    <option value="">Sélectionner</option>
+                    {(field.options ?? []).map((option) => <option key={option} value={option}>{option}</option>)}
+                  </select>
+                ) : field.type === 'boolean' ? (
+                  <select required={field.required} value={attributeValues[field.key] ?? ''} onChange={(event) => setAttributeValues((values) => ({ ...values, [field.key]: event.target.value }))}>
+                    <option value="">Sélectionner</option><option value="true">Oui</option><option value="false">Non</option>
+                  </select>
+                ) : (
+                  <input type={field.type === 'number' ? 'number' : 'text'} required={field.required} value={attributeValues[field.key] ?? ''} onChange={(event) => setAttributeValues((values) => ({ ...values, [field.key]: event.target.value }))} />
+                )}
+                {field.type === 'number' && field.unit && <small>Unité : {field.unit}</small>}
+              </label>
+            ))}
+          </div>
+        </div>
+      )}
+            <label className="form-wide">Description<textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
       {!product && <label className="form-wide">Images du produit (plusieurs possibles)<input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(e) => setFiles(Array.from(e.target.files ?? []))} /></label>}
       {!product && files.length > 0 && <ImagePreviews files={files} />}
       <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isPublished && !isShopAvailable(selectedShop)} onChange={(e) => setForm({ ...form, isPublished: e.target.checked })} /> Publier</label>

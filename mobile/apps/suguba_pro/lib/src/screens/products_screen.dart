@@ -185,16 +185,14 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   ],
                   onChanged: (value) => setDialogState(() {
                     selectedCategoryId = value;
-                    Category? category;
+                    selectedCategory = null;
                     for (final item in categories) {
-                      if (item.id == value) { category = item; break; }
+                      if (item.id == value) { selectedCategory = item; break; }
                     }
-                    if (category != null) {
-                      for (final entry in attributes) { entry.key.dispose(); entry.value.dispose(); }
-                      attributes.clear();
-                      for (final field in selectedCategory!.attributeTemplates) {
-                        attributes.add((key: TextEditingController(text: field.key), value: TextEditingController()));
-                      }
+                    for (final entry in attributes) { entry.key.dispose(); entry.value.dispose(); }
+                    attributes.clear();
+                    for (final field in selectedCategory?.attributeTemplates ?? const <CategoryAttributeTemplate>[]) {
+                      attributes.add((key: TextEditingController(text: field.key), value: TextEditingController()));
                     }
                   }),
                 ),

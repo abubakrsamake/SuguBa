@@ -42,8 +42,7 @@ class AuthController extends StateNotifier<AsyncValue<AuthMeResponse?>> {
   }
 
   Future<void> login({
-    required String id,
-    required String phone,
+    required String identifier,
     required String password,
   }) async {
     state = const AsyncLoading();
@@ -52,8 +51,7 @@ class AuthController extends StateNotifier<AsyncValue<AuthMeResponse?>> {
         method: 'POST',
         path: '/auth/login',
         data: {
-          if (id.isNotEmpty) 'id': id,
-          if (phone.isNotEmpty) 'phone': phone,
+          'identifier': identifier.trim(),
           'password': password,
         },
         parser: (data) =>

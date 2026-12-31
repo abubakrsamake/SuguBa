@@ -21,6 +21,12 @@ class MessagesScreen extends ConsumerStatefulWidget {
   ConsumerState<MessagesScreen> createState() => _MessagesScreenState();
 }
 
+List<Map<String, dynamic>> _mapList(dynamic value) => value is List
+    ? value.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList()
+    : <Map<String, dynamic>>[];
+
+int _intValue(dynamic value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
+
 class _MessagesScreenState extends ConsumerState<MessagesScreen> {
   final _message = TextEditingController();
   List<Map<String, dynamic>> _conversations = [];
@@ -109,15 +115,11 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       }
       if (!mounted) return;
       setState(() {
-        _conversations = (conversations['items'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        _conversationTotal = (conversations['total'] as num).toInt();
+        _conversations = _mapList(conversations['items']);
+        _conversationTotal = _intValue(conversations['total']);
         if (messages != null) {
-          _messages = (messages['items'] as List)
-              .map((e) => Map<String, dynamic>.from(e as Map))
-              .toList();
-          _messageTotal = (messages['total'] as num).toInt();
+          _messages = _mapList(messages['items']);
+          _messageTotal = _intValue(messages['total']);
         }
       });
     } catch (error) {
@@ -203,7 +205,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
               ? null
               : () {
                   setState(() {
-                    _selected = conversation['id'] as String;
+                    _selected = conversation['id']?.toString();
                     _messagePage = 1;
                     _messages = [];
                   });

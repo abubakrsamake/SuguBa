@@ -121,7 +121,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 rows: statuses
                     .map(
                       (row) => (
-                        label: _statusLabel(row['status'] as String),
+                        label: _statusLabel(_stringValue(row['status'])),
                         value: _doubleValue(row['count']),
                         detail: '${row['count']}',
                       ),
@@ -133,10 +133,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 rows: payments
                     .map(
                       (row) => (
-                        label: _paymentLabel(row['method'] as String),
-                        value: (row['count'] as num).toDouble(),
+                        label: _paymentLabel(_stringValue(row['method'])),
+                        value: _doubleValue(row['count']),
                         detail:
-                            '${row['count']} · ${formatFcfa(_doubleValue(row['volume']))}',
+                            '${_intValue(row['count'])} · ${formatFcfa(_doubleValue(row['volume']))}',
                       ),
                     )
                     .toList(),
@@ -146,10 +146,10 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 rows: products
                     .map(
                       (row) => (
-                        label: row['name'] as String,
+                        label: _stringValue(row['name'], fallback: 'Produit'),
                         value: _doubleValue(row['quantity']),
                         detail:
-                            '${row['quantity']} unité(s) · ${formatFcfa((row['volume'] as num).toDouble())}',
+                            '${_doubleValue(row['quantity'])} unité(s) · ${formatFcfa(_doubleValue(row['volume']))}',
                       ),
                     )
                     .toList(),
@@ -184,6 +184,8 @@ List<Map<String, dynamic>> _mapList(dynamic value) => value is List ? value.wher
 double _doubleValue(dynamic value) => value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '') ?? 0;
 
 int _intValue(dynamic value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
+
+String _stringValue(dynamic value, {String fallback = '—'}) => value is String && value.isNotEmpty ? value : fallback;
 
 String _statusLabel(String status) => switch (status) {
   'PENDING' => 'En attente',
@@ -279,7 +281,7 @@ class _History extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final max = daily.fold<double>(1, (current, row) {
-      final value = (row[metric] as num).toDouble();
+      final value = _doubleValue(row[metric]);
       return value > current ? value : current;
     });
     return Card(

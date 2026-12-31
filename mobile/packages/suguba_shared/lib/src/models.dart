@@ -181,6 +181,39 @@ class Shop {
   final bool isPublished;
 }
 
+class CategoryAttributeTemplate {
+  const CategoryAttributeTemplate({
+    required this.key,
+    required this.label,
+    this.type = 'text',
+    this.required = false,
+    this.unit,
+    this.options = const [],
+  });
+
+  factory CategoryAttributeTemplate.fromJson(dynamic value) {
+    if (value is String) {
+      return CategoryAttributeTemplate(key: value, label: value);
+    }
+    final json = Map<String, dynamic>.from(value as Map);
+    return CategoryAttributeTemplate(
+      key: json['key'] as String? ?? '',
+      label: json['label'] as String? ?? json['key'] as String? ?? '',
+      type: json['type'] as String? ?? 'text',
+      required: json['required'] == true,
+      unit: json['unit'] as String?,
+      options: (json['options'] as List? ?? const []).whereType<String>().toList(),
+    );
+  }
+
+  final String key;
+  final String label;
+  final String type;
+  final bool required;
+  final String? unit;
+  final List<String> options;
+}
+
 class Category {
   const Category({required this.id, required this.name, required this.slug, this.attributeTemplates = const []});
 
@@ -189,19 +222,15 @@ class Category {
     name: json['name'] as String? ?? '',
     slug: json['slug'] as String? ?? '',
     attributeTemplates: (json['attributeTemplates'] as List? ?? const [])
-        .map((item) => item is String
-            ? item
-            : item is Map
-                ? item['label'] as String? ?? ''
-                : '')
-        .where((label) => label.isNotEmpty)
+        .map(CategoryAttributeTemplate.fromJson)
+        .where((field) => field.key.isNotEmpty && field.label.isNotEmpty)
         .toList(),
   );
 
   final String id;
   final String name;
   final String slug;
-  final List<String> attributeTemplates;
+  final List<CategoryAttributeTemplate> attributeTemplates;
 }
 
 class ProductImage {

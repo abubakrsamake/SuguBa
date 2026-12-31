@@ -118,7 +118,7 @@ class _SugubaProAppState extends ConsumerState<SugubaProApp> {
           contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 14),
           border: OutlineInputBorder(),
         ),
-        dialogTheme: const DialogTheme(
+        dialogTheme: const DialogThemeData(
           insetPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
           titleTextStyle: TextStyle(fontSize: 19, fontWeight: FontWeight.w600, color: Color(0xFF17211D)),
           contentTextStyle: TextStyle(fontSize: 14, height: 1.4, color: Color(0xFF34413B)),

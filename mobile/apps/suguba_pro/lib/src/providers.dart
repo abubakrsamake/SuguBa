@@ -214,3 +214,13 @@ final realtimeMessagesClientProvider = Provider<RealtimeMessagesClient>((ref) {
   ref.onDispose(() => unawaited(realtime.dispose()));
   return realtime;
 });
+
+
+final merchantCategoriesProvider = FutureProvider.autoDispose<List<Category>>((ref) {
+  return ref.watch(apiClientProvider).request<List<Category>>(
+    path: '/catalog/categories',
+    parser: (data) => (data as List)
+        .map((item) => Category.fromJson(Map<String, dynamic>.from(item as Map)))
+        .toList(),
+  );
+});

@@ -31,7 +31,8 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
   Widget build(BuildContext context) {
     final query = (shopId: widget.shopId, days: _days);
     final report = ref.watch(_reportProvider(query));
-    return report.when(
+    return Scaffold(
+      body: report.when(
       loading: () => const Center(child: CircularProgressIndicator()),
       error: (error, _) => Center(
         child: Column(
@@ -62,13 +63,16 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           child: ListView(
             padding: const EdgeInsets.all(16),
             children: [
-              Row(
+              Wrap(
+                alignment: WrapAlignment.spaceBetween,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 12,
+                runSpacing: 8,
                 children: [
                   Text(
                     'Tableau de bord',
                     style: Theme.of(context).textTheme.titleLarge,
                   ),
-                  const Spacer(),
                   DropdownButton<int>(
                     value: _days,
                     items: [7, 30, 90]
@@ -173,6 +177,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
           ),
         );
       },
+      ),
     );
   }
 }
@@ -248,9 +253,17 @@ class _Bars extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: Text(row.label)),
-                        Text(row.detail),
+                        Expanded(child: Text(row.label, softWrap: true)),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Text(
+                            row.detail,
+                            textAlign: TextAlign.end,
+                            softWrap: true,
+                          ),
+                        ),
                       ],
                     ),
                     const SizedBox(height: 4),
@@ -297,7 +310,7 @@ class _History extends StatelessWidget {
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.end,
                 children: daily.map((row) {
-                  final value = (row[metric] as num).toDouble();
+                  final value = _doubleValue(row[metric]);
                   final label = monetary
                       ? formatFcfa(value)
                       : '${value.toInt()}';

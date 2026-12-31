@@ -1762,11 +1762,13 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
 }) {
   const variant = product?.variants[0];
   const [files, setFiles] = useState<File[]>([]);
+  const [shopCategories, setShopCategories] = useState<Array<{id:string;name:string;parentId:string|null}>>([]);
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(Boolean(product?.slug));
   const [validationError, setValidationError] = useState('');
   const [form, setForm] = useState({
     shopId: product?.shopId ?? shops[0]?.id ?? '',
     categoryId: product?.categoryId ?? '',
+    shopCategoryId: product?.shopCategoryId ?? '',
     name: product?.name ?? '',
     slug: product?.slug ?? '',
     description: product?.description ?? '',
@@ -1783,6 +1785,8 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   );
   const updateDraftVariant = (index: number, patch: Partial<(typeof draftVariants)[number]>) =>
     setDraftVariants((current) => current.map((item, itemIndex) => itemIndex === index ? { ...item, ...patch } : item));
+
+  useEffect(() => { const shopId = product?.shopId ?? form.shopId; if (!shopId) { setShopCategories([]); return; } let active = true; void apiRequest<Array<{id:string;name:string;parentId:string|null}>>(`/shops/${shopId}/categories`).then(items => { if (active) setShopCategories(items); }).catch(() => { if (active) setShopCategories([]); }); return () => { active = false; }; }, [product?.shopId, form.shopId]);
 
   const selectedShop = shops.find(
     (shop) => shop.id === (product?.shopId ?? form.shopId),
@@ -1834,13 +1838,15 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
         description: form.description,
         minOrderQty: Number(form.minOrderQty),
         isPublished: form.isPublished,
-        categoryId: form.categoryId || null,
+        categoryId: form.categoryId,
+        shopCategoryId: form.shopCategoryId || null,
         attributes: attributeValues,
       });
     } else {
       onSubmit({
         shopId: form.shopId,
-        categoryId: form.categoryId || undefined,
+        categoryId: form.categoryId,
+        shopCategoryId: form.shopCategoryId || undefined,
         attributes: attributeValues,
         name: form.name.trim(),
         slug: finalSlug,
@@ -1857,7 +1863,7 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
       {validationError && <div className="form-wide error-box" role="alert">{validationError}</div>}
       {!product && <label>Boutique<select required value={form.shopId} onChange={(e) => setForm({ ...form, shopId: e.target.value })}>{shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></label>}
       <label>Nom<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, ...(!slugManuallyEdited ? { slug: makeSlug(e.target.value) } : {}) })} /></label>
-      <label>Catégorie<select value={form.categoryId} onChange={(e) => { setForm({ ...form, categoryId: e.target.value }); setAttributeValues({}); }}><option value="">Non classé</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parent ? `${category.parent.name} / ` : ''}{category.name}</option>)}</select></label>
+      <label>Catégorie globale<select required value={form.categoryId} onChange={(e) => { setForm({ ...form, categoryId: e.target.value }); setAttributeValues({}); }}><option value="">Sélectionner une catégorie</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parent ? `${category.parent.name} / ` : ''}{category.name}</option>)}</select></label><label>Sous-catégorie de la boutique (facultatif)<select value={form.shopCategoryId} onChange={e=>setForm({...form,shopCategoryId:e.target.value})}><option value="">Aucune</option>{shopCategories.map(category=><option key={category.id} value={category.id}>{category.name}</option>)}</select></label>
       <label>Slug<input value={form.slug} onChange={(e) => { setSlugManuallyEdited(true); setForm({ ...form, slug: e.target.value }); }} placeholder="Généré automatiquement depuis le nom" /></label>
       <label>Quantité minimale<input type="number" min={1} value={form.minOrderQty} onChange={(e) => setForm({ ...form, minOrderQty: Number(e.target.value) })} /></label>
       {!product && (

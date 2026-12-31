@@ -10,6 +10,9 @@ export class UpdateProductDto {
   @IsOptional() @IsString() @MaxLength(500)
   description?: string;
 
+  @IsOptional()
+  attributes?: Record<string, string>;
+
   @IsOptional() @IsInt() @Min(1)
   minOrderQty?: number;
 

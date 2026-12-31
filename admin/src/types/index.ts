@@ -145,13 +145,13 @@ export type User = {
   _count?: { shops?: number; shopMemberships?: number; customerOrders?: number; processedOrders?: number };
 };
 
-export type Category = {
+export type CategoryAttributeTemplate = {\n  key: string;\n  label: string;\n  type: 'text' | 'number' | 'select' | 'boolean';\n  required: boolean;\n  unit?: string;\n  options?: string[];\n};\n\nexport type Category = {
   id: string;
   name: string;
   slug: string;
   parentId?: string | null;
   parent?: { id: string; name: string } | null;
-  attributeTemplates?: string[];
+  attributeTemplates?: Array<CategoryAttributeTemplate | string>;
   _count?: { children: number; products: number };
 };
 

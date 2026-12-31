@@ -255,37 +255,37 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                 ),
                             ],
                           ),
-                          Row(
+                          Column(
                             children: [
-                              Expanded(child: TextField(
+                              TextField(
                                 controller: variants[index].size,
                                 decoration: const InputDecoration(
                                   labelText: 'Taille / capacité', hintText: 'Ex. XL, 128 Go'),
-                              )),
-                              const SizedBox(width: 8),
-                              Expanded(child: TextField(
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
                                 controller: variants[index].color,
                                 decoration: const InputDecoration(labelText: 'Couleur'),
-                              )),
+                              ),
                             ],
                           ),
                           TextField(
                             controller: variants[index].sku,
                             decoration: const InputDecoration(labelText: 'SKU (facultatif)'),
                           ),
-                          Row(
+                          Column(
                             children: [
-                              Expanded(child: TextField(
+                              TextField(
                                 controller: variants[index].price,
                                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
                                 decoration: const InputDecoration(labelText: 'Prix FCFA'),
-                              )),
-                              const SizedBox(width: 8),
-                              Expanded(child: TextField(
+                              ),
+                              const SizedBox(height: 10),
+                              TextField(
                                 controller: variants[index].stock,
                                 keyboardType: TextInputType.number,
                                 decoration: const InputDecoration(labelText: 'Stock'),
-                              )),
+                              ),
                             ],
                           ),
                         ],

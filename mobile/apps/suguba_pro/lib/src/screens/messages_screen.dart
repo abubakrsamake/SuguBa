@@ -120,8 +120,11 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
           _messageTotal = (messages['total'] as num).toInt();
         }
       });
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) {
+        final message = error is ApiException ? error.message : 'Impossible de charger les discussions. Vérifiez votre connexion puis réessayez.';
+        setState(() => _error = message);
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -159,8 +162,11 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       _message.clear();
       _messagePage = 1;
       await _load();
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) {
+        final message = error is ApiException ? error.message : 'Votre message n’a pas pu être envoyé. Réessayez.';
+        setState(() => _error = message);
+      }
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -190,7 +196,7 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
       if (!_loading && _conversations.isEmpty) const Text('Aucune discussion.'),
       for (final conversation in _conversations)
         ListTile(
-          title: Text((conversation['customer'] as Map)['name'] as String),
+          title: Text((((conversation['customer'] as Map?)?['name']) ?? 'Client').toString()),
           subtitle: Text(_onlineUserIds.contains(((conversation['customer'] as Map?)?['id'])?.toString()) ? 'Client en ligne' : 'Discussion'),
           selected: conversation['id'] == _selected,
           onTap: _loading
@@ -231,8 +237,8 @@ class _MessagesScreenState extends ConsumerState<MessagesScreen> {
         const Divider(),
         for (final message in _messages)
           ListTile(
-            title: Text((message['sender'] as Map)['name'] as String),
-            subtitle: Text(message['body'] as String),
+            title: Text((((message['sender'] as Map?)?['name']) ?? 'Utilisateur').toString()),
+            subtitle: Text((message['body'] ?? '').toString()),
           ),
         Row(
           children: [

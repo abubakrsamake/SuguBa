@@ -285,6 +285,7 @@ export class CatalogService {
         name: true,
         slug: true,
         parentId: true,
+        attributeTemplates: true,
         _count: { select: { products: { where: { isPublished: true, shop: publicShopWhere() } } } },
       },
       orderBy: { name: 'asc' },

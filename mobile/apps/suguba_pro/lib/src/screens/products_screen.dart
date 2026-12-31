@@ -158,6 +158,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     final price = TextEditingController();
     final stock = TextEditingController(text: '1');
     final attributes = <({TextEditingController key, TextEditingController value})>[];
+    String? selectedCategoryId;
+    final categories = await ref.read(merchantCategoriesProvider.future);
     void addAttribute() => attributes.add((
       key: TextEditingController(),
       value: TextEditingController(),
@@ -172,6 +174,25 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                DropdownButtonFormField<String>(
+                  value: selectedCategoryId,
+                  decoration: const InputDecoration(labelText: 'Catégorie'),
+                  items: [
+                    for (final category in categories)
+                      DropdownMenuItem(value: category.id, child: Text(category.name)),
+                  ],
+                  onChanged: (value) => setDialogState(() {
+                    selectedCategoryId = value;
+                    final category = categories.where((item) => item.id == value).firstOrNull;
+                    if (category != null) {
+                      for (final entry in attributes) { entry.key.dispose(); entry.value.dispose(); }
+                      attributes.clear();
+                      for (final label in category.attributeTemplates) {
+                        attributes.add((key: TextEditingController(text: label), value: TextEditingController()));
+                      }
+                    }
+                  }),
+                ),
                 TextField(
                   controller: name,
                   decoration: const InputDecoration(labelText: 'Nom'),
@@ -256,6 +277,7 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         path: '/products',
                         data: {
                           'name': name.text.trim(),
+                          if (selectedCategoryId != null) 'categoryId': selectedCategoryId,
                           'slug': name.text
                               .trim()
                               .toLowerCase()

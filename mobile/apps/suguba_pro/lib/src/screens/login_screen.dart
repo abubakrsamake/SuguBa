@@ -14,8 +14,7 @@ class LoginScreen extends ConsumerStatefulWidget {
 }
 
 class _LoginScreenState extends ConsumerState<LoginScreen> {
-  final _id = TextEditingController();
-  final _phone = TextEditingController();
+  final _identifier = TextEditingController();
   final _password = TextEditingController();
 
   @override
@@ -33,8 +32,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
 
   @override
   void dispose() {
-    _id.dispose();
-    _phone.dispose();
+    _identifier.dispose();
     _password.dispose();
     super.dispose();
   }
@@ -63,17 +61,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 TextField(
                   controller: _id,
                   decoration: const InputDecoration(
-                    labelText: 'Identifiant utilisateur',
+                    labelText: 'E-mail ou pseudo',
                     prefixIcon: Icon(Icons.badge_outlined),
-                  ),
-                ),
-                const SizedBox(height: 12),
-                TextField(
-                  controller: _phone,
-                  keyboardType: TextInputType.phone,
-                  decoration: const InputDecoration(
-                    labelText: 'Téléphone',
-                    prefixIcon: Icon(Icons.phone_outlined),
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -87,8 +76,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                   onSubmitted: (_) => ref
                       .read(authControllerProvider.notifier)
                       .login(
-                        id: _id.text.trim(),
-                        phone: _phone.text.trim(),
+                        identifier: _identifier.text.trim(),
                         password: _password.text,
                       ),
                 ),
@@ -99,8 +87,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       : () => ref
                             .read(authControllerProvider.notifier)
                             .login(
-                              id: _id.text.trim(),
-                              phone: _phone.text.trim(),
+                              identifier: _identifier.text.trim(),
                               password: _password.text,
                             ),
                   child: Text(auth.isLoading ? 'Connexion…' : 'Se connecter'),

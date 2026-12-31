@@ -66,15 +66,13 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
           );
       if (mounted && requestId == _requestId) {
         setState(() {
-          _orders = (result['items'] as List)
-              .map((e) => Map<String, dynamic>.from(e as Map))
-              .toList();
-          _total = (result['total'] as num).toInt();
+          _orders = _mapList(result['items']);
+          _total = _intValue(result['total']);
         });
       }
-    } on ApiException catch (error) {
+    } catch (error) {
       if (mounted && requestId == _requestId) {
-        setState(() => _error = error.message);
+        setState(() => _error = error is ApiException ? error.message : 'Impossible de charger les commandes.');
       }
     } finally {
       if (mounted && requestId == _requestId) setState(() => _loading = false);
@@ -90,10 +88,8 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
             parser: (data) => Map<String, dynamic>.from(data as Map),
           );
       if (!mounted) return;
-      final customer = Map<String, dynamic>.from(order['customer'] as Map);
-      final items = (order['items'] as List)
-          .map((e) => Map<String, dynamic>.from(e as Map))
-          .toList();
+      final customer = _mapValue(order['customer']);
+      final items = _mapList(order['items']);
       await showDialog<void>(
         context: context,
         builder: (context) => AlertDialog(
@@ -125,13 +121,13 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
                         ),
                         const SizedBox(height: 4),
                         Text(
-                          '${[(item['variant'] as Map)['size'], (item['variant'] as Map)['color']].whereType<String>().join(' / ')} · ${item['quantity']} × ${formatFcfa(double.parse('${item['unitPrice']}'))}',
+                          '${[(item['variant'] as Map)['size'], (item['variant'] as Map)['color']].whereType<String>().join(' / ')} · ${item['quantity']} × ${formatFcfa(_numberValue(item['unitPrice']))}',
                           softWrap: true,
                         ),
                         Align(
                           alignment: Alignment.centerRight,
                           child: Text(
-                            formatFcfa(double.parse('${item['totalPrice']}')),
+                            formatFcfa(_numberValue(item['totalPrice'])),
                             style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
@@ -139,7 +135,7 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
                     ),
                   ),
                 Text(
-                  'Total : ${formatFcfa(double.parse('${order['totalAmount']}'))}',
+                  'Total : ${formatFcfa(_numberValue(order['totalAmount']))}',
                 ),
               ],
             ),
@@ -152,8 +148,8 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
           ],
         ),
       );
-    } on ApiException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+    } catch (error) {
+      if (mounted) setState(() => _error = error is ApiException ? error.message : 'Impossible d’afficher le détail de cette commande.');
     }
   }
 
@@ -404,6 +400,14 @@ class _MerchantOrdersScreenState extends ConsumerState<MerchantOrdersScreen> {
     );
   }
 }
+
+Map<String, dynamic> _mapValue(dynamic value) => value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+List<Map<String, dynamic>> _mapList(dynamic value) => value is List ? value.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList() : <Map<String, dynamic>>[];
+
+int _intValue(dynamic value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
+
+double _numberValue(dynamic value) => value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '') ?? 0;
 
 String _statusLabel(String status) => switch (status) {
   'PENDING' => 'En attente',

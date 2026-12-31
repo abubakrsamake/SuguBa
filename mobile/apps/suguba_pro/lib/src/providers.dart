@@ -218,7 +218,7 @@ final realtimeMessagesClientProvider = Provider<RealtimeMessagesClient>((ref) {
 
 final merchantCategoriesProvider = FutureProvider.autoDispose<List<Category>>((ref) {
   return ref.watch(apiClientProvider).request<List<Category>>(
-    path: '/catalog/categories',
+    path: '/categories',
     parser: (data) => (data as List)
         .map((item) => Category.fromJson(Map<String, dynamic>.from(item as Map)))
         .toList(),

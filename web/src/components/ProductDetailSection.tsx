@@ -71,7 +71,7 @@ export default function ProductDetailSection({
     request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(product.shopId)}&page=1&pageSize=8`)
       .then((result) => { if (active) setRelatedProducts(result.items.filter((item) => item.id !== product.id)); })
       .catch(() => { if (active) setRelatedProducts([]); });
-    request<Array<{id:string;question:string;answer:string|null;createdAt:string;answeredAt:string|null;author:{name:string};answerer:{name:string}|null}>>(`/products/${product.id}/questions`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+    request<Array<{id:string;question:string;answer:string|null;createdAt:string;answeredAt:string|null;author:{name:string};answerer:{name:string}|null}>>(`/catalog/products/${product.id}/questions`)
       .then((items) => { if (active) setQuestions(items); })
       .catch(() => { if (active) setQuestions([]); });
     request<Product>(`/catalog/products/${product.id}`)
@@ -117,7 +117,7 @@ export default function ProductDetailSection({
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ question: questionText.trim() }),
       });
-      const items = await request<typeof questions>(`/products/${product.id}/questions`, { headers: { Authorization: `Bearer ${token}` } });
+      const items = await request<typeof questions>(`/catalog/products/${product.id}/questions`);
       setQuestions(items);
       setQuestionText('');
       setQuestionNotice('Votre question a été envoyée au marchand.');

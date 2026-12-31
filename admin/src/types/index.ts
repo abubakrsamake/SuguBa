@@ -90,6 +90,7 @@ export type Product = {
   id: string;
   shopId: string;
   categoryId?: string | null;
+  shopCategoryId?: string | null;
   name: string;
   slug: string;
   description?: string | null;

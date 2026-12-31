@@ -74,9 +74,10 @@ class TeamScreen extends ConsumerWidget {
       builder: (dialogContext) => StatefulBuilder(
         builder: (dialogContext, setState) => AlertDialog(
           title: const Text('Ajouter un agent'),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
               TextField(
                 controller: phone,
                 keyboardType: TextInputType.phone,
@@ -97,7 +98,8 @@ class TeamScreen extends ConsumerWidget {
                     .toList(),
                 onChanged: (value) => setState(() => role = value!),
               ),
-            ],
+              ],
+            ),
           ),
           actions: [
             TextButton(

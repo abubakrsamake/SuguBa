@@ -146,6 +146,7 @@ export default function ProductDetailSection({
         <button type="button" className="outline" onClick={() => onContactShop(product.shopId)}>Discuter du produit</button>
       </section>
       <div className="product-detail-grid">
+        <div className="product-detail-left">
         <section className="detail-gallery">
           <div className="main-product-image">
             <button type="button" className="main-product-image-trigger" onClick={() => setImageZoomOpen(true)} aria-label="Agrandir la photo du produit"><img src={activeImage.url} alt={product.name} /></button>
@@ -157,6 +158,9 @@ export default function ProductDetailSection({
             )}
           </div>
         </section>
+        <section className="product-information"><h3>Description</h3><p>{product.description || 'Description non renseignée par le marchand.'}</p><h4>Caractéristiques disponibles</h4><div className="spec-grid">{product.category?.name && <span>Catégorie<strong>{product.category.name}</strong></span>}{variant?.color && <span>Couleur<strong>{variant.color}</strong></span>}{variant?.size && <span>Taille / dimension<strong>{variant.size}</strong></span>}{Object.entries(product.attributes ?? {}).filter(([key, value]) => key.trim() && value.trim()).map(([key, value]) => <span key={key}>{key}<strong>{value}</strong></span>)}<span>Commande minimale<strong>{product.minOrderQty}</strong></span><span>Stock de la variante<strong>{variant?.stockQty ?? 0} disponible(s)</strong></span></div></section>
+        </div>
+        <div className="product-detail-right">
         <section className="product-purchase">
           <p className="product-seller">Vendu par <b>{product.shop.name}</b> · Bamako</p>
           <h2>{product.name}</h2>
@@ -180,8 +184,8 @@ export default function ProductDetailSection({
             <ul className="purchase-benefits"><li>Paiement à la livraison ou Orange Money</li><li>Retour sous 24h si non conforme</li><li>Transaction sécurisée</li></ul>
           </>}
         </section>
+          </div>
       </div>
-      <section className="product-information"><h3>Description</h3><p>{product.description || 'Description non renseignée par le marchand.'}</p><h4>Caractéristiques disponibles</h4><div className="spec-grid">{product.category?.name && <span>Catégorie<strong>{product.category.name}</strong></span>}{variant?.color && <span>Couleur<strong>{variant.color}</strong></span>}{variant?.size && <span>Taille / dimension<strong>{variant.size}</strong></span>}{Object.entries(product.attributes ?? {}).filter(([key, value]) => key.trim() && value.trim()).map(([key, value]) => <span key={key}>{key}<strong>{value}</strong></span>)}<span>Commande minimale<strong>{product.minOrderQty}</strong></span><span>Stock de la variante<strong>{variant?.stockQty ?? 0} disponible(s)</strong></span></div></section>
       <section className="product-reviews" aria-labelledby="product-reviews-title">
         <div className="product-reviews-heading"><div><h3 id="product-reviews-title">Avis des clients</h3><p>{reviewCount ? `${reviewCount} avis client(s)` : 'Aucun avis publié pour le moment.'}</p></div><strong>★ {reviewAverage?.toFixed(1) ?? '—'}<small>/ 5</small></strong></div>
         <div className="product-reviews-list">

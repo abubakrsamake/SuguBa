@@ -3067,6 +3067,8 @@ body { background: #f8f9f6; }
 .product-review-form > button { justify-self:start; padding:9px 14px; border:0; border-radius:6px; background:var(--store-green,#23684f); color:#fff; font-size:.7rem; font-weight:700; cursor:pointer; }
 .product-review-form > button:disabled { opacity:.55; cursor:not-allowed; }
 .product-review-error,.product-review-success { margin:0; font-size:.7rem; }
+.product-question-answer{margin:12px 0 0 14px;padding:10px 12px;border-left:3px solid #e0b323;background:#f8faf7;border-radius:0 8px 8px 0}.product-question-answer strong{font-size:13px;color:#287a45}.product-question-answer p{margin:6px 0 0}
+
 .product-review-error { color:#b42318; }.product-review-success { color:#24744e; }
 @media (max-width:600px) {
   .product-reviews { padding:14px; }

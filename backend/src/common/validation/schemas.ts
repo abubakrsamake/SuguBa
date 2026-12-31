@@ -444,6 +444,32 @@ export const userListQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
+const categoryAttributeTemplateSchema = z.object({
+  key: z.string().trim().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/, 'La clé doit être alphanumérique.'),
+  label: z.string().trim().min(1).max(100),
+  type: z.enum(['text', 'number', 'select', 'boolean']).default('text'),
+  required: z.boolean().default(false),
+  unit: z.string().trim().max(20).optional().or(z.literal('')),
+  options: z.array(z.string().trim().min(1).max(80)).max(50).optional().default([]),
+}).superRefine((field, ctx) => {
+  if (field.type === 'select' && (!field.options || field.options.length < 1)) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['options'], message: 'Ajoutez au moins une option pour un champ de type liste.' });
+  }
+  if (field.type !== 'select' && field.options?.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['options'], message: 'Les options sont réservées aux champs de type liste.' });
+  }
+});
+
+const categoryAttributeTemplatesSchema = z.array(z.union([
+  z.string().trim().min(1).max(100),
+  categoryAttributeTemplateSchema,
+])).max(40).superRefine((fields, ctx) => {
+  const keys = fields.filter((field): field is z.infer<typeof categoryAttributeTemplateSchema> => typeof field !== 'string').map((field) => field.key);
+  if (new Set(keys).size !== keys.length) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, message: 'Chaque champ doit avoir une clé unique.' });
+  }
+});
+
 export const createCategorySchema = z.object({
   name: z.string().trim().min(2).max(120),
   slug: z

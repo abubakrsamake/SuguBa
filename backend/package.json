@@ -15,7 +15,8 @@
     "prisma:migrate": "prisma migrate dev",
     "prisma:studio": "prisma studio",
     "prisma:seed": "prisma db seed",
-    "superadmin:create": "ts-node scripts/create-superadmin.ts"
+    "superadmin:create": "ts-node scripts/create-superadmin.ts",
+    "prisma:seed:categories": "ts-node prisma/seed-categories.ts"
   },
   "dependencies": {
     "@nestjs/bullmq": "^10.2.3",

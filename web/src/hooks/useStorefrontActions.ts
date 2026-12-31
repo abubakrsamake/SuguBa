@@ -1,6 +1,6 @@
 import { useCallback } from 'react';
 import { request } from '../services/api/client';
-import type { Conversation, Message, View } from '../types/marketplace';
+import type { Conversation, Message, Product, View } from '../types/marketplace';
 
 type UseStorefrontActionsOptions = {
   token: string;
@@ -60,7 +60,7 @@ export function useStorefrontActions(options: UseStorefrontActionsOptions) {
     }
   }, [requireSession, followedShops, token, setFollowedShops, setError]);
 
-  const contactShop = useCallback(async (shopId: string) => {
+  const contactShop = useCallback(async (shopId: string, product?: Pick<Product, 'id' | 'name'>) => {
     if (!await requireSession()) return;
     try {
       const conversation = await request<Conversation>('/conversations', {
@@ -71,11 +71,12 @@ export function useStorefrontActions(options: UseStorefrontActionsOptions) {
       setConversationId(conversation.id);
       setMessagePage(1);
       setMessages(null);
+      setMessageBody(product ? `Bonjour, je souhaite avoir des informations sur ce produit : ${product.name} (référence ${product.id}).` : '');
       setView('messages');
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Discussion indisponible.');
     }
-  }, [requireSession, token, setConversationId, setMessagePage, setMessages, setView, setError]);
+  }, [requireSession, token, setConversationId, setMessagePage, setMessages, setMessageBody, setView, setError]);
 
   const sendMessage = useCallback(async () => {
     if (!messageBody.trim() || !await requireSession()) return;

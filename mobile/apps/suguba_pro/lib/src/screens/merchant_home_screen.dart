@@ -49,22 +49,23 @@ class MerchantHomeScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final analytics = PermissionChecker.isOwner(shop) ? ref.watch(_homeAnalyticsProvider(shopId)) : null;
+    final shop = ref.watch(activeShopProvider);
+    final analytics = shop != null && PermissionChecker.isOwner(shop) ? ref.watch(_homeAnalyticsProvider(shopId)) : null;
     final stock = ref.watch(_homeStockProvider(shopId));
     final orders = ref.watch(_homeOrdersProvider(shopId));
-    final shop = ref.watch(activeShopProvider);
     final canAdd = hasShopPermission(shop, SugubaPermissions.addProduct);
 
     return RefreshIndicator(
       onRefresh: () async {
-        ref.invalidate(_homeAnalyticsProvider(shopId));
+        if (analytics != null) ref.invalidate(_homeAnalyticsProvider(shopId));
         ref.invalidate(_homeStockProvider(shopId));
         ref.invalidate(_homeOrdersProvider(shopId));
-        await Future.wait([
-          ref.read(_homeAnalyticsProvider(shopId).future),
+        final refreshes = <Future<Object?>>[
+          if (analytics != null) ref.read(_homeAnalyticsProvider(shopId).future),
           ref.read(_homeStockProvider(shopId).future),
           ref.read(_homeOrdersProvider(shopId).future),
-        ]);
+        ];
+        await Future.wait(refreshes);
       },
       child: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),

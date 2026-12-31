@@ -50,21 +50,13 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
         ),
       ),
       data: (data) {
-        final summary = Map<String, dynamic>.from(data['summary'] as Map);
-        final daily = (data['daily'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        final statuses = (data['status'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        final payments = (data['payments'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        final products = (data['topProducts'] as List)
-            .map((e) => Map<String, dynamic>.from(e as Map))
-            .toList();
-        final salesCount = (summary['salesOrders'] as num).toInt();
-        final volume = (summary['salesVolume'] as num).toDouble();
+        final summary = _mapValue(data['summary']);
+        final daily = _mapList(data['daily']);
+        final statuses = _mapList(data['status']);
+        final payments = _mapList(data['payments']);
+        final products = _mapList(data['topProducts']);
+        final salesCount = _intValue(summary['salesOrders']);
+        final volume = _doubleValue(summary['salesVolume']);
         return RefreshIndicator(
           onRefresh: () => ref.refresh(_reportProvider(query).future),
           child: ListView(
@@ -103,14 +95,14 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 children: [
                   _Metric('Volume confirmé', formatFcfa(volume)),
                   _Metric('Commandes confirmées', '$salesCount'),
-                  _Metric('Commandes créées', '${summary['orders']}'),
+                  _Metric('Commandes créées', '${_intValue(summary['orders'])}'),
                   _Metric(
                     'Panier moyen confirmé',
                     formatFcfa(salesCount == 0 ? 0 : volume / salesCount),
                   ),
-                  _Metric('Produits', '${summary['products']}'),
-                  _Metric('Ruptures', '${summary['outOfStock']}'),
-                  _Metric('Stock faible', '${summary['lowStock']}'),
+                  _Metric('Produits', '${_intValue(summary['products'])}'),
+                  _Metric('Ruptures', '${_intValue(summary['outOfStock'])}'),
+                  _Metric('Stock faible', '${_intValue(summary['lowStock'])}'),
                 ],
               ),
               _History(
@@ -130,7 +122,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     .map(
                       (row) => (
                         label: _statusLabel(row['status'] as String),
-                        value: (row['count'] as num).toDouble(),
+                        value: _doubleValue(row['count']),
                         detail: '${row['count']}',
                       ),
                     )
@@ -144,7 +136,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                         label: _paymentLabel(row['method'] as String),
                         value: (row['count'] as num).toDouble(),
                         detail:
-                            '${row['count']} · ${formatFcfa((row['volume'] as num).toDouble())}',
+                            '${row['count']} · ${formatFcfa(_doubleValue(row['volume']))}',
                       ),
                     )
                     .toList(),
@@ -155,7 +147,7 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                     .map(
                       (row) => (
                         label: row['name'] as String,
-                        value: (row['quantity'] as num).toDouble(),
+                        value: _doubleValue(row['quantity']),
                         detail:
                             '${row['quantity']} unité(s) · ${formatFcfa((row['volume'] as num).toDouble())}',
                       ),
@@ -167,12 +159,12 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
                 rows: [
                   (
                     label: 'Rupture',
-                    value: (summary['outOfStock'] as num).toDouble(),
+                    value: _doubleValue(summary['outOfStock']),
                     detail: '${summary['outOfStock']}',
                   ),
                   (
                     label: 'Stock faible',
-                    value: (summary['lowStock'] as num).toDouble(),
+                    value: _doubleValue(summary['lowStock']),
                     detail: '${summary['lowStock']}',
                   ),
                 ],
@@ -184,6 +176,14 @@ class _InsightsScreenState extends ConsumerState<InsightsScreen> {
     );
   }
 }
+
+Map<String, dynamic> _mapValue(dynamic value) => value is Map ? Map<String, dynamic>.from(value) : <String, dynamic>{};
+
+List<Map<String, dynamic>> _mapList(dynamic value) => value is List ? value.whereType<Map>().map((item) => Map<String, dynamic>.from(item)).toList() : <Map<String, dynamic>>[];
+
+double _doubleValue(dynamic value) => value is num ? value.toDouble() : double.tryParse(value?.toString() ?? '') ?? 0;
+
+int _intValue(dynamic value) => value is num ? value.toInt() : int.tryParse(value?.toString() ?? '') ?? 0;
 
 String _statusLabel(String status) => switch (status) {
   'PENDING' => 'En attente',

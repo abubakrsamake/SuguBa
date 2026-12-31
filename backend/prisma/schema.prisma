@@ -371,6 +371,7 @@ model Product {
   name           String
   slug           String
   description    String?
+  attributes     Json             @default("{}")
   minOrderQty    Int              @default(1)
   isPublished    Boolean          @default(false)
   createdAt      DateTime         @default(now())

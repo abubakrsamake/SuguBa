@@ -29,7 +29,12 @@ export class CategoriesService {
     await this.assertValidParent(dto.parentId, undefined);
     try {
       return await this.prisma.category.create({
-        data: {\n          name: dto.name,\n          slug,\n          parentId: dto.parentId || null,\n          attributeTemplates: (dto.attributeTemplates ?? []) as Prisma.InputJsonValue,\n        },
+        data: {
+          name: dto.name,
+          slug,
+          parentId: dto.parentId || null,
+          attributeTemplates: (dto.attributeTemplates ?? []) as Prisma.InputJsonValue,
+        },
       });
     } catch (error) {
       this.rethrowConflict(error);
@@ -48,7 +53,10 @@ export class CategoriesService {
           name: dto.name,
           slug: dto.slug || (dto.name ? this.slugify(dto.name) : undefined),
           parentId:
-            dto.parentId === undefined ? undefined : dto.parentId || null,\n          attributeTemplates: dto.attributeTemplates === undefined\n            ? undefined\n            : dto.attributeTemplates as Prisma.InputJsonValue,
+            dto.parentId === undefined ? undefined : dto.parentId || null,
+          attributeTemplates: dto.attributeTemplates === undefined
+            ? undefined
+            : dto.attributeTemplates as Prisma.InputJsonValue,
         },
       });
     } catch (error) {

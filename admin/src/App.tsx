@@ -1808,6 +1808,7 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   const [attributeValues, setAttributeValues] = useState<Record<string, string>>(
     Object.fromEntries(Object.entries(product?.attributes ?? {}).map(([key, value]) => [key, String(value ?? '')])),
   );
+  const makeSlug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const selectedShop = shops.find(
     (shop) => shop.id === (product?.shopId ?? form.shopId),
   );
@@ -1817,7 +1818,6 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
       ? { key: makeSlug(field).replace(/-/g, '_') || `champ_${index + 1}`, label: field, type: 'text', required: false }
       : field,
   );
-  const makeSlug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const submit = async () => {
     const normalizedName = form.name.trim();
     const finalSlug = (form.slug.trim() || makeSlug(normalizedName)).slice(0, 120);

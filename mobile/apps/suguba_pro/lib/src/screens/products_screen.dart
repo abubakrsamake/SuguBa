@@ -118,6 +118,8 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                                                   Icons.visibility_outlined,
                                                 ),
                                         ),
+                                      const Divider(),
+                                      _ProductQuestionsPanel(productId: product.id),
                                     ],
                                   ),
                                 );
@@ -447,6 +449,122 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     }
     if (result == true) ref.invalidate(merchantProductsProvider);
   }
+}
+
+class _ProductQuestionsPanel extends ConsumerStatefulWidget {
+  const _ProductQuestionsPanel({required this.productId});
+
+  final String productId;
+
+  @override
+  ConsumerState<_ProductQuestionsPanel> createState() => _ProductQuestionsPanelState();
+}
+
+class _ProductQuestionsPanelState extends ConsumerState<_ProductQuestionsPanel> {
+  late Future<List<Map<String, dynamic>>> _questions;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    _questions = ref.read(apiClientProvider).request<List<Map<String, dynamic>>>(
+      path: '/products/${widget.productId}/questions',
+      parser: (data) => (data as List)
+          .map((item) => Map<String, dynamic>.from(item as Map))
+          .toList(),
+    );
+  }
+
+  Future<void> _answer(Map<String, dynamic> question) async {
+    final controller = TextEditingController(text: question['answer'] as String? ?? '');
+    final answer = await showDialog<String>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Répondre à la question'),
+        content: TextField(
+          controller: controller,
+          minLines: 2,
+          maxLines: 5,
+          maxLength: 2000,
+          decoration: const InputDecoration(labelText: 'Votre réponse'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext), child: const Text('Annuler')),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, controller.text.trim()),
+            child: const Text('Envoyer'),
+          ),
+        ],
+      ),
+    );
+    controller.dispose();
+    if (answer == null || answer.length < 2) return;
+    try {
+      await ref.read(apiClientProvider).request<void>(
+        method: 'PATCH',
+        path: '/products/${widget.productId}/questions/${question['id']}',
+        data: {'answer': answer},
+        parser: (_) {},
+      );
+      if (!mounted) return;
+      setState(_load);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Réponse enregistrée.')),
+      );
+    } on Object catch (error) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(_message(error))),
+        );
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => FutureBuilder<List<Map<String, dynamic>>>(
+    future: _questions,
+    builder: (context, snapshot) {
+      if (snapshot.connectionState == ConnectionState.waiting) {
+        return const ListTile(title: Text('Chargement des questions…'));
+      }
+      if (snapshot.hasError) {
+        return ListTile(
+          title: const Text('Questions indisponibles'),
+          trailing: IconButton(
+            onPressed: () => setState(_load),
+            icon: const Icon(Icons.refresh),
+          ),
+        );
+      }
+      final items = snapshot.data ?? const [];
+      if (items.isEmpty) return const ListTile(title: Text('Aucune question client.'));
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const ListTile(
+            dense: true,
+            leading: Icon(Icons.question_answer_outlined),
+            title: Text('Questions des clients'),
+          ),
+          for (final item in items)
+            ListTile(
+              title: Text(item['question'] as String? ?? ''),
+              subtitle: Text(
+                item['answer'] as String? ?? 'En attente de votre réponse',
+              ),
+              trailing: IconButton(
+                tooltip: 'Répondre',
+                onPressed: () => _answer(item),
+                icon: const Icon(Icons.reply),
+              ),
+            ),
+        ],
+      );
+    },
+  );
 }
 
 class _ScreenError extends StatelessWidget {

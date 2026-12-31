@@ -155,77 +155,143 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     final name = TextEditingController();
     final price = TextEditingController();
     final stock = TextEditingController(text: '1');
+    final attributes = <({TextEditingController key, TextEditingController value})>[];
+    void addAttribute() => attributes.add((
+      key: TextEditingController(),
+      value: TextEditingController(),
+    ));
+    addAttribute();
     final result = await showDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Nouveau produit'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: name,
-              decoration: const InputDecoration(labelText: 'Nom'),
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) => AlertDialog(
+          title: const Text('Nouveau produit'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: name,
+                  decoration: const InputDecoration(labelText: 'Nom'),
+                ),
+                TextField(
+                  controller: price,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Prix FCFA'),
+                ),
+                TextField(
+                  controller: stock,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Stock'),
+                ),
+                const SizedBox(height: 16),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Caractéristiques (facultatif)'),
+                ),
+                for (var index = 0; index < attributes.length; index++)
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextField(
+                          controller: attributes[index].key,
+                          decoration: const InputDecoration(labelText: 'Nom (ex. Matière)'),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: TextField(
+                          controller: attributes[index].value,
+                          decoration: const InputDecoration(labelText: 'Valeur (ex. Coton)'),
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: 'Supprimer',
+                        onPressed: () => setDialogState(() {
+                          final removed = attributes.removeAt(index);
+                          removed.key.dispose();
+                          removed.value.dispose();
+                        }),
+                        icon: const Icon(Icons.remove_circle_outline),
+                      ),
+                    ],
+                  ),
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: TextButton.icon(
+                    onPressed: attributes.length >= 30
+                        ? null
+                        : () => setDialogState(addAttribute),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Ajouter une caractéristique'),
+                  ),
+                ),
+              ],
             ),
-            TextField(
-              controller: price,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Prix FCFA'),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Annuler'),
             ),
-            TextField(
-              controller: stock,
-              keyboardType: TextInputType.number,
-              decoration: const InputDecoration(labelText: 'Stock'),
+            FilledButton(
+              onPressed: () async {
+                try {
+                  final values = <String, String>{};
+                  for (final entry in attributes) {
+                    final key = entry.key.text.trim();
+                    final value = entry.value.text.trim();
+                    if (key.isEmpty && value.isEmpty) continue;
+                    if (key.isEmpty || value.isEmpty) {
+                      throw const FormatException('Renseignez le nom et la valeur de chaque caractéristique.');
+                    }
+                    values[key] = value;
+                  }
+                  await ref
+                      .read(apiClientProvider)
+                      .request<void>(
+                        method: 'POST',
+                        path: '/products',
+                        data: {
+                          'name': name.text.trim(),
+                          'slug': name.text
+                              .trim()
+                              .toLowerCase()
+                              .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
+                              .replaceAll(RegExp(r'^-|-$'), ''),
+                          'isPublished': false,
+                          'minOrderQty': 1,
+                          'attributes': values,
+                          'variants': [
+                            {
+                              'price': double.parse(price.text),
+                              'stockQty': int.parse(stock.text),
+                            },
+                          ],
+                        },
+                        parser: (_) {},
+                      );
+                  if (dialogContext.mounted) Navigator.pop(dialogContext, true);
+                } on Object catch (error) {
+                  if (dialogContext.mounted) {
+                    ScaffoldMessenger.of(dialogContext)
+                        .showSnackBar(SnackBar(content: Text(_message(error))));
+                  }
+                }
+              },
+              child: const Text('Créer'),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('Annuler'),
-          ),
-          FilledButton(
-            onPressed: () async {
-              try {
-                final slug = name.text
-                    .trim()
-                    .toLowerCase()
-                    .replaceAll(RegExp(r'[^a-z0-9]+'), '-')
-                    .replaceAll(RegExp(r'^-|-$'), '');
-                await ref
-                    .read(apiClientProvider)
-                    .request<void>(
-                      method: 'POST',
-                      path: '/products',
-                      data: {
-                        'name': name.text.trim(),
-                        'slug': slug,
-                        'isPublished': false,
-                        'minOrderQty': 1,
-                        'variants': [
-                          {
-                            'price': double.parse(price.text),
-                            'stockQty': int.parse(stock.text),
-                          },
-                        ],
-                      },
-                      parser: (_) {},
-                    );
-                if (dialogContext.mounted) Navigator.pop(dialogContext, true);
-              } on Object catch (error) {
-                if (dialogContext.mounted) {
-                  ScaffoldMessenger.of(dialogContext)
-                      .showSnackBar(SnackBar(content: Text(_message(error))));
-                }
-              }
-            },
-            child: const Text('Créer'),
-          ),
-        ],
       ),
     );
     name.dispose();
     price.dispose();
     stock.dispose();
+    for (final entry in attributes) {
+      entry.key.dispose();
+      entry.value.dispose();
+    }
     if (result == true) ref.invalidate(merchantProductsProvider);
   }
 

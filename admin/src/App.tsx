@@ -717,7 +717,7 @@ function App() {
     { id: 'dashboard', label: 'Tableau de bord', icon: '▦' },
     ...(currentUser?.role === 'ADMIN' ? [{ id: 'shops' as const, label: 'Boutiques', icon: '▣' }] : []),
     ...(currentUser?.role === 'MERCHANT' ? [{ id: 'my-shop' as const, label: 'Ma boutique', icon: '⌂' }] : []),
-    { id: 'categories', label: 'Catégories', icon: '▤' },
+    ...(currentUser?.isSuperAdmin || currentUser?.role === 'MERCHANT' ? [{ id: 'categories' as const, label: 'Catégories', icon: '▤' }] : []),
     { id: 'products', label: 'Produits', icon: '◇' },
     { id: 'members', label: 'Agents & permissions', icon: '♙' },
     { id: 'orders', label: 'Commandes', icon: '▱' },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { request } from '../services/api/client';
 import type { Page, Product, ProductReview, Variant, View } from '../types/marketplace';
 import { marketImages } from '../constants/marketplace';
@@ -67,7 +67,7 @@ export default function ProductDetailSection({
     return () => { active = false; };
   }, [product?.id]);
 
-  const submitReview = async (event: React.FormEvent<HTMLFormElement>) => {
+  const submitReview = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!product || !token) { setReviewError('Connectez-vous pour déposer un avis.'); return; }
     setReviewBusy(true);
@@ -145,7 +145,7 @@ export default function ProductDetailSection({
       </div>
       <section className="product-information"><h3>Description</h3><p>{product.description || 'Description non renseignée par le marchand.'}</p><h4>Caractéristiques disponibles</h4><div className="spec-grid">{product.category?.name && <span>Catégorie<strong>{product.category.name}</strong></span>}{variant?.color && <span>Couleur<strong>{variant.color}</strong></span>}{variant?.size && <span>Taille / dimension<strong>{variant.size}</strong></span>}<span>Commande minimale<strong>{product.minOrderQty}</strong></span><span>Stock de la variante<strong>{variant?.stockQty ?? 0} disponible(s)</strong></span></div></section>
       <section className="product-reviews" aria-labelledby="product-reviews-title">
-        <div className="product-reviews-heading"><div><h3 id="product-reviews-title">Avis des clients</h3><p>{reviews.length ? `${reviews.length} avis vérifié(s) affiché(s)` : 'Aucun avis publié pour le moment.'}</p></div><strong>★ {reviews.length ? (reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1) : '—'}<small>/ 5</small></strong></div>
+        <div className="product-reviews-heading"><div><h3 id="product-reviews-title">Avis des clients</h3><p>{product.ratingCount ? `${product.ratingCount} avis client(s)` : 'Aucun avis publié pour le moment.'}</p></div><strong>★ {reviews.length ? (reviews.reduce((sum, review) => sum + review.rating, 0) / reviews.length).toFixed(1) : (product.ratingAverage?.toFixed(1) ?? '—')}<small>/ 5</small></strong></div>
         <div className="product-reviews-list">
           {reviews.map((review, index) => <article className="product-review" key={`${review.updatedAt}-${index}`}><div className="product-review-top"><strong>{review.user.name}</strong><span>{'★'.repeat(review.rating)}<span className="review-stars-empty">{'☆'.repeat(5 - review.rating)}</span></span><time>{new Date(review.updatedAt).toLocaleDateString('fr-FR')}</time></div>{review.comment && <p>{review.comment}</p>}</article>)}
         </div>

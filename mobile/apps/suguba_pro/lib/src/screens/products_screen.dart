@@ -569,20 +569,20 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                       setDialogState(() => pricingMode = value ?? pricingMode),
                 ),
                 for (var index = 0; index < tiers.length; index++)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextField(
+                  Padding(
+                    padding: const EdgeInsets.only(top: 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        TextField(
                           controller: tiers[index].quantity,
                           keyboardType: TextInputType.number,
                           decoration: const InputDecoration(
                             labelText: 'Dès quantité',
                           ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: TextField(
+                        const SizedBox(height: 10),
+                        TextField(
                           controller: tiers[index].price,
                           keyboardType: const TextInputType.numberWithOptions(
                             decimal: true,
@@ -591,17 +591,20 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                             labelText: 'Prix unitaire',
                           ),
                         ),
-                      ),
-                      IconButton(
-                        tooltip: 'Retirer le palier',
-                        onPressed: () => setDialogState(() {
-                          final removed = tiers.removeAt(index);
-                          removed.quantity.dispose();
-                          removed.price.dispose();
-                        }),
-                        icon: const Icon(Icons.delete_outline),
-                      ),
-                    ],
+                        Align(
+                          alignment: Alignment.centerRight,
+                          child: IconButton(
+                            tooltip: 'Retirer le palier',
+                            onPressed: () => setDialogState(() {
+                              final removed = tiers.removeAt(index);
+                              removed.quantity.dispose();
+                              removed.price.dispose();
+                            }),
+                            icon: const Icon(Icons.delete_outline),
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 TextButton(
                   onPressed: tiers.length >= 20

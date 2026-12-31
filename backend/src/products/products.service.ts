@@ -177,6 +177,56 @@ export class ProductsService {
     return product;
   }
 
+  async listQuestions(productId: string) {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, isPublished: true, shop: publicShopWhere() },
+      select: { id: true },
+    });
+    if (!product) throw new NotFoundException('Produit public introuvable.');
+    return this.prisma.productQuestion.findMany({
+      where: { productId },
+      select: {
+        id: true, question: true, answer: true, createdAt: true, answeredAt: true,
+        author: { select: { name: true } },
+        answerer: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
+  async askQuestion(user: RequestUser, productId: string, question: string) {
+    if (user.role !== Role.CLIENT) throw new ForbiddenException('Seuls les clients peuvent poser une question.');
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, isPublished: true, shop: publicShopWhere() },
+      select: { id: true },
+    });
+    if (!product) throw new NotFoundException('Produit public introuvable.');
+    return this.prisma.productQuestion.create({
+      data: { productId, authorId: user.id, question },
+      select: { id: true, question: true, answer: true, createdAt: true, answeredAt: true, author: { select: { name: true } }, answerer: { select: { name: true } } },
+    });
+  }
+
+  async answerQuestion(user: RequestUser, productId: string, questionId: string, answer: string) {
+    const product = await this.prisma.product.findUnique({
+      where: { id: productId },
+      select: { id: true, shopId: true },
+    });
+    if (!product) throw new NotFoundException('Produit introuvable.');
+    await assertShopPermission(this.prisma, user, product.shopId, PERMISSIONS.products.change_product);
+    const question = await this.prisma.productQuestion.findFirst({
+      where: { id: questionId, productId },
+      select: { id: true },
+    });
+    if (!question) throw new NotFoundException('Question introuvable pour ce produit.');
+    return this.prisma.productQuestion.update({
+      where: { id: questionId },
+      data: { answer, answererId: user.id, answeredAt: new Date() },
+      select: { id: true, question: true, answer: true, createdAt: true, answeredAt: true, author: { select: { name: true } }, answerer: { select: { name: true } } },
+    });
+  }
+
   async create(user: RequestUser, dto: CreateProductDto) {
     const shop = dto.shopId
       ? { id: dto.shopId }

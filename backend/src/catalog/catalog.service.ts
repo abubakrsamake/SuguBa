@@ -292,6 +292,24 @@ export class CatalogService {
     });
   }
 
+  async publicProductQuestions(productId: string) {
+    const product = await this.prisma.product.findFirst({
+      where: { id: productId, isPublished: true, shop: publicShopWhere() },
+      select: { id: true },
+    });
+    if (!product) throw new NotFoundException('Produit public introuvable.');
+    return this.prisma.productQuestion.findMany({
+      where: { productId },
+      select: {
+        id: true, question: true, answer: true, createdAt: true, answeredAt: true,
+        author: { select: { name: true } },
+        answerer: { select: { name: true } },
+      },
+      orderBy: { createdAt: 'desc' },
+      take: 100,
+    });
+  }
+
   async publicProduct(id: string) {
     const product = await this.prisma.product.findFirst({
       where: {

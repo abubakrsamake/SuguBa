@@ -93,6 +93,7 @@ export type Product = {
   name: string;
   slug: string;
   description?: string | null;
+  attributes?: Record<string, unknown> | null;
   minOrderQty: number;
   isPublished: boolean;
   variants: Variant[];

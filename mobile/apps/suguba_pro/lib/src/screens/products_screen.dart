@@ -494,6 +494,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
     Product product,
     ProductVariant variant,
   ) async {
+    final size = TextEditingController(text: variant.size ?? '');
+    final color = TextEditingController(text: variant.color ?? '');
+    final sku = TextEditingController(text: variant.sku ?? '');
     final stock = TextEditingController(text: '${variant.stockQty}');
     final price = TextEditingController(text: '${variant.price}');
     var pricingMode = variant.pricingMode;
@@ -515,8 +518,26 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
               mainAxisSize: MainAxisSize.min,
               children: [
                 TextField(
+                  controller: size,
+                  maxLength: 30,
+                  decoration: const InputDecoration(
+                    labelText: 'Taille / capacité',
+                    hintText: 'Ex. XL, 128 Go',
+                  ),
+                ),
+                TextField(
+                  controller: color,
+                  maxLength: 30,
+                  decoration: const InputDecoration(labelText: 'Couleur'),
+                ),
+                TextField(
+                  controller: sku,
+                  maxLength: 50,
+                  decoration: const InputDecoration(labelText: 'SKU (facultatif)'),
+                ),
+                TextField(
                   controller: price,
-                  keyboardType: TextInputType.number,
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
                   decoration: const InputDecoration(labelText: 'Prix FCFA'),
                 ),
                 TextField(
@@ -605,6 +626,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                         method: 'PATCH',
                         path: '/products/${product.id}/variants/${variant.id}',
                         data: {
+                          'size': size.text.trim(),
+                          'color': color.text.trim(),
+                          'sku': sku.text.trim(),
                           'price': double.parse(price.text),
                           'stockQty': int.parse(stock.text),
                           'pricingMode': pricingMode,
@@ -632,6 +656,9 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
         ),
       ),
     );
+    size.dispose();
+    color.dispose();
+    sku.dispose();
     stock.dispose();
     price.dispose();
     for (final tier in tiers) {

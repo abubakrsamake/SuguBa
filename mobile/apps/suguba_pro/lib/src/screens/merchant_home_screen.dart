@@ -88,7 +88,7 @@ class MerchantHomeScreen extends ConsumerWidget {
           const SizedBox(height: 18),
           _SalesCard(report: analytics),
           const SizedBox(height: 16),
-          Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(crossAxisAlignment: CrossAxisAlignment.center, children: [
             Expanded(child: FilledButton.icon(
               onPressed: canAdd ? () => Navigator.push(context, MaterialPageRoute<void>(builder: (_) => const ProductsScreen())) : null,
               icon: const Icon(Icons.add_circle_outline),

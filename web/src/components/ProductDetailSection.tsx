@@ -54,23 +54,31 @@ export default function ProductDetailSection({
   const [reviewBusy, setReviewBusy] = useState(false);
   const [reviewError, setReviewError] = useState('');
   const [reviewNotice, setReviewNotice] = useState('');
+  const [questions, setQuestions] = useState<Array<{id:string;question:string;answer:string|null;createdAt:string;answeredAt:string|null;author:{name:string};answerer:{name:string}|null}>>([]);
+  const [questionText, setQuestionText] = useState('');
+  const [questionBusy, setQuestionBusy] = useState(false);
+  const [questionError, setQuestionError] = useState('');
+  const [questionNotice, setQuestionNotice] = useState('');
 
   useEffect(() => {
     setActiveImageIndex(0);
     setImageZoomOpen(false);
     setReviewError('');
     setReviewNotice('');
-    if (!product) { setReviews([]); setRelatedProducts([]); setReviewCount(0); setReviewAverage(null); return; }
+    if (!product) { setReviews([]); setRelatedProducts([]); setReviewCount(0); setReviewAverage(null); setQuestions([]); return; }
     setRelatedProducts([]);
     let active = true;
     request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(product.shopId)}&page=1&pageSize=8`)
       .then((result) => { if (active) setRelatedProducts(result.items.filter((item) => item.id !== product.id)); })
       .catch(() => { if (active) setRelatedProducts([]); });
+    request<Array<{id:string;question:string;answer:string|null;createdAt:string;answeredAt:string|null;author:{name:string};answerer:{name:string}|null}>>(`/products/${product.id}/questions`, { headers: token ? { Authorization: `Bearer ${token}` } : {} })
+      .then((items) => { if (active) setQuestions(items); })
+      .catch(() => { if (active) setQuestions([]); });
     request<Product>(`/catalog/products/${product.id}`)
       .then((detail) => { if (active) { setReviews(detail.reviews ?? []); setReviewCount(detail.ratingCount ?? 0); setReviewAverage(detail.ratingAverage ?? null); } })
       .catch(() => { if (active) { setReviews([]); setReviewCount(product.ratingCount ?? 0); setReviewAverage(product.ratingAverage ?? null); } });
     return () => { active = false; };
-  }, [product?.id]);
+  }, [product?.id, token]);
 
   const submitReview = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -94,6 +102,29 @@ export default function ProductDetailSection({
       setReviewError(error instanceof Error ? error.message : 'Impossible d’enregistrer votre avis.');
     } finally {
       setReviewBusy(false);
+    }
+  };
+
+  const submitQuestion = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!product || !token) { setQuestionError('Connectez-vous pour poser une question.'); return; }
+    setQuestionBusy(true);
+    setQuestionError('');
+    setQuestionNotice('');
+    try {
+      await request(`/products/${product.id}/questions`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: questionText.trim() }),
+      });
+      const items = await request<typeof questions>(`/products/${product.id}/questions`, { headers: { Authorization: `Bearer ${token}` } });
+      setQuestions(items);
+      setQuestionText('');
+      setQuestionNotice('Votre question a été envoyée au marchand.');
+    } catch (error) {
+      setQuestionError(error instanceof Error ? error.message : 'Impossible d’envoyer votre question.');
+    } finally {
+      setQuestionBusy(false);
     }
   };
 
@@ -168,6 +199,20 @@ export default function ProductDetailSection({
           {reviewError && <p className="product-review-error" role="alert">{reviewError}</p>}
           {reviewNotice && <p className="product-review-success" role="status">{reviewNotice}</p>}
           <button type="submit" disabled={reviewBusy || !token}>{reviewBusy ? 'Enregistrement…' : token ? 'Publier mon avis' : 'Connectez-vous pour donner un avis'}</button>
+        </form>
+      </section>
+      <section className="product-reviews product-questions" aria-labelledby="product-questions-title">
+        <div className="product-reviews-heading"><div><h3 id="product-questions-title">Questions sur ce produit</h3><p>Posez vos questions au marchand avant de commander.</p></div><strong>{questions.length}<small> question(s)</small></strong></div>
+        <div className="product-reviews-list">
+          {questions.map((item) => <article className="product-review" key={item.id}><div className="product-review-top"><strong>{item.author.name}</strong><time>{new Date(item.createdAt).toLocaleDateString('fr-FR')}</time></div><p>{item.question}</p>{item.answer && <div className="product-question-answer"><strong>Réponse du marchand{item.answerer?.name ? ` · ${item.answerer.name}` : ''}</strong><p>{item.answer}</p></div>}</article>)}
+          {!questions.length && <p className="product-review-hint">Aucune question pour le moment.</p>}
+        </div>
+        <form className="product-review-form" onSubmit={submitQuestion}>
+          <h4>Poser une question</h4>
+          <label className="field">Votre question<textarea value={questionText} onChange={(event) => setQuestionText(event.target.value)} maxLength={1000} minLength={5} rows={3} required placeholder="Ex. Ce produit est-il disponible dans une autre taille ?" /></label>
+          {questionError && <p className="product-review-error" role="alert">{questionError}</p>}
+          {questionNotice && <p className="product-review-success" role="status">{questionNotice}</p>}
+          <button type="submit" disabled={questionBusy || !token || questionText.trim().length < 5}>{questionBusy ? 'Envoi…' : token ? 'Envoyer ma question' : 'Connectez-vous pour poser une question'}</button>
         </form>
       </section>
       {imageZoomOpen && <div className="product-image-lightbox" role="dialog" aria-modal="true" aria-label="Photo du produit" onClick={() => setImageZoomOpen(false)}><button type="button" aria-label="Fermer" onClick={() => setImageZoomOpen(false)}>×</button><img src={activeImage.url} alt={product.name} onClick={(event) => event.stopPropagation()} /></div>}

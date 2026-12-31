@@ -405,8 +405,13 @@ export class ProductsService {
       throw new NotFoundException('Variante introuvable.');
     }
 
-    if (dto.sku && dto.sku !== variant.sku) {
-      const existingSku = await this.prisma.productVariant.findUnique({ where: { sku: dto.sku } });
+    const normalizedSku = dto.sku !== undefined
+      ? (dto.sku.trim() || null)
+      : variant.sku;
+    if (normalizedSku && normalizedSku !== variant.sku) {
+      const existingSku = await this.prisma.productVariant.findUnique({
+        where: { sku: normalizedSku },
+      });
       if (existingSku && existingSku.id !== variant.id) {
         throw new ConflictException('Ce SKU est déjà utilisé.');
       }
@@ -417,9 +422,9 @@ export class ProductsService {
     const updatedVariant = await this.prisma.productVariant.update({
       where: { id: variantId },
       data: {
-        size: dto.size ?? variant.size,
-        color: dto.color ?? variant.color,
-        sku: dto.sku ?? variant.sku,
+        size: dto.size !== undefined ? (dto.size.trim() || null) : variant.size,
+        color: dto.color !== undefined ? (dto.color.trim() || null) : variant.color,
+        sku: normalizedSku,
         price,
         stockQty: dto.stockQty ?? variant.stockQty,
         pricingMode: dto.pricingMode,

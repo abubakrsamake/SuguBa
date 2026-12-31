@@ -25,6 +25,7 @@ import {
   AuthProfileResponse,
   AuthUser,
   Category,
+  CategoryAttributeTemplate,
   Member,
   Order,
   Paginated,
@@ -1676,6 +1677,13 @@ function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel 
     slug: category?.slug ?? '',
     parentId: mode === 'parent' ? '' : category?.parentId ?? '',
   });
+  const [attributeTemplates, setAttributeTemplates] = useState<CategoryAttributeTemplate[]>(
+    (category?.attributeTemplates ?? []).map((field, index) =>
+      typeof field === 'string'
+        ? { key: makeSlug(field).replace(/-/g, '_') || `champ_${index + 1}`, label: field, type: 'text', required: false }
+        : { ...field, options: field.options ?? [] },
+    ),
+  );
   const isParent = mode === 'parent';
   const requiresParent = mode === 'child';
 
@@ -1704,6 +1712,7 @@ function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel 
           name: form.name,
           slug: form.slug || undefined,
           parentId: isParent ? null : form.parentId || null,
+          attributeTemplates,
         });
       }}
     >
@@ -1734,6 +1743,29 @@ function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel 
           {requiresParent && <small>Choisissez la catégorie dans laquelle cette sous-catégorie sera rangée.</small>}
         </label>
       )}
+      <div className="form-wide">
+        <div className="section-heading">
+          <div><strong>Caractéristiques de cette catégorie</strong><small>Ces champs guideront la saisie des fiches produits.</small></div>
+          <button type="button" className="ghost-btn" onClick={() => setAttributeTemplates((current) => [...current, { key: `champ_${Date.now()}`, label: '', type: 'text', required: false }])}>Ajouter un champ</button>
+        </div>
+        {attributeTemplates.length === 0 ? (
+          <p className="muted">Aucun champ spécifique. Les commerçants pourront renseigner les caractéristiques libres du produit.</p>
+        ) : (
+          <div className="list-stack">
+            {attributeTemplates.map((field, index) => (
+              <div className="variant-editor" key={field.key}>
+                <label>Nom affiché<input value={field.label} required onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, label: event.target.value, key: item.key || makeSlug(event.target.value).replace(/-/g, '_') } : item))} placeholder="Ex. Matière" /></label>
+                <label>Clé technique<input value={field.key} required pattern="[a-zA-Z0-9_-]+" onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, key: event.target.value } : item))} /></label>
+                <label>Type de champ<select value={field.type} onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, type: event.target.value as CategoryAttributeTemplate['type'], options: event.target.value === 'select' ? (item.options?.length ? item.options : ['Option 1']) : [] } : item))}><option value="text">Texte</option><option value="number">Nombre</option><option value="select">Liste de choix</option><option value="boolean">Oui / Non</option></select></label>
+                {field.type === 'number' && <label>Unité<input value={field.unit ?? ''} onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, unit: event.target.value } : item))} placeholder="Ex. cm, kg, Go" /></label>}
+                {field.type === 'select' && <label className="form-wide">Options (séparées par des virgules)<input value={(field.options ?? []).join(', ')} onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, options: event.target.value.split(',').map((option) => option.trim()).filter(Boolean) } : item))} placeholder="Ex. Coton, Lin, Polyester" /></label>}
+                <label className="checkbox-field"><input type="checkbox" checked={field.required} onChange={(event) => setAttributeTemplates((items) => items.map((item, i) => i === index ? { ...item, required: event.target.checked } : item))} /> Obligatoire</label>
+                <button type="button" className="table-action danger" onClick={() => setAttributeTemplates((items) => items.filter((_, i) => i !== index))}>Supprimer</button>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
       <FormActions onCancel={onCancel} />
     </form>
   );

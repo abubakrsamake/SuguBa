@@ -183,7 +183,10 @@ class _ProductsScreenState extends ConsumerState<ProductsScreen> {
                   ],
                   onChanged: (value) => setDialogState(() {
                     selectedCategoryId = value;
-                    final category = categories.where((item) => item.id == value).firstOrNull;
+                    Category? category;
+                    for (final item in categories) {
+                      if (item.id == value) { category = item; break; }
+                    }
                     if (category != null) {
                       for (final entry in attributes) { entry.key.dispose(); entry.value.dispose(); }
                       attributes.clear();

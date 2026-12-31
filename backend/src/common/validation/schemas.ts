@@ -253,11 +253,14 @@ export const variantSchema = z.object({
 
 export const createVariantSchema = variantSchema;
 
+const productAttributesSchema = z.record(z.string().trim().min(1).max(80), z.string().trim().max(300)).refine((value) => Object.keys(value).length <= 30, { message: 'Un produit ne peut pas avoir plus de 30 caractéristiques.' });
+
 export const createProductSchema = z.object({
   shopId: objectIdSchema.optional(),
   categoryId: objectIdSchema.optional().or(z.literal('')),
   name: z.string().trim().min(2).max(120),
   description: z.string().trim().max(500).optional().or(z.literal('')),
+  attributes: productAttributesSchema.optional(),
   minOrderQty: z.coerce.number().int().min(1).default(1),
   isPublished: z.boolean().default(false),
   slug: z
@@ -274,6 +277,7 @@ export const updateProductSchema = z.object({
   categoryId: objectIdSchema.optional().nullable().or(z.literal('')),
   name: z.string().trim().min(2).max(120).optional(),
   description: z.string().trim().max(500).optional().or(z.literal('')),
+  attributes: productAttributesSchema.optional(),
   minOrderQty: z.coerce.number().int().min(1).optional(),
   isPublished: z.boolean().optional(),
   slug: z

@@ -32,6 +32,8 @@ model User {
   favorites           Favorite[]
   shopFollows         ShopFollow[]
   productReviews      ProductReview[]
+  askedProductQuestions ProductQuestion[] @relation("ProductQuestionAuthor")
+  answeredProductQuestions ProductQuestion[] @relation("ProductQuestionAnswerer")
   customerOrders      Order[]            @relation("CustomerOrders")
   recordedCodRefunds  CodRefund[]        @relation("CodRefundRecorder")
   orderGroups         OrderGroup[]       @relation("CustomerOrderGroups")
@@ -385,12 +387,32 @@ model Product {
   shop           Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
   favorites      Favorite[]
   reviews        ProductReview[]
+  questions       ProductQuestion[]
 
   @@unique([shopId, slug])
   @@index([shopId, isPublished])
   @@index([categoryId, isPublished])
   @@index([shopCategoryId])
   @@map("products")
+}
+
+model ProductQuestion {
+  id           String   @id @default(uuid())
+  productId    String
+  authorId     String
+  answererId   String?
+  question     String   @db.VarChar(1000)
+  answer       String?  @db.VarChar(2000)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  answeredAt   DateTime?
+  product      Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  author       User     @relation("ProductQuestionAuthor", fields: [authorId], references: [id], onDelete: Cascade)
+  answerer     User?    @relation("ProductQuestionAnswerer", fields: [answererId], references: [id], onDelete: SetNull)
+
+  @@index([productId, createdAt])
+  @@index([authorId, createdAt])
+  @@map("product_questions")
 }
 
 model ProductImage {

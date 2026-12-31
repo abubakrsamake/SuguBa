@@ -1125,7 +1125,59 @@ function App() {
           </section>
         )}
 
-        {section === 'categories' && (
+        {section === 'categories' && currentUser.role === 'ADMIN' && (
+          <>
+            <section className="panel content-panel">
+              <PanelHeader
+                label="Organisation du catalogue"
+                title={`${categories.length} catégories`}
+                action={
+                  <div className="panel-actions">
+                    <button className="ghost-btn" onClick={() => openCategoryForm(undefined, 'child')}>
+                      Ajouter une sous-catégorie
+                    </button>
+                    <button className="primary-btn" onClick={() => openCategoryForm(undefined, 'parent')}>
+                      Ajouter une catégorie principale
+                    </button>
+                  </div>
+                }
+              />
+              <DataTable
+                columns={['Catégorie', 'Parent', 'Produits', 'Sous-catégories', 'Actions']}
+                empty="Aucune catégorie. Commencez par ajouter une catégorie principale."
+                rows={filtered(categories, (category) => `${category.name} ${category.slug} ${category.parent?.name ?? ''}`).map((category) => [
+                  <div key="name" className="category-tree-cell" style={{ paddingLeft: category.parent ? 22 : 0 }}>
+                    <EntityTitle
+                      title={category.parent ? `↳ ${category.name}` : category.name}
+                      subtitle={category.slug}
+                    />
+                  </div>,
+                  category.parent?.name ?? 'Catégorie principale',
+                  category._count?.products ?? 0,
+                  category._count?.children ?? 0,
+                  <RowActions
+                    key="actions"
+                    onEdit={() => openCategoryForm(category)}
+                    onDelete={() =>
+                      confirmDelete('Supprimer cette catégorie ?', () =>
+                        apiRequest(`/categories/${category.id}`, jsonOptions('DELETE')),
+                      )
+                    }
+                  />,
+                ])}
+              />
+            </section>
+            <CategoryGovernanceModule
+              user={currentUser}
+              shops={shops}
+              initialCategories={categories}
+              selectedShopId={selectedShopId}
+              onShopChange={setSelectedShopId}
+            />
+          </>
+        )}
+
+        {section === 'categories' && currentUser.role !== 'ADMIN' && (
           <CategoryGovernanceModule
             user={currentUser}
             shops={shops}

@@ -98,7 +98,7 @@ export type Product = {
   isPublished: boolean;
   variants: Variant[];
   images: Array<{ id: string; url: string }>;
-  category?: { id: string; name: string } | null;
+  category?: { id: string; name: string; attributeTemplates?: string[] } | null;
 };
 
 export type Order = {

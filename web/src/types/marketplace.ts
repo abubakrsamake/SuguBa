@@ -14,6 +14,7 @@ export type Product = {
   createdAt: string;
   name: string;
   description: string | null;
+  attributes?: Record<string, string>;
   minOrderQty: number;
   category: { id: string; name: string } | null;
   shopCategory?: { id: string; name: string } | null;

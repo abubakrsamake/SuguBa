@@ -8,7 +8,6 @@ type ProductDetailSectionProps = {
   view: View;
   token: string;
   product: Product | null;
-  products: Page<Product> | null;
   selectedVariants: Record<string, string>;
   followedShops: Set<string>;
   submitting: boolean;
@@ -29,7 +28,6 @@ export default function ProductDetailSection({
   view,
   token,
   product,
-  products,
   selectedVariants,
   followedShops,
   submitting,
@@ -48,6 +46,7 @@ export default function ProductDetailSection({
   const [activeImageIndex, setActiveImageIndex] = useState(0);
   const [imageZoomOpen, setImageZoomOpen] = useState(false);
   const [reviews, setReviews] = useState<ProductReview[]>([]);
+  const [relatedProducts, setRelatedProducts] = useState<Product[]>([]);
   const [reviewCount, setReviewCount] = useState(0);
   const [reviewAverage, setReviewAverage] = useState<number | null>(null);
   const [reviewRating, setReviewRating] = useState(5);
@@ -61,7 +60,11 @@ export default function ProductDetailSection({
     setImageZoomOpen(false);
     setReviewError('');
     setReviewNotice('');
-    if (!product) { setReviews([]); setReviewCount(0); setReviewAverage(null); return; }
+    if (!product) { setReviews([]); setRelatedProducts([]); setReviewCount(0); setReviewAverage(null); return; }
+    setRelatedProducts([]);
+    request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(product.shopId)}&page=1&pageSize=8`)
+      .then((result) => { if (active) setRelatedProducts(result.items.filter((item) => item.id !== product.id)); })
+      .catch(() => { if (active) setRelatedProducts([]); });
     let active = true;
     request<Product>(`/catalog/products/${product.id}`)
       .then((detail) => { if (active) { setReviews(detail.reviews ?? []); setReviewCount(detail.ratingCount ?? 0); setReviewAverage(detail.ratingAverage ?? null); } })
@@ -168,7 +171,7 @@ export default function ProductDetailSection({
         </form>
       </section>
       {imageZoomOpen && <div className="product-image-lightbox" role="dialog" aria-modal="true" aria-label="Photo du produit" onClick={() => setImageZoomOpen(false)}><button type="button" aria-label="Fermer" onClick={() => setImageZoomOpen(false)}>×</button><img src={activeImage.url} alt={product.name} onClick={(event) => event.stopPropagation()} /></div>}
-      {products && products.items.length > 1 && <section className="related-products"><h3>Autres produits de la boutique</h3><div className="product-grid">{products.items.filter((item) => item.id !== product.id).slice(0, 4).map((relatedProduct) => <button type="button" className="related-card" key={relatedProduct.id} onClick={() => onOpenRelatedProduct(relatedProduct)}><img src={relatedProduct.images[0]?.url || marketImages.textile} alt="" /><strong>{relatedProduct.name}</strong><small>{relatedProduct.variants[0] ? money(relatedProduct.variants[0].price) : 'Indisponible'}</small></button>)}</div></section>}
+      {relatedProducts.length > 0 && <section className="related-products"><h3>Autres produits de la boutique</h3><div className="product-grid">{relatedProducts.slice(0, 4).map((relatedProduct) => <button type="button" className="related-card" key={relatedProduct.id} onClick={() => onOpenRelatedProduct(relatedProduct)}><img src={relatedProduct.images[0]?.url || marketImages.textile} alt="" /><strong>{relatedProduct.name}</strong><small>{relatedProduct.variants[0] ? money(relatedProduct.variants[0].price) : 'Indisponible'}</small></button>)}</div></section>}
     </main>
   );
 }

@@ -33,6 +33,11 @@ export class CatalogController {
     return this.catalogService.publicProducts(query);
   }
 
+  @Get('products/:id/questions')
+  publicProductQuestions(@Param('id', ParseUUIDPipe) id: string) {
+    return this.catalogService.publicProductQuestions(id);
+  }
+
   @Get('products/:id')
   async publicProduct(@Param('id', ParseUUIDPipe) id: string) {
     return this.catalogService.publicProduct(id);

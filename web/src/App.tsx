@@ -273,7 +273,6 @@ export default function App() {
         view={view}
         token={token}
         product={selectedProduct}
-        products={products}
         selectedVariants={selectedVariants}
         followedShops={followedShops}
         submitting={submitting}

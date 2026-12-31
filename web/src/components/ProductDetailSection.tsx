@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import type { Page, Product, Variant, View } from '../types/marketplace';
 import { marketImages } from '../constants/marketplace';
 import { lineTotal, money, variantLabel } from '../utils/marketplace';
@@ -43,6 +44,10 @@ export default function ProductDetailSection({
 }: ProductDetailSectionProps) {
   if (view !== 'product' || !product) return null;
 
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
+  const [imageZoomOpen, setImageZoomOpen] = useState(false);
+  const galleryImages = product.images.length ? product.images : [{ url: marketImages.textile }];
+  const activeImage = galleryImages[Math.min(activeImageIndex, galleryImages.length - 1)];
   const available = product.variants.filter((variant) => variant.stockQty >= product.minOrderQty);
   const variant = available.find((entry) => entry.id === selectedVariants[product.id]) ?? available[0];
 
@@ -53,17 +58,17 @@ export default function ProductDetailSection({
         <img src={product.images[0]?.url || marketImages.textile} alt="" />
         <div><strong>{product.shop.name} <span>●</span></strong><p>{product.shop.neighborhood || 'Bamako'} · Livraison à confirmer · Boutique {product.shop.isVerified ? 'vérifiée' : 'locale'}</p><small>{product.shop.isVerified ? 'Vérifié' : 'En activité'}</small></div>
         <button type="button" onClick={() => onFollowShop(product.shopId)}>{followedShops.has(product.shopId) ? '✓ Boutique suivie' : '+ Suivre la boutique'}</button>
-        <button type="button" className="outline" onClick={() => onContactShop(product.shopId)}>Contacter</button>
+        <button type="button" className="outline" onClick={() => onContactShop(product.shopId)}>Discuter du produit</button>
       </section>
       <div className="product-detail-grid">
         <section className="detail-gallery">
           <div className="main-product-image">
-            <img src={product.images[0]?.url || marketImages.textile} alt={product.name} />
+            <button type="button" className="main-product-image-trigger" onClick={() => setImageZoomOpen(true)} aria-label="Agrandir la photo du produit"><img src={activeImage.url} alt={product.name} /></button>
             <span>Produit local</span><button type="button" onClick={() => onFavorite(product.id)}>♡</button>
           </div>
           <div className="thumbnail-row">
-            {(product.images.length ? product.images : [{ url: marketImages.textile }, { url: marketImages.fashion }]).slice(0, 5).map((image, index) =>
-              <img key={`${image.url}-${index}`} src={image.url} alt={`${product.name} — photo ${index + 1}`} />
+            {galleryImages.slice(0, 5).map((image, index) =>
+              <button type="button" key={`${image.url}-${index}`} className={activeImageIndex === index ? 'active' : ''} onClick={() => setActiveImageIndex(index)} aria-label={`Afficher la photo ${index + 1}`} aria-pressed={activeImageIndex === index}><img src={image.url} alt={`${product.name} — photo ${index + 1}`} /></button>
             )}
           </div>
         </section>
@@ -74,7 +79,7 @@ export default function ProductDetailSection({
           <strong className="detail-price">{variant ? money(variant.price) : 'Indisponible'} <small>/ pièce</small></strong>
           <p className="detail-description">{product.description || 'Produit local sélectionné avec soin par nos marchands partenaires.'}</p>
           {variant && <>
-            <label className="field">Longueur
+            <label className="field">Variante
               <select value={variant.id} onChange={(event) => onVariantChange(product.id, event.target.value)}>
                 {available.map((entry) => <option key={entry.id} value={entry.id}>{variantLabel(entry)}</option>)}
               </select>
@@ -91,7 +96,8 @@ export default function ProductDetailSection({
           </>}
         </section>
       </div>
-      <section className="product-information"><h3>Description</h3><p>{product.description || 'Produit authentique proposé par une boutique locale. Matière de qualité, sélectionnée avec soin et disponible immédiatement.'}</p><h4>Caractéristiques</h4><div className="spec-grid"><span>Matière<strong>{variant?.color || 'Coton'}</strong></span><span>Dimensions<strong>{variant?.size || 'Standard'}</strong></span><span>Origine<strong>Mali</strong></span><span>Stock<strong>{variant?.stockQty ?? 0} disponibles</strong></span></div></section>
+      <section className="product-information"><h3>Description</h3><p>{product.description || 'Description non renseignée par le marchand.'}</p><h4>Caractéristiques disponibles</h4><div className="spec-grid">{product.category?.name && <span>Catégorie<strong>{product.category.name}</strong></span>}{variant?.color && <span>Couleur<strong>{variant.color}</strong></span>}{variant?.size && <span>Taille / dimension<strong>{variant.size}</strong></span>}<span>Commande minimale<strong>{product.minOrderQty}</strong></span><span>Stock de la variante<strong>{variant?.stockQty ?? 0} disponible(s)</strong></span></div></section>
+      {imageZoomOpen && <div className="product-image-lightbox" role="dialog" aria-modal="true" aria-label="Photo du produit" onClick={() => setImageZoomOpen(false)}><button type="button" aria-label="Fermer" onClick={() => setImageZoomOpen(false)}>×</button><img src={activeImage.url} alt={product.name} onClick={(event) => event.stopPropagation()} /></div>}
       {products && products.items.length > 1 && <section className="related-products"><h3>Autres produits de la boutique</h3><div className="product-grid">{products.items.filter((item) => item.id !== product.id).slice(0, 4).map((relatedProduct) => <button type="button" className="related-card" key={relatedProduct.id} onClick={() => onOpenRelatedProduct(relatedProduct)}><img src={relatedProduct.images[0]?.url || marketImages.textile} alt="" /><strong>{relatedProduct.name}</strong><small>{relatedProduct.variants[0] ? money(relatedProduct.variants[0].price) : 'Indisponible'}</small></button>)}</div></section>}
     </main>
   );
